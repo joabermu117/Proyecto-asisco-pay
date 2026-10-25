@@ -1,7 +1,5 @@
-import React from "react";
-
-const Navbar = () => {
-  return <div>Navbar</div>;
-};
-
-export default Navbar;
+/**
+ * Re-exporta el Navbar desde su ubicación modular.
+ * El componente vive en: src/components/Navbar/Navbar.jsx
+ */
+export { default } from './Navbar/Navbar.jsx';

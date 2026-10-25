@@ -1,0 +1,70 @@
+.navbar {
+  background-color: var(--color-white);
+  box-shadow: 0 1px 0 var(--color-border-light);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--space-8);
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ---- Logo ---- */
+.logo {
+  display: flex;
+  align-items: baseline;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  user-select: none;
+}
+
+.logoA {
+  color: var(--color-accent);
+}
+
+.logoRest {
+  color: var(--color-primary);
+}
+
+/* ---- Links de navegación ---- */
+.navLinks {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.navLink {
+  color: var(--color-text-medium);
+  font-size: 0.95rem;
+  font-weight: 600;
+  transition: color var(--transition-base);
+  white-space: nowrap;
+}
+
+.navLink:hover {
+  color: var(--color-primary);
+}
+
+/* ---- Botón CTA ---- */
+.ctaButton {
+  background-color: var(--color-accent);
+  color: var(--color-white);
+  padding: 10px 22px;
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  transition: background-color var(--transition-base);
+}
+
+.ctaButton:hover {
+  background-color: var(--color-accent-hover);
+}

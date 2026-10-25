@@ -1,0 +1,215 @@
+.card {
+  background-color: var(--color-white);
+  border-radius: var(--radius-lg);
+  padding: var(--space-8);
+  box-shadow: var(--shadow-md);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* ---- Encabezado ---- */
+.cardHeader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cardTitle {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--color-text-dark);
+}
+
+.cardSubtitle {
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+/* ---- Tabs de tipo de donación ---- */
+.tabsWrapper {
+  background-color: var(--color-bg-section);
+  border-radius: var(--radius-md);
+  padding: 4px;
+  display: flex;
+  gap: 4px;
+}
+
+.tab {
+  flex: 1;
+  padding: 10px var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-text-medium);
+  background-color: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color var(--transition-base), color var(--transition-base);
+  white-space: nowrap;
+}
+
+.tab:hover:not(.tabActive) {
+  background-color: var(--color-border-light);
+}
+
+.tabActive {
+  background-color: var(--color-primary);
+  color: var(--color-white);
+}
+
+/* ---- Botones de monto ---- */
+.amountGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-3);
+}
+
+.amountBtn {
+  padding: 14px var(--space-3);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-text-dark);
+  background-color: var(--color-white);
+  cursor: pointer;
+  transition: all var(--transition-base);
+  text-align: center;
+}
+
+.amountBtn:hover:not(.amountBtnActive) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.amountBtnActive {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-white);
+}
+
+/* ---- Input de monto personalizado ---- */
+.customInputWrapper {
+  display: flex;
+  align-items: center;
+  border: 1.5px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background-color: var(--color-white);
+  transition: box-shadow var(--transition-base);
+}
+
+.customInputWrapper:focus-within {
+  box-shadow: 0 0 0 3px rgba(27, 118, 104, 0.15);
+}
+
+.currencyPrefix {
+  padding: 12px var(--space-4);
+  font-weight: 700;
+  color: var(--color-text-medium);
+  background-color: var(--color-bg-section);
+  border-right: 1.5px solid var(--color-border);
+  font-size: 0.95rem;
+  user-select: none;
+}
+
+.customInput {
+  flex: 1;
+  padding: 12px var(--space-4);
+  border: none;
+  outline: none;
+  font-family: var(--font-family);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-text-dark);
+  background-color: transparent;
+}
+
+.customInput::placeholder {
+  color: var(--color-text-light);
+  font-weight: 400;
+}
+
+/* Oculta las flechas de número en todos los navegadores */
+.customInput::-webkit-outer-spin-button,
+.customInput::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.customInput[type='number'] {
+  -moz-appearance: textfield;
+}
+
+/* ---- Checkbox ---- */
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.checkboxInput {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  border: 2px solid var(--color-border);
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-white);
+  transition: all var(--transition-base);
+  position: relative;
+}
+
+.checkboxInput:checked {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.checkboxInput:checked::after {
+  content: '';
+  display: block;
+  width: 5px;
+  height: 9px;
+  border: 2px solid white;
+  border-top: none;
+  border-left: none;
+  transform: rotate(45deg) translateY(-1px);
+}
+
+.checkboxText {
+  font-size: 0.88rem;
+  color: var(--color-text-medium);
+  font-weight: 500;
+}
+
+/* ---- Botón CTA de donación ---- */
+.donateBtn {
+  width: 100%;
+  padding: 16px;
+  background-color: var(--color-primary);
+  color: var(--color-white);
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color var(--transition-base), transform var(--transition-fast);
+  letter-spacing: 0.01em;
+}
+
+.donateBtn:hover {
+  background-color: var(--color-primary-dark);
+  transform: translateY(-1px);
+}
+
+.donateBtn:active {
+  transform: translateY(0);
+}
