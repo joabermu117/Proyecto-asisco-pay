@@ -1,0 +1,110 @@
+.asisco-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background-color: rgba(24, 34, 32, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.asisco-modal {
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-xl);
+  width: 100%;
+  max-width: 520px;
+  padding: 26px 28px;
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border-card);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.asisco-modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.asisco-modal__title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.asisco-modal__subtitle {
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  margin-top: 3px;
+}
+
+.asisco-modal__close {
+  color: var(--text-secondary);
+  font-size: 1.05rem;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.asisco-modal__close:hover {
+  background-color: var(--bg-muted);
+}
+
+.asisco-modal__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.asisco-modal__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.asisco-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.asisco-modal__label {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.asisco-modal__input,
+.asisco-modal__textarea {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface);
+  font-size: 0.92rem;
+  color: var(--text-primary);
+  outline: none;
+}
+
+.asisco-modal__input:focus,
+.asisco-modal__textarea:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(29, 99, 91, 0.14);
+}
+
+.asisco-modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+@media (max-width: 560px) {
+  .asisco-modal__row {
+    grid-template-columns: 1fr;
+  }
+}

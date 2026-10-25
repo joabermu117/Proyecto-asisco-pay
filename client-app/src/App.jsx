@@ -1,11 +1,213 @@
-import React from "react";
-import Navbar from "./components/Navbar.jsx";
+import React, { useState } from 'react';
+import AdminLayout from './components/layout/AdminLayout.jsx';
+import CertificatesListPage from './features/certificates/pages/CertificatesListPage.jsx';
+import IssueCertificatePage from './features/certificates/pages/IssueCertificatePage.jsx';
+import SignersConfigPage from './features/certificates/pages/SignersConfigPage.jsx';
+import DonationsDashboardPage from './features/donations/pages/DonationsDashboardPage.jsx';
+import {
+  INITIAL_CERTIFICATES,
+  INITIAL_SIGNERS_CONFIG,
+} from './features/certificates/data/certificatesMock.js';
+import { INITIAL_MONETARY_DONORS } from './features/donations/data/donationsMock.js';
+import { formatCopCurrency } from './features/certificates/utils/numberToSpanishWords.js';
+import './styles/variables.css';
+import './App.css';
 
 const App = () => {
+  const [activeNav, setActiveNav] = useState('certificados');
+  const [certSubView, setCertSubView] = useState('list'); // 'list' | 'issue'
+  const [selectedCertificate, setSelectedCertificate] = useState(
+    INITIAL_CERTIFICATES[2] // Jorge Iván Salcedo por defecto para Nuevo / Vista Previa
+  );
+
+  const [donationCategoryTab, setDonationCategoryTab] = useState('monetarias');
+  const [donorTypeFilter, setDonorTypeFilter] = useState('todos');
+
+  const [certificates, setCertificates] = useState(INITIAL_CERTIFICATES);
+  const [donors, setDonors] = useState(INITIAL_MONETARY_DONORS);
+  const [signersConfig, setSignersConfig] = useState(INITIAL_SIGNERS_CONFIG);
+  const [notification, setNotification] = useState(null);
+
+  const showToast = (msg) => {
+    setNotification(msg);
+  };
+
+  const handleSidebarNavigation = (itemId) => {
+    setActiveNav(itemId);
+
+    if (itemId === 'certificados') {
+      setCertSubView('list');
+    } else if (itemId === 'donaciones' || itemId === 'inicio') {
+      setDonationCategoryTab('monetarias');
+      setDonorTypeFilter('todos');
+    } else if (itemId === 'especie') {
+      setDonationCategoryTab('especie');
+    } else if (itemId === 'voluntariado') {
+      setDonationCategoryTab('servicios');
+    } else if (itemId === 'padrinos') {
+      setDonationCategoryTab('monetarias');
+      setDonorTypeFilter('padrino');
+    }
+  };
+
+  const handleCertificateAction = (cert) => {
+    if (cert.accionPrincipal === 'Enviar') {
+      setCertificates((prev) =>
+        prev.map((item) =>
+          item.id === cert.id
+            ? {
+                ...item,
+                estado: 'enviado',
+                estadoLabel: 'Enviado',
+                accionPrincipal: 'Ver',
+              }
+            : item
+        )
+      );
+      showToast(
+        `Certificado ${cert.numero} enviado por correo electrónico a ${cert.donante}.`
+      );
+      return;
+    }
+
+    setSelectedCertificate(cert);
+    setCertSubView('issue');
+  };
+
+  const handleOpenNewCertificate = () => {
+    // Abre la vista "Emitir certificado" con los datos de Jorge Iván Salcedo (como en la captura 2)
+    const defaultCert =
+      certificates.find((c) => c.id === 'cert-3') || INITIAL_CERTIFICATES[2];
+    setSelectedCertificate(defaultCert);
+    setCertSubView('issue');
+  };
+
+  const handleSendToSignature = (updatedForm) => {
+    setCertificates((prev) =>
+      prev.map((item) => {
+        if (item.id !== updatedForm.id) return item;
+        return {
+          ...item,
+          numero: updatedForm.consecutivoAsignar,
+          tipo: updatedForm.tipo,
+          valorNumerico: updatedForm.valorNumerico,
+          valorOBienes:
+            updatedForm.tipo === 'Especie' && updatedForm.descripcionBienes
+              ? updatedForm.descripcionBienes
+              : formatCopCurrency(updatedForm.valorNumerico),
+          descripcionBienes: updatedForm.descripcionBienes,
+          cuentaId: updatedForm.cuentaId,
+          periodo: updatedForm.periodo,
+          estado: 'en-firma',
+          estadoLabel: 'En firma',
+          accionPrincipal: 'Ver',
+        };
+      })
+    );
+    setCertSubView('list');
+    showToast(
+      `Certificado ${updatedForm.consecutivoAsignar} (${updatedForm.donante}) enviado a firma del revisor fiscal.`
+    );
+  };
+
+  const handleSaveDraft = (updatedForm) => {
+    showToast(`Borrador del certificado de ${updatedForm.donante} guardado correctamente.`);
+  };
+
+  const handleIssueFromDonorRow = (donor) => {
+    const customCert = {
+      id: `cert-don-${donor.id || Date.now()}`,
+      numero: null,
+      consecutivoAsignar: '013-2026',
+      donante: donor.nombre,
+      tipoDocumento: donor.tipoDocumento || 'CC',
+      documentoCompleto: donor.documento || '75.084.221',
+      tipo: donor.esEspecie ? 'Especie' : 'Dinero',
+      valorNumerico: donor.monto || 1200000,
+      valorOBienes: formatCopCurrency(donor.monto || 1200000),
+      descripcionBienes: donor.descripcionBienes || '',
+      cuentaId: 'davivienda-corriente',
+      periodo: '2025',
+      fechaDonacion: donor.fecha || '14 de marzo de 2025',
+      codigoVerificacion: 'ASC-013-2026-7F3K',
+    };
+    setSelectedCertificate(customCert);
+    setActiveNav('certificados');
+    setCertSubView('issue');
+  };
+
+  const renderMainContent = () => {
+    if (activeNav === 'certificados') {
+      if (certSubView === 'issue') {
+        return (
+          <IssueCertificatePage
+            key={selectedCertificate?.id}
+            initialCertificate={selectedCertificate}
+            signersConfig={signersConfig}
+            onBack={() => setCertSubView('list')}
+            onSendToSignature={handleSendToSignature}
+            onSaveDraft={handleSaveDraft}
+          />
+        );
+      }
+
+      return (
+        <CertificatesListPage
+          certificates={certificates}
+          onSelectCertificateToIssue={handleCertificateAction}
+          onNewCertificate={handleOpenNewCertificate}
+          onGenerateAnnualPadrinos={() =>
+            showToast(
+              'Lote de certificados anuales de padrinos preparado para revisión fiscal.'
+            )
+          }
+        />
+      );
+    }
+
+    if (activeNav === 'configuracion') {
+      return (
+        <SignersConfigPage
+          signersConfig={signersConfig}
+          onSaveSignersConfig={(updatedConfig) => {
+            setSignersConfig(updatedConfig);
+            showToast('Configuración de firmantes actualizada exitosamente.');
+          }}
+        />
+      );
+    }
+
+    return (
+      <DonationsDashboardPage
+        activeCategoryTab={donationCategoryTab}
+        onChangeCategoryTab={(tabId) => {
+          setDonationCategoryTab(tabId);
+          if (tabId === 'especie') setActiveNav('especie');
+          else if (tabId === 'servicios') setActiveNav('voluntariado');
+          else setActiveNav('donaciones');
+        }}
+        donors={donors}
+        onAddDonor={(newDonor) => setDonors((prev) => [newDonor, ...prev])}
+        onNavigateToCertificates={() => {
+          setActiveNav('certificados');
+          setCertSubView('list');
+        }}
+        onIssueCertificateFromDonor={handleIssueFromDonorRow}
+        onNotify={showToast}
+        initialDonorTypeFilter={donorTypeFilter}
+      />
+    );
+  };
+
   return (
-    <>
-      <Navbar />
-    </>
+    <AdminLayout
+      activeNav={activeNav}
+      onSelectNav={handleSidebarNavigation}
+      notification={notification}
+      onDismissNotification={() => setNotification(null)}
+    >
+      {renderMainContent()}
+    </AdminLayout>
   );
 };
 

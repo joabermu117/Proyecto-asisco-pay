@@ -1,0 +1,86 @@
+:root {
+  /* Paleta Principal (Inspirada en la vista de Certificados ASISCO) */
+  --color-primary: #1d635b;
+  --color-primary-hover: #154d46;
+  --color-primary-active: #103b36;
+  --color-primary-light: #e2f1ee;
+  --color-primary-subtle: #eff7f5;
+  --color-teal-bright: #229b8e;
+
+  /* Acentos Cálidos (Logo ASISCO y Estados Pendientes / Por emitir) */
+  --color-amber-logo: #f39200;
+  --color-amber-dark: #8a4b08;
+  --color-amber-medium: #d97706;
+  --color-amber-light: #fdf3e1;
+  --color-amber-border: #f5dcb3;
+
+  /* Acento Secundario (Donación Única / Beneficiarios) */
+  --color-purple-dark: #5b3296;
+  --color-purple-light: #f1ebf9;
+
+  /* Superficies y Fondos */
+  --bg-app: #f3f5f4;
+  --bg-surface: #ffffff;
+  --bg-muted: #eff2f1;
+  --bg-table-header: #f3f5f4;
+  --bg-row-hover: #f9fbfa;
+
+  /* Texto */
+  --text-primary: #182220;
+  --text-secondary: #566360;
+  --text-muted: #768480;
+  --text-on-primary: #ffffff;
+
+  /* Bordes y Sombras */
+  --border-subtle: #e3e8e6;
+  --border-control: #8fa19d;
+  --border-card: #e5eae8;
+  --shadow-xs: 0 1px 2px rgba(24, 34, 32, 0.04);
+  --shadow-sm: 0 2px 8px rgba(24, 34, 32, 0.05);
+  --shadow-md: 0 6px 20px rgba(24, 34, 32, 0.08);
+  --shadow-paper: 0 4px 24px rgba(24, 34, 32, 0.07);
+
+  /* Radios y Espaciado */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 9999px;
+
+  /* Tipografía */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Fredoka', 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+}

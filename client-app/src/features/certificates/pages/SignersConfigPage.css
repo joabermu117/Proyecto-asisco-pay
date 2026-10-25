@@ -1,0 +1,87 @@
+.asisco-config-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 820px;
+}
+
+.asisco-config-page__header {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.asisco-config-page__title {
+  font-size: 1.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.asisco-config-page__subtitle {
+  font-size: 0.94rem;
+  color: var(--text-secondary);
+}
+
+.asisco-config-page__card {
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-xl);
+  padding: 28px 30px;
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.asisco-config-page__section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.asisco-config-page__section-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.asisco-config-page__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.asisco-config-page__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.asisco-config-page__label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.asisco-config-page__input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface);
+  font-size: 0.94rem;
+  outline: none;
+}
+
+.asisco-config-page__input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(29, 99, 91, 0.14);
+}
+
+.asisco-config-page__actions {
+  display: flex;
+  justify-content: flex-end;
+}

@@ -1,0 +1,92 @@
+.asisco-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  transition: all 0.18s ease;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.asisco-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.asisco-btn--sm {
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  border-radius: var(--radius-sm);
+}
+
+.asisco-btn--md {
+  padding: 10px 18px;
+  font-size: 0.92rem;
+}
+
+.asisco-btn--lg {
+  padding: 14px 24px;
+  font-size: 0.98rem;
+  border-radius: var(--radius-md);
+}
+
+.asisco-btn--full {
+  width: 100%;
+}
+
+.asisco-btn__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Primary: Verde azulado oscuro (#1D635B) */
+.asisco-btn--primary {
+  background-color: var(--color-primary);
+  color: var(--text-on-primary);
+  border: 1px solid var(--color-primary);
+}
+
+.asisco-btn--primary:hover:not(:disabled) {
+  background-color: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+/* Outline: Borde verde azulado sobre fondo blanco */
+.asisco-btn--outline {
+  background-color: var(--bg-surface);
+  color: var(--color-primary);
+  border: 1.5px solid var(--color-primary);
+}
+
+.asisco-btn--outline:hover:not(:disabled) {
+  background-color: var(--color-primary-subtle);
+}
+
+/* Subtle: Botón suave para acciones secundarias como "Mensaje" */
+.asisco-btn--subtle {
+  background-color: var(--color-primary-subtle);
+  color: var(--color-primary);
+  border: 1px solid #cce3de;
+}
+
+.asisco-btn--subtle:hover:not(:disabled) {
+  background-color: var(--color-primary-light);
+}
+
+/* Link: Acción subrayada ("Emitir", "Ver", "Enviar", "Guardar borrador") */
+.asisco-btn--link {
+  background: transparent;
+  color: var(--color-primary);
+  padding: 4px 2px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
+  border-radius: 4px;
+}
+
+.asisco-btn--link:hover:not(:disabled) {
+  color: var(--color-primary-hover);
+}

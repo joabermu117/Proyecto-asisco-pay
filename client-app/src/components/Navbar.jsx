@@ -1,7 +1,3 @@
-import React from "react";
+import Sidebar from './layout/Sidebar.jsx';
 
-const Navbar = () => {
-  return <div>Navbar</div>;
-};
-
-export default Navbar;
+export default Sidebar;
