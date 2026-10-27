@@ -19,19 +19,12 @@
 /* ---- Logo ---- */
 .logo {
   display: flex;
-  align-items: baseline;
-  font-size: 2rem;
-  font-weight: 800;
-  letter-spacing: -0.5px;
-  user-select: none;
+  align-items: center;
 }
 
-.logoA {
-  color: var(--color-accent);
-}
-
-.logoRest {
-  color: var(--color-primary);
+.logoImg {
+  height: 38px;
+  width: auto;
 }
 
 /* ---- Links de navegación ---- */
@@ -53,6 +46,11 @@
   color: var(--color-primary);
 }
 
+.navLinkActive {
+  color: var(--color-primary) !important;
+  font-weight: 700;
+}
+
 /* ---- Botón CTA ---- */
 .ctaButton {
   background-color: var(--color-accent);
@@ -67,4 +65,14 @@
 
 .ctaButton:hover {
   background-color: var(--color-accent-hover);
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 0 var(--space-4);
+    height: 64px;
+  }
+  .navLinks {
+    display: none;
+  }
 }

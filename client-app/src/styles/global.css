@@ -1,33 +1,57 @@
 /* =============================================
    ASISCO PAY — Design Tokens & Global Styles
+   Paleta oficial ASISCO UP
    ============================================= */
 
 :root {
   /* --- Tipografía --- */
   --font-family: 'Nunito', sans-serif;
 
-  /* --- Paleta de colores principal --- */
-  --color-primary: #1b7668;
-  --color-primary-dark: #155c52;
-  --color-primary-light: #dff0ec;
-  --color-hero-card: #c8e2de;
+  /* =============================================
+     PALETA OFICIAL ASISCO UP
+     ============================================= */
 
-  /* --- Acento (naranja) --- */
-  --color-accent: #f5a623;
-  --color-accent-hover: #e09410;
+  /* Colores de marca */
+  --color-verde:          #2E938A;   /* Principal: fondos, iconos, barras */
+  --color-naranja:        #F19727;   /* Acento — siempre con texto oscuro */
+  --color-gris:           #EDECEC;   /* Fondo general de la aplicación   */
 
-  /* --- Texto --- */
-  --color-text-dark: #111827;
-  --color-text-medium: #374151;
-  --color-text-muted: #6b7280;
-  --color-text-light: #9ca3af;
+  /* Colores derivados para accesibilidad */
+  --color-verde-oscuro:   #1E6B65;   /* Botones principales, enlaces (blanco AA 6,2:1) */
+  --color-verde-suave:    #E1F0EE;   /* Opción seleccionada, fondos suaves */
+  --color-naranja-suave:  #FDF0D9;   /* Avisos y destacados, texto oscuro */
+  --color-texto-principal:#1C2B2A;   /* Texto general */
+  --color-texto-secundario:#4F5F5D;  /* Texto de apoyo (AA sobre blanco y gris) */
 
-  /* --- Neutros --- */
-  --color-white: #ffffff;
-  --color-bg-section: #f3f4f6;
-  --color-bg-input: #f9fafb;
-  --color-border: #d1d5db;
-  --color-border-light: #e5e7eb;
+  /* Alias semánticos (compatibilidad con componentes existentes) */
+  --color-primary:        var(--color-verde-oscuro);
+  --color-primary-dark:   #155c52;
+  --color-primary-light:  var(--color-verde-suave);
+  --color-hero-bg:        var(--color-verde);
+  --color-hero-card:      #c8e2de;
+  --color-accent:         var(--color-naranja);
+  --color-accent-light:   var(--color-naranja-suave);
+  --color-accent-hover:   #d9851f;
+  --color-text-dark:      var(--color-texto-principal);
+  --color-text-medium:    var(--color-texto-secundario);
+  --color-text-muted:     #6b7280;
+  --color-text-light:     #9ca3af;
+  --color-white:          #ffffff;
+  --color-bg-section:     var(--color-gris);
+  --color-bg-input:       #f9fafb;
+  --color-border:         #d1d5db;
+  --color-border-light:   #e5e7eb;
+
+  /* =============================================
+     ESCALA TIPOGRÁFICA (tamaño / line-height)
+     ============================================= */
+  --text-display:    30px;  --lh-display:    36px;
+  --text-titulo:     24px;  --lh-titulo:     30px;
+  --text-subtitulo:  20px;  --lh-subtitulo:  26px;
+  --text-cuerpo:     17px;  --lh-cuerpo:     26px;
+  --text-boton:      18px;  --lh-boton:      24px;
+  --text-etiqueta:   13px;  --lh-etiqueta:   18px;
+  --text-apoyo:      15px;  --lh-apoyo:      22px;
 
   /* --- Espaciado --- */
   --space-1: 4px;
@@ -49,14 +73,20 @@
   --radius-xl: 22px;
   --radius-full: 9999px;
 
-  /* --- Sombras --- */
+  /* --- Sombras suaves (superficies planas, sin sombras fuertes) --- */
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.1);
 
-  /* --- Transiciones --- */
-  --transition-fast: 150ms ease;
-  --transition-base: 200ms ease;
+  /* --- Transiciones (según reglas de movimiento ASISCO UP) --- */
+  --transition-estado:    150ms ease;          /* Botones, chips, opciones */
+  --transition-fast:      150ms ease;
+  --transition-base:      250ms ease;          /* Confirmaciones (fundido) */
+  --transition-avanzar:   300ms ease-out;      /* Navegación avanzar/volver */
+  --transition-onboarding:400ms ease-in-out;   /* Slides onboarding */
+
+  /* --- Altura mínima de botones (accesibilidad) --- */
+  --btn-min-height: 56px;
 }
 
 /* --- Reset --- */

@@ -1,0 +1,210 @@
+/* ============================================
+   Estilos base compartidos para páginas internas
+   Se importan directamente desde el módulo de cada página
+   ============================================ */
+
+/* Hero de página interna */
+.pageHero {
+  background-color: var(--color-primary);
+  padding: var(--space-12) 0;
+}
+
+.pageHeroContainer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--space-8);
+}
+
+.heroBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border-radius: var(--radius-full);
+  color: var(--color-white);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  width: fit-content;
+  margin-bottom: var(--space-5);
+}
+
+.heroTitle {
+  font-size: 2.6rem;
+  font-weight: 800;
+  color: var(--color-white);
+  line-height: 1.2;
+  max-width: 700px;
+  margin-bottom: var(--space-4);
+}
+
+.heroHighlight {
+  color: var(--color-accent);
+}
+
+.heroDescription {
+  font-size: 0.95rem;
+  color: rgba(255, 255, 255, 0.85);
+  line-height: 1.75;
+  max-width: 560px;
+}
+
+/* Secciones de contenido */
+.section {
+  padding: var(--space-12) 0;
+  background-color: var(--color-white);
+}
+
+.sectionAlt {
+  padding: var(--space-12) 0;
+  background-color: var(--color-bg-section);
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--space-8);
+}
+
+.sectionTitle {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--color-text-dark);
+  margin-bottom: var(--space-8);
+}
+
+.sectionSubtitle {
+  font-size: 0.95rem;
+  color: var(--color-text-muted);
+  line-height: 1.7;
+  margin-top: calc(var(--space-3) * -1);
+  margin-bottom: var(--space-8);
+  max-width: 600px;
+}
+
+/* Grid 2 cols */
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-5);
+}
+
+/* Grid 3 cols */
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-5);
+}
+
+/* Tarjeta de contenido */
+.card {
+  background-color: var(--color-white);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cardIconWrapper {
+  width: 48px;
+  height: 48px;
+  background-color: var(--color-primary-light);
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+}
+
+.cardTitle {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-text-dark);
+}
+
+.cardDesc {
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+  line-height: 1.65;
+}
+
+/* Pasos numerados */
+.stepsList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.stepNumber {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  background-color: var(--color-primary);
+  color: var(--color-white);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+
+.stepTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text-dark);
+  margin-bottom: var(--space-1);
+}
+
+.stepDesc {
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+  line-height: 1.65;
+}
+
+/* CTA section de cierre */
+.ctaBanner {
+  background-color: var(--color-primary);
+  padding: var(--space-12) 0;
+  text-align: center;
+}
+
+.ctaBannerTitle {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: var(--color-white);
+  margin-bottom: var(--space-3);
+}
+
+.ctaBannerDesc {
+  font-size: 0.95rem;
+  color: rgba(255, 255, 255, 0.82);
+  margin-bottom: var(--space-6);
+}
+
+.ctaBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 32px;
+  background-color: var(--color-accent);
+  color: var(--color-white);
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  font-size: 1rem;
+  transition: background-color var(--transition-base), transform var(--transition-fast);
+}
+
+.ctaBtn:hover {
+  background-color: var(--color-accent-hover);
+  transform: translateY(-1px);
+}

@@ -2,15 +2,15 @@
  * Tipos de donación disponibles en el formulario.
  */
 export const DONATION_TYPES = [
-  { id: 'once', label: 'Una vez' },
-  { id: 'monthly', label: 'Padrino mensual' },
-  { id: 'inkind', label: 'En especie' },
+  { id: 'once',    label: 'Una vez' },
+  { id: 'monthly', label: 'Mensual' },
+  { id: 'inkind',  label: 'En especie' },
 ];
 
 /**
  * Montos predefinidos de donación (en COP).
  */
-export const DONATION_AMOUNTS = [50000, 70000, 100000];
+export const DONATION_AMOUNTS = [50000, 100000, 200000];
 
 /**
  * Monto seleccionado por defecto.
@@ -33,4 +33,116 @@ export const DONATION_BENEFITS = [
 export const ORGANIZATION_INFO = {
   name: 'Entidad sin ánimo de lucro',
   nit: '830.500.388-9',
+  address: 'Calle 88 #23 a 30, Manizales, Caldas',
+  phone: '300 287 50 41 · 891 69 66',
+  email: 'asisco.truinfo@gmail.com',
+  website: 'www.asiscoup.org',
+  fullName: 'Asociación de Interés Social Comunitario ASISCO',
 };
+
+/**
+ * Tipos de documento de identidad disponibles en el formulario de datos.
+ */
+export const DOCUMENT_TYPES = [
+  { id: 'cc',  label: 'Cédula de ciudadanía' },
+  { id: 'ce',  label: 'Cédula de extranjería' },
+  { id: 'nit', label: 'NIT' },
+  { id: 'pp',  label: 'Pasaporte' },
+];
+
+/**
+ * Pasos para recibir el certificado de donación.
+ */
+export const CERTIFICATE_STEPS = [
+  {
+    id: 'request',
+    title: 'Lo pides al donar',
+    description: 'Marca la casilla y deja tu documento: cédula o NIT, tal como deba salir en el certificado.',
+    icon: 'document',
+  },
+  {
+    id: 'sign',
+    title: 'El revisor fiscal lo firma',
+    description: 'Revisa que la donación esté consignada o recibida y lo firma junto con la representante legal.',
+    icon: 'pen',
+  },
+  {
+    id: 'email',
+    title: 'Te llega a tu correo',
+    description: 'Recibes el PDF numerado. También puedes descargarlo en "Mis certificados".',
+    icon: 'mail',
+  },
+];
+
+/**
+ * Categorías en las que se invierte la donación.
+ */
+export const INVESTMENT_CATEGORIES = [
+  {
+    id: 'education',
+    title: 'Educación no formal',
+    description: 'Lectura, escritura, matemáticas funcionales y habilidades para la vida diaria.',
+    color: 'verde',
+    icon: 'book',
+  },
+  {
+    id: 'stimulation',
+    title: 'Estimulación temprana',
+    description: 'Acompañamiento a bebés y niños pequeños y orientación a sus familias.',
+    color: 'naranja',
+    icon: 'star',
+  },
+  {
+    id: 'sport',
+    title: 'Deporte y recreación',
+    description: 'Actividad física adaptada, juego y salidas recreativas.',
+    color: 'verde',
+    icon: 'activity',
+  },
+  {
+    id: 'culture',
+    title: 'Arte y cultura',
+    description: 'Danza, música y artes plásticas para expresarse y participar.',
+    color: 'naranja',
+    icon: 'palette',
+  },
+];
+
+/**
+ * Logros de impacto de ejemplo para la sección "Tu aporte logró…".
+ */
+export const IMPACT_STORIES = [
+  {
+    id: 'materials',
+    text: '$50.000 compraron materiales de estimulación para una semana de trabajo en casa.',
+    tag: '«niños beneficiados este mes»',
+    color: 'verde',
+    icon: 'book',
+  },
+  {
+    id: 'padrinos',
+    text: 'Los padrinos de este mes renovaron los insumos del taller de arte y autonomía.',
+    tag: '«padrinos activos»',
+    color: 'naranja',
+    icon: 'star',
+    featured: true,
+  },
+  {
+    id: 'inkind',
+    text: 'Una donación en especie de 20 colchones llegó a las familias damnificadas por el terremoto de agosto.',
+    tag: '• Certificado 012-2026',
+    color: 'verde',
+    icon: 'gift',
+  },
+];
+
+
+/**
+ * Beneficios del Plan Padrino (donación mensual recurrente).
+ */
+export const PLAN_PADRINO_BENEFITS = [
+  'Informe trimestral de los programas',
+  'Certificado anual de donación con la suma de tus aportes',
+  'Invitación a los eventos de la fundación',
+  'Puedes pausar o cancelar cuando quieras',
+];

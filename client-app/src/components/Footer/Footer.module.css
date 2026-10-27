@@ -1,0 +1,82 @@
+/* ---- Footer ---- */
+.footer {
+  background-color: #0d3d35;
+  color: rgba(255, 255, 255, 0.75);
+  padding: var(--space-12) 0 var(--space-8);
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--space-8);
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr;
+  gap: var(--space-12);
+}
+
+/* ---- Columna de marca ---- */
+.brandCol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.logoText {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 2rem;
+  font-weight: 900;
+  letter-spacing: -0.08em;
+  line-height: 1;
+  padding-left: 4px;
+}
+
+.logoTextAccent {
+  color: inherit;
+}
+
+.tagline {
+  color: var(--color-accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.brandDesc {
+  font-size: 0.82rem;
+  line-height: 1.65;
+  color: rgba(255, 255, 255, 0.58);
+  max-width: 280px;
+}
+
+/* ---- Columnas de info ---- */
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.colTitle {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+  margin-bottom: var(--space-1);
+}
+
+.colText {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.65);
+  line-height: 1.7;
+}
+
+.colLink {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.75);
+  transition: color var(--transition-base);
+  display: block;
+}
+
+.colLink:hover {
+  color: var(--color-white);
+}

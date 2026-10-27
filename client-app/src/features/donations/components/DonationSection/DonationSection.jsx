@@ -1,15 +1,17 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import styles from './DonationSection.module.css';
 import DonationForm from '../DonationForm/DonationForm.jsx';
 import DonationBenefits from '../DonationBenefits/DonationBenefits.jsx';
 import { useDonationForm } from '../../hooks/useDonationForm.js';
 
 /**
- * Sección principal de donación.
+ * Sección principal de donación en la landing.
  * Orquesta el formulario y el sidebar de beneficios,
  * proveyendo el estado del hook useDonationForm al formulario.
  */
 const DonationSection = () => {
+  const navigate = useNavigate();
   const {
     donationType,
     selectedAmount,
@@ -24,17 +26,30 @@ const DonationSection = () => {
     handleToggleCertificate,
   } = useDonationForm();
 
+  const handleTabSelect = (typeId) => {
+    if (typeId === 'inkind') {
+      navigate('/donar-en-especie');
+      return;
+    }
+    handleSelectType(typeId);
+  };
+
   const handleDonate = () => {
-    // TODO: integrar con pasarela de pago
-    console.info('Iniciando donación:', {
-      donationType,
-      amount: isCustomAmount ? customAmountValue : selectedAmount,
-      wantsCertificate,
+    const finalAmount = isCustomAmount
+      ? parseInt(customAmountValue, 10) || selectedAmount
+      : selectedAmount;
+
+    navigate('/donar/datos', {
+      state: {
+        donationType,
+        amount: finalAmount,
+        wantsCertificate,
+      },
     });
   };
 
   return (
-    <section className={styles.section} aria-label="Sección de donación">
+    <section className={styles.section} id="donar-section" aria-label="Sección de donación">
       <div className={styles.container}>
         <DonationForm
           donationType={donationType}
@@ -43,7 +58,7 @@ const DonationSection = () => {
           customAmountValue={customAmountValue}
           wantsCertificate={wantsCertificate}
           formattedDisplayAmount={formattedDisplayAmount}
-          onSelectType={handleSelectType}
+          onSelectType={handleTabSelect}
           onSelectAmount={handleSelectAmount}
           onSelectCustom={handleSelectCustom}
           onCustomAmountChange={handleCustomAmountChange}

@@ -1,0 +1,71 @@
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-bottom: var(--space-8);
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-family);
+  font-size: var(--text-apoyo);
+  line-height: var(--lh-apoyo);
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  border: 2px solid var(--color-border);
+  background: var(--color-white);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+  transition: background var(--transition-estado), border-color var(--transition-estado), color var(--transition-estado);
+}
+
+.label {
+  white-space: nowrap;
+}
+
+/* Paso completado */
+.step.completed .circle {
+  background: var(--color-verde-oscuro);
+  border-color: var(--color-verde-oscuro);
+  color: var(--color-white);
+}
+.step.completed {
+  color: var(--color-verde-oscuro);
+}
+
+/* Paso activo */
+.step.active .circle {
+  background: var(--color-verde-oscuro);
+  border-color: var(--color-verde-oscuro);
+  color: var(--color-white);
+}
+.step.active {
+  color: var(--color-texto-principal);
+}
+
+/* Conector entre pasos */
+.connector {
+  flex: 1;
+  height: 2px;
+  background: var(--color-border);
+  margin: 0 var(--space-3);
+  min-width: 24px;
+  transition: background var(--transition-estado);
+}
+
+.connector.connectorDone {
+  background: var(--color-verde-oscuro);
+}
