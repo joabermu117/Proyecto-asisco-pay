@@ -1,0 +1,186 @@
+.asisco-donors-card {
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+
+.asisco-donors-card__header {
+  padding: 22px 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.asisco-donors-card__title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.asisco-donors-card__subtitle {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.asisco-donors-card__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.asisco-donors-card__select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.asisco-donors-card__select {
+  appearance: none;
+  padding: 9px 34px 9px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface);
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+  outline: none;
+}
+
+.asisco-donors-card__select:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(29, 99, 91, 0.14);
+}
+
+.asisco-donors-card__select-icon {
+  position: absolute;
+  right: 11px;
+  pointer-events: none;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+}
+
+.asisco-donors-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.asisco-donors-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.asisco-donors-table thead tr {
+  background-color: var(--bg-table-header);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.asisco-donors-table thead th {
+  padding: 13px 24px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.asisco-donors-table tbody tr {
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background-color 0.14s ease;
+}
+
+.asisco-donors-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.asisco-donors-table tbody tr:hover {
+  background-color: var(--bg-row-hover);
+}
+
+.asisco-donors-table tbody td {
+  padding: 16px 24px;
+  vertical-align: middle;
+  font-size: 0.9rem;
+}
+
+.asisco-donors-table__donor-cell {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 240px;
+}
+
+.asisco-donors-table__avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.asisco-donors-table__donor-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.asisco-donors-table__name {
+  font-weight: 700;
+  color: var(--text-primary);
+  font-size: 0.94rem;
+}
+
+.asisco-donors-table__email {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.asisco-donors-table__amount-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+}
+
+.asisco-donors-table__amount {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.asisco-donors-table__freq {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.asisco-donors-table__date {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.asisco-donors-table__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.asisco-donors-table__empty {
+  text-align: center;
+  padding: 36px 20px;
+  color: var(--text-secondary);
+}

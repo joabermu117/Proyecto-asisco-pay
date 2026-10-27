@@ -1,0 +1,61 @@
+.asisco-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.asisco-badge__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Por emitir / Bono / Pendiente */
+.asisco-badge--por-emitir,
+.asisco-badge--bono,
+.asisco-badge--pendiente {
+  background-color: var(--color-amber-light);
+  color: var(--color-amber-dark);
+}
+
+.asisco-badge--pendiente .asisco-badge__dot {
+  background-color: var(--color-amber-logo);
+}
+
+/* En firma / Padrino / Activo */
+.asisco-badge--en-firma,
+.asisco-badge--padrino,
+.asisco-badge--activo {
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.asisco-badge--activo .asisco-badge__dot {
+  background-color: #16a34a;
+}
+
+/* Enviado (Sólido oscuro) */
+.asisco-badge--enviado {
+  background-color: var(--color-primary);
+  color: var(--text-on-primary);
+}
+
+/* Expedido / Neutral */
+.asisco-badge--expedido,
+.asisco-badge--neutral {
+  background-color: var(--bg-muted);
+  color: var(--text-primary);
+}
+
+/* Única */
+.asisco-badge--unica {
+  background-color: var(--color-purple-light);
+  color: var(--color-purple-dark);
+}

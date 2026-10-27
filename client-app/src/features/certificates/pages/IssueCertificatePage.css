@@ -1,0 +1,57 @@
+.asisco-issue-cert-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.asisco-issue-cert-page__top-nav {
+  margin-bottom: -8px;
+}
+
+.asisco-issue-cert-page__back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  padding: 4px 0;
+  transition: opacity 0.15s ease;
+}
+
+.asisco-issue-cert-page__back-btn:hover {
+  opacity: 0.8;
+  text-decoration: underline;
+}
+
+.asisco-issue-cert-page__header {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.asisco-issue-cert-page__title {
+  font-size: 1.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.asisco-issue-cert-page__subtitle {
+  font-size: 0.96rem;
+  color: var(--text-secondary);
+}
+
+.asisco-issue-cert-page__grid {
+  display: grid;
+  grid-template-columns: minmax(340px, 470px) minmax(420px, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .asisco-issue-cert-page__grid {
+    grid-template-columns: 1fr;
+  }
+}

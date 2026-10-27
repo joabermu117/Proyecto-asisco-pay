@@ -1,0 +1,43 @@
+.asisco-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.asisco-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border-radius: var(--radius-pill);
+  font-size: 0.9rem;
+  font-weight: 600;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-control);
+  transition: all 0.16s ease;
+}
+
+.asisco-filter-pill:hover:not(.asisco-filter-pill--active) {
+  background-color: var(--color-primary-subtle);
+  border-color: var(--color-primary);
+}
+
+.asisco-filter-pill--active {
+  background-color: var(--color-primary);
+  color: var(--text-on-primary);
+  border-color: var(--color-primary);
+}
+
+.asisco-filter-pill__count {
+  font-size: 0.75rem;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+.asisco-filter-pill:not(.asisco-filter-pill--active) .asisco-filter-pill__count {
+  background-color: var(--color-amber-light);
+  color: var(--color-amber-dark);
+}

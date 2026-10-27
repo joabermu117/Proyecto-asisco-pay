@@ -1,0 +1,82 @@
+.asisco-admin-layout {
+  display: flex;
+  min-height: 100vh;
+  background-color: var(--bg-app);
+}
+
+.asisco-admin-layout__content-wrapper {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.asisco-admin-layout__main {
+  flex: 1;
+  padding: 36px 44px 56px;
+  max-width: 1360px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.asisco-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 28px;
+  z-index: 100;
+  background-color: var(--color-primary);
+  color: var(--text-on-primary);
+  padding: 13px 18px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  animation: toastSlideUp 0.22s ease-out;
+}
+
+.asisco-toast__body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.asisco-toast__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--color-amber-logo);
+}
+
+.asisco-toast__close {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.85rem;
+  padding: 2px 6px;
+}
+
+.asisco-toast__close:hover {
+  color: #ffffff;
+}
+
+@keyframes toastSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 960px) {
+  .asisco-admin-layout {
+    flex-direction: column;
+  }
+
+  .asisco-admin-layout__main {
+    padding: 24px 18px 40px;
+  }
+}

@@ -1,0 +1,150 @@
+.asisco-cert-form-card {
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-xl);
+  padding: 24px 26px 28px;
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.asisco-cert-form__segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background-color: var(--bg-muted);
+  padding: 5px;
+  border-radius: var(--radius-md);
+  gap: 4px;
+}
+
+.asisco-cert-form__segment-btn {
+  padding: 11px 16px;
+  border-radius: 9px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  transition: all 0.16s ease;
+}
+
+.asisco-cert-form__segment-btn--active {
+  background-color: var(--color-primary);
+  color: var(--text-on-primary);
+  box-shadow: var(--shadow-xs);
+}
+
+.asisco-cert-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.asisco-cert-form__label {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.asisco-cert-form__input {
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface);
+  font-size: 1rem;
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.asisco-cert-form__input:focus,
+.asisco-cert-form__select:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(29, 99, 91, 0.14);
+}
+
+.asisco-cert-form__readonly-box {
+  background-color: var(--bg-muted);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+.asisco-cert-form__helper {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  margin-top: -2px;
+}
+
+.asisco-cert-form__select-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.asisco-cert-form__select {
+  width: 100%;
+  appearance: none;
+  padding: 13px 42px 13px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface);
+  font-size: 0.98rem;
+  color: var(--text-primary);
+  outline: none;
+  cursor: pointer;
+}
+
+.asisco-cert-form__select-icon {
+  position: absolute;
+  right: 15px;
+  pointer-events: none;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+}
+
+.asisco-cert-form__signers-box {
+  background-color: var(--bg-muted);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.asisco-cert-form__signers-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+
+.asisco-cert-form__signer-line {
+  font-size: 0.92rem;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+.asisco-cert-form__consecutivo-note {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.asisco-cert-form__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.asisco-cert-form__draft-action {
+  display: flex;
+  justify-content: center;
+}
