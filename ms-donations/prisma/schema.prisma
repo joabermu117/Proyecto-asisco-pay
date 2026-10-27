@@ -1,13 +1,279 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// prisma/schema.prisma
+// Schema definition for ms-donations (Asisco Pay)
+// Generated and verified for Prisma 7.10.1 & PostgreSQL
 
 generator client {
   provider = "prisma-client"
-  output   = "../generated/prisma"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum TipoPersona {
+  NATURAL
+  JURIDICA
+}
+
+enum TipoDocumento {
+  CC
+  CE
+  NIT
+  PP
+  PASAPORTE
+  TI
+  DNI
+}
+
+enum TipoDonacion {
+  MONETARIA
+  EN_ESPECIE
+  RECURRENTE_PADRINO
+}
+
+enum EstadoTransaccion {
+  PENDIENTE
+  APROBADA
+  RECHAZADA
+  ENTREGADA
+  ANULADA
+}
+
+enum EstadoEntrega {
+  PENDIENTE_ENTREGA
+  PENDIENTE_RECEPCION
+  RECIBIDO
+  VERIFICADO
+  ENTREGADO_COMUNIDAD
+  CANCELADO
+}
+
+enum EstadoSuscripcion {
+  ACTIVA
+  PAUSADA
+  CANCELADA
+}
+
+enum EstadoIniciativa {
+  BORRADOR
+  ACTIVA
+  FINALIZADA
+  CANCELADA
+}
+
+enum TipoCertificado {
+  COMPROBANTE_PAGO
+  CERTIFICADO_TRIBUTARIO
+}
+
+enum CanalComunicacion {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum EstadoEnvio {
+  PENDIENTE
+  ENVIADO
+  FALLIDO
+}
+
+// ==========================================
+// MODELS
+// ==========================================
+
+/// Perfil de donante o benefactor (persona natural o jurídica).
+model Donor {
+  id                  String        @id @default(uuid())
+  usuario_id          String?
+  tipo_persona        TipoPersona
+  tipo_documento      TipoDocumento
+  numero_documento    String
+  nombre_razon_social String
+  correo              String
+  celular             String?
+  ciudad              String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  // Relaciones
+  donations    Donation[]
+  sponsorships Sponsorship[]
+  certificates DonationCertificate[]
+  messages     ContributorMessage[]
+
+  @@unique([tipo_documento, numero_documento])
+  @@index([correo])
+}
+
+/// Transacción de donación única, en especie o recurrente.
+model Donation {
+  id                       String            @id @default(uuid())
+  donante_id               String
+  usuario_id               String?
+  iniciativa_id            String?
+  suscripcion_id           String?
+  monto                    Decimal?          @db.Decimal(12, 2)
+  tipo                     TipoDonacion
+  medio_pago               String?
+  referencia               String            @unique
+  id_transaccion_pasarela  String?
+  estado_transaccion       EstadoTransaccion @default(PENDIENTE)
+  descripcion_especie      String?           @db.Text
+  estado_entrega           EstadoEntrega?
+  requiere_certificado     Boolean           @default(false)
+  fecha_autorizacion_datos DateTime?
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+
+  // Relaciones
+  donante      Donor                  @relation(fields: [donante_id], references: [id])
+  iniciativa   FundraisingInitiative? @relation(fields: [iniciativa_id], references: [id])
+  suscripcion  Sponsorship?           @relation(fields: [suscripcion_id], references: [id])
+  certificates DonationCertificate[]
+  messages     ContributorMessage[]
+
+  @@index([donante_id])
+  @@index([estado_transaccion])
+  @@index([iniciativa_id])
+  @@index([suscripcion_id])
+}
+
+/// Suscripción periódica de débito recurrente mensual (Plan Padrino).
+model Sponsorship {
+  id                String            @id @default(uuid())
+  donante_id        String
+  usuario_id        String?
+  cuota_mensual     Decimal           @db.Decimal(12, 2)
+  dia_cobro         Int
+  estado            EstadoSuscripcion @default(ACTIVA)
+  token_metodo_pago String?
+  fecha_inicio      DateTime          @default(now())
+  fecha_fin         DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relaciones
+  donante   Donor      @relation(fields: [donante_id], references: [id])
+  donations Donation[]
+
+  @@index([donante_id])
+  @@index([estado])
+}
+
+/// Campaña o causa específica para canalización de fondos recaudados.
+model FundraisingInitiative {
+  id              String           @id @default(uuid())
+  titulo          String
+  objetivo        String           @db.Text
+  meta_monto      Decimal          @db.Decimal(12, 2)
+  monto_recaudado Decimal          @default(0) @db.Decimal(12, 2)
+  fecha_inicio    DateTime
+  fecha_fin       DateTime?
+  estado          EstadoIniciativa @default(BORRADOR)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  // Relaciones
+  donations     Donation[]
+  impactReports ImpactReport[]
+
+  @@index([estado])
+}
+
+/// Informe periódico de rendición de cuentas y resultados de una iniciativa.
+model ImpactReport {
+  id                String   @id @default(uuid())
+  iniciativa_id     String
+  titulo            String
+  resumen           String   @db.Text
+  fecha_publicacion DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Relaciones
+  iniciativa FundraisingInitiative @relation(fields: [iniciativa_id], references: [id], onDelete: Cascade)
+  evidences  Evidence[]
+
+  @@index([iniciativa_id])
+}
+
+/// Hito, taller o evidencia cualitativa dentro de un informe de impacto.
+model Evidence {
+  id                 String   @id @default(uuid())
+  reporte_impacto_id String
+  descripcion        String   @db.Text
+  fecha_registro     DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  // Relaciones
+  reporte ImpactReport    @relation(fields: [reporte_impacto_id], references: [id], onDelete: Cascade)
+  photos  EvidencePhoto[]
+
+  @@index([reporte_impacto_id])
+}
+
+/// Registro fotográfico que sustenta una evidencia (almacenado en Supabase Storage).
+model EvidencePhoto {
+  id           String   @id @default(uuid())
+  evidencia_id String
+  url_foto     String
+  caption      String?
+  createdAt    DateTime @default(now())
+
+  // Relaciones
+  evidencia Evidence @relation(fields: [evidencia_id], references: [id], onDelete: Cascade)
+
+  @@index([evidencia_id])
+}
+
+/// Comprobante de pago inmediato o certificado tributario emitido según Art. 125-1 E.T.
+model DonationCertificate {
+  id                           String          @id @default(uuid())
+  donacion_id                  String
+  donante_id                   String
+  tipo_certificado             TipoCertificado
+  numero_consecutivo           String          @unique
+  url_archivo                  String?
+  firmado_por_contador         Boolean         @default(false)
+  nombre_contador              String?
+  tarjeta_profesional_contador String?
+  fecha_emision                DateTime        @default(now())
+  fecha_firma                  DateTime?
+  createdAt                    DateTime        @default(now())
+  updatedAt                    DateTime        @updatedAt
+
+  // Relaciones
+  donacion Donation @relation(fields: [donacion_id], references: [id])
+  donante  Donor    @relation(fields: [donante_id], references: [id])
+
+  @@index([donacion_id])
+  @@index([donante_id])
+  @@index([tipo_certificado])
+}
+
+/// Bitácora de notificaciones y comunicaciones remitidas a donantes.
+model ContributorMessage {
+  id           String            @id @default(uuid())
+  donante_id   String
+  donacion_id  String?
+  tipo_canal   CanalComunicacion
+  asunto       String
+  cuerpo       String            @db.Text
+  estado_envio EstadoEnvio       @default(PENDIENTE)
+  fecha_envio  DateTime?
+  createdAt    DateTime          @default(now())
+
+  // Relaciones
+  donante  Donor     @relation(fields: [donante_id], references: [id])
+  donacion Donation? @relation(fields: [donacion_id], references: [id])
+
+  @@index([donante_id])
+  @@index([donacion_id])
 }

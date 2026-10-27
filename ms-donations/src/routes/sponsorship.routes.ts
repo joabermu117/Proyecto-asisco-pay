@@ -1,0 +1,43 @@
+// src/routes/sponsorship.routes.ts
+import { Router } from 'express';
+import { sponsorshipController } from '../controllers/sponsorship.controller.js';
+
+const sponsorshipRouter = Router();
+
+/**
+ * POST /api/sponsorships
+ * Registers a new recurring Plan Padrino sponsorship.
+ * Returns HTTP 201 with sponsorship record.
+ */
+sponsorshipRouter.post('/', (req, res, next) =>
+  sponsorshipController.createSponsorship(req, res, next)
+);
+
+/**
+ * GET /api/sponsorships/:id
+ * Retrieves sponsorship details by primary key UUID.
+ * Returns HTTP 200 with sponsorship record.
+ */
+sponsorshipRouter.get('/:id', (req, res, next) =>
+  sponsorshipController.getSponsorshipById(req, res, next)
+);
+
+/**
+ * DELETE /api/sponsorships/:id
+ * Cancels an active sponsorship and records cancellation timestamp.
+ * Returns HTTP 200 with cancelled record.
+ */
+sponsorshipRouter.delete('/:id', (req, res, next) =>
+  sponsorshipController.cancelSponsorship(req, res, next)
+);
+
+/**
+ * POST /api/sponsorships/:id/cancel
+ * Alternative endpoint to cancel an active sponsorship.
+ */
+sponsorshipRouter.post('/:id/cancel', (req, res, next) =>
+  sponsorshipController.cancelSponsorship(req, res, next)
+);
+
+export { sponsorshipRouter };
+export default sponsorshipRouter;

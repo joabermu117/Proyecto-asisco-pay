@@ -1,0 +1,135 @@
+// src/services/sponsorship.service.ts
+import { prisma, type PrismaClient } from '../config/prisma.js';
+import {
+  EstadoSuscripcion,
+  type Sponsorship,
+  type Donor,
+  type Donation,
+} from '../generated/prisma/client.js';
+import type {
+  CreateSponsorshipDTO,
+  SponsorshipResult,
+} from '../dtos/sponsorship.dto.js';
+import { donationService, DonationService } from './donation.service.js';
+import {
+  NotFoundError,
+  BadRequestError,
+} from '../utils/errors.js';
+
+export interface SponsorshipWithRelations extends Sponsorship {
+  donante?: Donor | undefined;
+  donations?: Donation[] | undefined;
+}
+
+export class SponsorshipService {
+  constructor(
+    private readonly db: PrismaClient = prisma,
+    private readonly donations: DonationService = donationService
+  ) {}
+
+  /**
+   * Registers a new recurring Plan Padrino sponsorship.
+   * Upserts the donor record and persists the active sponsorship.
+   */
+  public async createSponsorship(dto: CreateSponsorshipDTO): Promise<SponsorshipResult> {
+    if (dto.cuota_mensual <= 0) {
+      throw new BadRequestError('Monthly quota (cuota_mensual) must be greater than 0');
+    }
+
+    if (dto.dia_cobro < 1 || dto.dia_cobro > 31) {
+      throw new BadRequestError('Billing day (dia_cobro) must be between 1 and 31');
+    }
+
+    // 1. Upsert Donor Profile
+    const donor = await this.donations.upsertDonor(dto.donor);
+
+    // 2. Persist Sponsorship
+    const sponsorship = await this.db.sponsorship.create({
+      data: {
+        donante_id: donor.id,
+        usuario_id: donor.usuario_id ?? null,
+        cuota_mensual: dto.cuota_mensual,
+        dia_cobro: dto.dia_cobro,
+        estado: EstadoSuscripcion.ACTIVA,
+        token_metodo_pago: dto.token_metodo_pago ?? null,
+        fecha_inicio: new Date(),
+      },
+      include: {
+        donante: true,
+      },
+    });
+
+    return {
+      sponsorship,
+      donor,
+      id: sponsorship.id,
+      donante_id: donor.id,
+      cuota_mensual: sponsorship.cuota_mensual,
+      dia_cobro: sponsorship.dia_cobro,
+      estado: sponsorship.estado,
+      token_metodo_pago: sponsorship.token_metodo_pago,
+      fecha_inicio: sponsorship.fecha_inicio,
+      fecha_fin: sponsorship.fecha_fin,
+    };
+  }
+
+  /**
+   * Retrieves a sponsorship by primary key ID.
+   */
+  public async getSponsorshipById(id: string): Promise<SponsorshipWithRelations> {
+    const sponsorship = await this.db.sponsorship.findUnique({
+      where: { id },
+      include: {
+        donante: true,
+        donations: {
+          orderBy: { createdAt: 'desc' },
+          take: 12,
+        },
+      },
+    });
+
+    if (!sponsorship) {
+      throw new NotFoundError(`Sponsorship with ID '${id}' not found`);
+    }
+
+    return sponsorship;
+  }
+
+  /**
+   * Updates sponsorship status (ACTIVA, PAUSADA, CANCELADA).
+   */
+  public async updateStatus(id: string, status: EstadoSuscripcion): Promise<Sponsorship> {
+    await this.getSponsorshipById(id);
+
+    return this.db.sponsorship.update({
+      where: { id },
+      data: {
+        estado: status,
+        fecha_fin: status === EstadoSuscripcion.CANCELADA ? new Date() : null,
+      },
+      include: {
+        donante: true,
+      },
+    });
+  }
+
+  /**
+   * Cancels an active sponsorship and records cancellation date.
+   */
+  public async cancelSponsorship(id: string): Promise<Sponsorship> {
+    return this.updateStatus(id, EstadoSuscripcion.CANCELADA);
+  }
+
+  /**
+   * Lists all active sponsorships for recurring billing execution.
+   */
+  public async listActiveSponsorships(): Promise<SponsorshipWithRelations[]> {
+    return this.db.sponsorship.findMany({
+      where: { estado: EstadoSuscripcion.ACTIVA },
+      include: { donante: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+}
+
+export const sponsorshipService = new SponsorshipService();
