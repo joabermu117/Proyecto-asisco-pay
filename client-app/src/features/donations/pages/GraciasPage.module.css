@@ -1,0 +1,205 @@
+.page {
+  background-color: var(--color-bg-section);
+  min-height: calc(100vh - 72px);
+  padding: var(--space-10) var(--space-4) var(--space-16);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.container {
+  width: 100%;
+  max-width: 600px;
+}
+
+.card {
+  background-color: var(--color-white);
+  border-radius: var(--radius-xl);
+  padding: var(--space-8);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--color-border-light);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.successCircle {
+  width: 58px;
+  height: 58px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-white);
+  margin-bottom: var(--space-4);
+}
+
+.title {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--color-text-dark);
+  margin-bottom: var(--space-1);
+}
+
+.subtitle {
+  font-size: 0.95rem;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-6);
+}
+
+/* Receipt box */
+.receiptBox {
+  width: 100%;
+  background-color: #f8fafc;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  margin-bottom: var(--space-6);
+  text-align: left;
+}
+
+.receiptHeading {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-4);
+  text-transform: uppercase;
+}
+
+.receiptTable {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.receiptRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+}
+
+.receiptLabel {
+  color: var(--color-text-muted);
+}
+
+.receiptValue {
+  font-weight: 700;
+  color: var(--color-text-dark);
+}
+
+/* Tracker */
+.trackerSection {
+  width: 100%;
+  text-align: left;
+  margin-bottom: var(--space-6);
+}
+
+.trackerTitle {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--color-text-dark);
+  margin-bottom: var(--space-4);
+}
+
+.trackerList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  position: relative;
+}
+
+.trackerItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.trackerIcon {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+
+.trackerIconDone {
+  background-color: var(--color-primary);
+  color: var(--color-white);
+}
+
+.trackerIconActive {
+  background-color: var(--color-accent);
+}
+
+.trackerIconPending {
+  border: 2px solid var(--color-border);
+  background-color: var(--color-white);
+}
+
+.trackerContent {
+  display: flex;
+  flex-direction: column;
+}
+
+.trackerStepTitle {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-text-dark);
+}
+
+.trackerStepDesc {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+/* Orange info banner */
+.infoBanner {
+  width: 100%;
+  background-color: var(--color-accent-light);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-6);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #78350f;
+  text-align: left;
+}
+
+/* Actions */
+.downloadBtn {
+  width: 100%;
+  padding: 13px;
+  border: 1.5px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  background-color: var(--color-white);
+  color: var(--color-primary);
+  font-size: 0.98rem;
+  font-weight: 700;
+  text-align: center;
+  transition: all var(--transition-fast);
+  margin-bottom: var(--space-4);
+  cursor: pointer;
+}
+
+.downloadBtn:hover {
+  background-color: var(--color-primary-light);
+}
+
+.homeLink {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-decoration: underline;
+  transition: color var(--transition-fast);
+}
+
+.homeLink:hover {
+  color: var(--color-primary-dark);
+}

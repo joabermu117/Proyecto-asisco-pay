@@ -1,0 +1,145 @@
+/* =============================================
+   ASISCO PAY — Design Tokens & Global Styles
+   Paleta oficial ASISCO UP
+   ============================================= */
+
+:root {
+  /* --- Tipografía --- */
+  --font-family: 'Nunito', sans-serif;
+
+  /* =============================================
+     PALETA OFICIAL ASISCO UP
+     ============================================= */
+
+  /* Colores de marca */
+  --color-verde:          #2E938A;   /* Principal: fondos, iconos, barras */
+  --color-naranja:        #F19727;   /* Acento — siempre con texto oscuro */
+  --color-gris:           #EDECEC;   /* Fondo general de la aplicación   */
+
+  /* Colores derivados para accesibilidad */
+  --color-verde-oscuro:   #1E6B65;   /* Botones principales, enlaces (blanco AA 6,2:1) */
+  --color-verde-suave:    #E1F0EE;   /* Opción seleccionada, fondos suaves */
+  --color-naranja-suave:  #FDF0D9;   /* Avisos y destacados, texto oscuro */
+  --color-texto-principal:#1C2B2A;   /* Texto general */
+  --color-texto-secundario:#4F5F5D;  /* Texto de apoyo (AA sobre blanco y gris) */
+
+  /* Alias semánticos (compatibilidad con componentes existentes) */
+  --color-primary:        var(--color-verde-oscuro);
+  --color-primary-dark:   #155c52;
+  --color-primary-light:  var(--color-verde-suave);
+  --color-hero-bg:        var(--color-verde);
+  --color-hero-card:      #c8e2de;
+  --color-accent:         var(--color-naranja);
+  --color-accent-light:   var(--color-naranja-suave);
+  --color-accent-hover:   #d9851f;
+  --color-text-dark:      var(--color-texto-principal);
+  --color-text-medium:    var(--color-texto-secundario);
+  --color-text-muted:     #6b7280;
+  --color-text-light:     #9ca3af;
+  --color-white:          #ffffff;
+  --color-bg-section:     var(--color-gris);
+  --color-bg-input:       #f9fafb;
+  --color-border:         #d1d5db;
+  --color-border-light:   #e5e7eb;
+
+  /* =============================================
+     ESCALA TIPOGRÁFICA (tamaño / line-height)
+     ============================================= */
+  --text-display:    30px;  --lh-display:    36px;
+  --text-titulo:     24px;  --lh-titulo:     30px;
+  --text-subtitulo:  20px;  --lh-subtitulo:  26px;
+  --text-cuerpo:     17px;  --lh-cuerpo:     26px;
+  --text-boton:      18px;  --lh-boton:      24px;
+  --text-etiqueta:   13px;  --lh-etiqueta:   18px;
+  --text-apoyo:      15px;  --lh-apoyo:      22px;
+
+  /* --- Espaciado --- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  /* --- Border radius --- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-full: 9999px;
+
+  /* --- Sombras suaves (superficies planas, sin sombras fuertes) --- */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.1);
+
+  /* --- Transiciones (según reglas de movimiento ASISCO UP) --- */
+  --transition-estado:    150ms ease;          /* Botones, chips, opciones */
+  --transition-fast:      150ms ease;
+  --transition-base:      250ms ease;          /* Confirmaciones (fundido) */
+  --transition-avanzar:   300ms ease-out;      /* Navegación avanzar/volver */
+  --transition-onboarding:400ms ease-in-out;   /* Slides onboarding */
+
+  /* --- Altura mínima de botones (accesibilidad) --- */
+  --btn-min-height: 56px;
+}
+
+/* --- Reset --- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-family);
+  font-size: 16px;
+  color: var(--color-text-dark);
+  background-color: var(--color-white);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.6;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+button {
+  font-family: var(--font-family);
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  line-height: 1.2;
+}

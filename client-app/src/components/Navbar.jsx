@@ -1,3 +1,5 @@
-import Sidebar from './layout/Sidebar.jsx';
 
-export default Sidebar;
+/**
+ * Re-exporta el Navbar desde su ubicación modular.
+ */
+export { default } from './Navbar/Navbar.jsx';

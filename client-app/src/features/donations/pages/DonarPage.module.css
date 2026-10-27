@@ -1,0 +1,256 @@
+.hero {
+  background-color: var(--color-hero-bg);
+  color: var(--color-white);
+  padding: var(--space-12) 0 var(--space-16);
+}
+
+.heroContainer {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 var(--space-6);
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: var(--space-12);
+  align-items: center;
+}
+
+.heroContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.badge {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 4px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--color-white);
+  text-transform: uppercase;
+}
+
+.heroTitle {
+  font-size: 2.3rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--color-white);
+}
+
+.heroDescription {
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.9);
+  max-width: 480px;
+}
+
+.statsList {
+  display: flex;
+  gap: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  margin-top: var(--space-2);
+}
+
+.statItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.statValue {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--color-white);
+}
+
+.statLabel {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Card del formulario a la derecha */
+.formCard {
+  background-color: var(--color-white);
+  border-radius: var(--radius-xl);
+  padding: var(--space-8);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+  color: var(--color-text-dark);
+}
+
+.formTitle {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--color-text-dark);
+  margin-bottom: var(--space-5);
+}
+
+.tabsWrapper {
+  display: flex;
+  background-color: #f3f4f6;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-5);
+  gap: 4px;
+}
+
+.tab {
+  flex: 1;
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #4b5563;
+  border-radius: var(--radius-sm);
+  transition: all var(--transition-estado);
+}
+
+.tab:hover {
+  color: var(--color-text-dark);
+}
+
+.tabActive {
+  background-color: var(--color-primary);
+  color: var(--color-white) !important;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+
+.amountGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.amountBtn {
+  padding: 14px 12px;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-white);
+  color: var(--color-text-dark);
+  font-size: 1rem;
+  font-weight: 700;
+  transition: all var(--transition-estado);
+  text-align: center;
+}
+
+.amountBtn:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.amountBtnActive {
+  background-color: var(--color-primary) !important;
+  border-color: var(--color-primary) !important;
+  color: var(--color-white) !important;
+}
+
+.customInputWrapper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-input);
+  margin-bottom: var(--space-5);
+  transition: border-color var(--transition-fast);
+}
+
+.customInputWrapper:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(30, 107, 101, 0.12);
+}
+
+.currencyPrefix {
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.customInput {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-family);
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 12px 0;
+  color: var(--color-text-dark);
+}
+
+.checkboxLabel {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  cursor: pointer;
+  margin-bottom: var(--space-6);
+  user-select: none;
+}
+
+.checkboxBox {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  border: 2px solid var(--color-border);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  background-color: var(--color-white);
+  transition: all var(--transition-fast);
+}
+
+.checkboxBoxChecked {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.checkboxInput {
+  display: none;
+}
+
+.checkboxText {
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: #4b5563;
+}
+
+.ctaBtn {
+  width: 100%;
+  padding: 14px;
+  background-color: var(--color-primary);
+  color: var(--color-white);
+  border-radius: var(--radius-md);
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-align: center;
+  transition: background-color var(--transition-base);
+  margin-bottom: var(--space-4);
+  box-shadow: var(--shadow-sm);
+}
+
+.ctaBtn:hover {
+  background-color: var(--color-primary-dark);
+}
+
+.securityNote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 860px) {
+  .heroContainer {
+    grid-template-columns: 1fr;
+    gap: var(--space-8);
+  }
+}
