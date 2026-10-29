@@ -1,0 +1,694 @@
+{
+  "service": "ms-donations (Asisco Pay)",
+  "baseUrl": "http://localhost:3000/api",
+  "responseFormat": {
+    "success": {
+      "success": true,
+      "data": "object | array",
+      "meta": {
+        "timestamp": "string (ISO-8601)",
+        "requestId": "string (opcional)"
+      }
+    },
+    "error": {
+      "success": false,
+      "error": {
+        "code": "string (ej. VALIDATION_ERROR, NOT_FOUND, BAD_REQUEST)",
+        "message": "string",
+        "details": [
+          {
+            "field": "string",
+            "message": "string"
+          }
+        ]
+      }
+    }
+  },
+  "enums": {
+    "TipoPersona": ["NATURAL", "JURIDICA"],
+    "TipoDocumento": ["CC", "CE", "NIT", "PP", "PASAPORTE", "TI", "DNI"],
+    "TipoDonacion": ["MONETARIA", "EN_ESPECIE", "RECURRENTE_PADRINO"],
+    "EstadoTransaccion": [
+      "PENDIENTE",
+      "APROBADA",
+      "RECHAZADA",
+      "ENTREGADA",
+      "ANULADA"
+    ],
+    "EstadoEntrega": [
+      "PENDIENTE_ENTREGA",
+      "PENDIENTE_RECEPCION",
+      "RECIBIDO",
+      "VERIFICADO",
+      "ENTREGADO_COMUNIDAD",
+      "CANCELADO"
+    ],
+    "EstadoSuscripcion": ["ACTIVA", "PAUSADA", "CANCELADA"],
+    "EstadoIniciativa": ["BORRADOR", "ACTIVA", "FINALIZADA", "CANCELADA"],
+    "TipoCertificado": ["COMPROBANTE_PAGO", "CERTIFICADO_TRIBUTARIO"],
+    "CanalComunicacion": ["EMAIL", "SMS", "WHATSAPP"],
+    "EstadoEnvio": ["PENDIENTE", "ENVIADO", "FALLIDO"]
+  },
+  "entities": {
+    "Donor": {
+      "description": "Perfil del donante o benefactor. NOTA IMPORTANTE: Esta entidad proviene de ms-security y sus campos definitivos están por definirse con ese equipo. Actualmente ms-donations maneja esta estructura provisional vinculada mediante usuario_id.",
+      "source": "ms-security (campos completos pendientes por definir)",
+      "status": "PROVISIONAL_PENDIENTE_MS_SEGURIDAD",
+      "attributes": {
+        "id": "string (UUID local en ms-donations)",
+        "usuario_id": "string | null (ID del usuario proveniente de ms-security)",
+        "tipo_persona": "TipoPersona (provisional - sujeto a ms-security)",
+        "tipo_documento": "TipoDocumento (provisional - sujeto a ms-security)",
+        "numero_documento": "string (4-20 caracteres alfanuméricos - sujeto a ms-security)",
+        "nombre_razon_social": "string (2-150 caracteres - sujeto a ms-security)",
+        "correo": "string (email válido - sujeto a ms-security)",
+        "celular": "string | null (7-15 dígitos - sujeto a ms-security)",
+        "ciudad": "string | null (2-100 caracteres - sujeto a ms-security)",
+        "createdAt": "string (ISO-8601)",
+        "updatedAt": "string (ISO-8601)"
+      }
+    },
+    "Donation": {
+      "description": "Transacción de donación única (monetaria), en especie o recurrente",
+      "attributes": {
+        "id": "string (UUID)",
+        "donante_id": "string (UUID -> Donor.id)",
+        "usuario_id": "string | null",
+        "iniciativa_id": "string | null (UUID -> FundraisingInitiative.id)",
+        "suscripcion_id": "string | null (UUID -> Sponsorship.id)",
+        "monto": "number | null (Decimal 12,2 - nulo en EN_ESPECIE)",
+        "tipo": "TipoDonacion",
+        "medio_pago": "string | null",
+        "referencia": "string (único, referencia para pasarela Wompi)",
+        "id_transaccion_pasarela": "string | null",
+        "estado_transaccion": "EstadoTransaccion (default: PENDIENTE)",
+        "descripcion_especie": "string | null (mín. 5 caracteres cuando es EN_ESPECIE)",
+        "estado_entrega": "EstadoEntrega | null (aplica para EN_ESPECIE)",
+        "requiere_certificado": "boolean (default: false)",
+        "fecha_autorizacion_datos": "string | null (ISO-8601)",
+        "createdAt": "string (ISO-8601)",
+        "updatedAt": "string (ISO-8601)"
+      }
+    },
+    "Sponsorship": {
+      "description": "Suscripción periódica mensual (Plan Padrino)",
+      "attributes": {
+        "id": "string (UUID)",
+        "donante_id": "string (UUID -> Donor.id)",
+        "usuario_id": "string | null",
+        "cuota_mensual": "number (Decimal 12,2 > 0)",
+        "dia_cobro": "number (int 1-31)",
+        "estado": "EstadoSuscripcion (default: ACTIVA)",
+        "token_metodo_pago": "string | null",
+        "fecha_inicio": "string (ISO-8601)",
+        "fecha_fin": "string | null (ISO-8601)",
+        "createdAt": "string (ISO-8601)",
+        "updatedAt": "string (ISO-8601)"
+      }
+    },
+    "FundraisingInitiative": {
+      "description": "Campaña o causa específica para recaudación de fondos",
+      "attributes": {
+        "id": "string (UUID)",
+        "titulo": "string (mín. 3 caracteres)",
+        "objetivo": "string (mín. 5 caracteres)",
+        "meta_monto": "number (Decimal 12,2 > 0)",
+        "monto_recaudado": "number (Decimal 12,2, default: 0)",
+        "porcentaje_recaudado": "number (calculado en lecturas)",
+        "fecha_inicio": "string (ISO-8601)",
+        "fecha_fin": "string | null (ISO-8601)",
+        "estado": "EstadoIniciativa (default: BORRADOR)",
+        "createdAt": "string (ISO-8601)",
+        "updatedAt": "string (ISO-8601)"
+      }
+    },
+    "ImpactReport": {
+      "description": "Informe periódico de rendición de cuentas de una iniciativa",
+      "attributes": {
+        "id": "string (UUID)",
+        "iniciativa_id": "string (UUID -> FundraisingInitiative.id)",
+        "titulo": "string (mín. 3 caracteres)",
+        "resumen": "string (mín. 5 caracteres)",
+        "fecha_publicacion": "string (ISO-8601)",
+        "createdAt": "string (ISO-8601)",
+        "updatedAt": "string (ISO-8601)"
+      }
+    },
+    "Evidence": {
+      "description": "Hito, taller o evidencia cualitativa dentro de un informe de impacto",
+      "attributes": {
+        "id": "string (UUID)",
+        "reporte_impacto_id": "string (UUID -> ImpactReport.id)",
+        "descripcion": "string (mín. 3 caracteres)",
+        "fecha_registro": "string (ISO-8601)",
+        "photos": "EvidencePhoto[]",
+        "createdAt": "string (ISO-8601)",
+        "updatedAt": "string (ISO-8601)"
+      }
+    },
+    "EvidencePhoto": {
+      "description": "Registro fotográfico asociado a una evidencia (Supabase Storage)",
+      "attributes": {
+        "id": "string (UUID)",
+        "evidencia_id": "string (UUID -> Evidence.id)",
+        "url_foto": "string (URL pública)",
+        "caption": "string | null",
+        "createdAt": "string (ISO-8601)"
+      }
+    },
+    "DonationCertificate": {
+      "description": "Comprobante de pago o certificado tributario (Art. 125-1 E.T.)",
+      "attributes": {
+        "id": "string (UUID)",
+        "donacion_id": "string (UUID -> Donation.id)",
+        "donante_id": "string (UUID -> Donor.id)",
+        "tipo_certificado": "TipoCertificado",
+        "numero_consecutivo": "string (único, autogenerado si se omite)",
+        "url_archivo": "string | null",
+        "firmado_por_contador": "boolean (default: false)",
+        "nombre_contador": "string | null",
+        "tarjeta_profesional_contador": "string | null",
+        "fecha_emision": "string (ISO-8601)",
+        "fecha_firma": "string | null (ISO-8601)",
+        "createdAt": "string (ISO-8601)",
+        "updatedAt": "string (ISO-8601)"
+      }
+    },
+    "ContributorMessage": {
+      "description": "Bitácora de notificaciones y comunicaciones enviadas a donantes",
+      "attributes": {
+        "id": "string (UUID)",
+        "donante_id": "string (UUID -> Donor.id)",
+        "donacion_id": "string | null (UUID -> Donation.id)",
+        "tipo_canal": "CanalComunicacion",
+        "asunto": "string (mín. 2 caracteres)",
+        "cuerpo": "string (mín. 2 caracteres)",
+        "estado_envio": "EstadoEnvio (default: PENDIENTE)",
+        "fecha_envio": "string | null (ISO-8601)",
+        "createdAt": "string (ISO-8601)"
+      }
+    }
+  },
+  "endpoints": {
+    "health": [
+      {
+        "method": "GET",
+        "path": "/api/health",
+        "description": "Healthcheck del microservicio",
+        "response": { "status": "ok" }
+      }
+    ],
+    "donations": [
+      {
+        "method": "GET",
+        "path": "/api/donations",
+        "description": "Lista donaciones con filtros opcionales",
+        "queryParams": {
+          "donante_id": "string (opcional)",
+          "iniciativa_id": "string (opcional)",
+          "suscripcion_id": "string (opcional)",
+          "tipo": "TipoDonacion (opcional)",
+          "estado_transaccion": "EstadoTransaccion (opcional)",
+          "estado_entrega": "EstadoEntrega (opcional)"
+        },
+        "responseData": "Donation[]"
+      },
+      {
+        "method": "POST",
+        "path": "/api/donations",
+        "description": "Registra una donación (MONETARIA, EN_ESPECIE o RECURRENTE_PADRINO). NOTA: Los datos de 'donor' provienen de ms-security y su estructura final está por definirse.",
+        "requestBody": {
+          "donor": {
+            "_nota": "Estructura provisional sujeta a definición final de ms-security",
+            "usuario_id": "string | null (ID proveniente de ms-security)",
+            "tipo_persona": "NATURAL | JURIDICA",
+            "tipo_documento": "CC | CE | NIT | PP | PASAPORTE | TI | DNI",
+            "numero_documento": "string",
+            "nombre_razon_social": "string",
+            "correo": "string",
+            "celular": "string",
+            "ciudad": "string"
+          },
+          "tipo": "MONETARIA | EN_ESPECIE | RECURRENTE_PADRINO",
+          "monto": "number (obligatorio en MONETARIA y RECURRENTE_PADRINO; omitir en EN_ESPECIE)",
+          "descripcion_especie": "string (obligatorio en EN_ESPECIE, mín. 5 chars)",
+          "estado_entrega": "EstadoEntrega (opcional en EN_ESPECIE, default: PENDIENTE_RECEPCION)",
+          "dia_cobro": "number 1-31 (opcional en RECURRENTE_PADRINO, default: 1)",
+          "token_metodo_pago": "string (opcional en RECURRENTE_PADRINO)",
+          "iniciativa_id": "string | null (opcional)",
+          "usuario_id": "string | null (opcional, ID proveniente de ms-security)",
+          "requiere_certificado": "boolean (obligatorio)",
+          "habeas_data": "true (obligatorio, debe ser true)"
+        },
+        "responseData": {
+          "donation": "Donation",
+          "donor": "Donor",
+          "checkout": {
+            "reference": "string",
+            "amountInCents": "number",
+            "currency": "COP",
+            "signature": "string",
+            "publicKey": "string",
+            "redirectUrl": "string"
+          },
+          "sponsorship": "Sponsorship (solo si es RECURRENTE_PADRINO)",
+          "confirmation": "object (instrucciones si es EN_ESPECIE)"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/donations/:id",
+        "description": "Obtiene el detalle de una donación por su UUID",
+        "responseData": "Donation (incluye donante, iniciativa, certificados)"
+      },
+      {
+        "method": "GET",
+        "path": "/api/donations/ref/:reference",
+        "alias": "/api/donations/reference/:reference",
+        "description": "Obtiene el detalle de una donación por su referencia única de Wompi",
+        "responseData": "Donation (incluye donante y certificados)"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/donations/:id/delivery-status",
+        "description": "Actualiza el estado de entrega logística de una donación EN_ESPECIE",
+        "requestBody": {
+          "estado_entrega": "EstadoEntrega"
+        },
+        "responseData": "Donation"
+      }
+    ],
+    "sponsorships": [
+      {
+        "method": "GET",
+        "path": "/api/sponsorships",
+        "description": "Lista suscripciones de Plan Padrino",
+        "queryParams": {
+          "estado": "EstadoSuscripcion (opcional)",
+          "donante_id": "string (opcional)"
+        },
+        "responseData": "Sponsorship[]"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sponsorships",
+        "description": "Crea una suscripción recurrente (Plan Padrino) directamente. NOTA: El objeto 'donor' depende de la definición final de ms-security.",
+        "requestBody": {
+          "donor": "Donor (mismo objeto provisional sujeto a ms-security que en POST /api/donations)",
+          "cuota_mensual": "number (> 0)",
+          "dia_cobro": "number (1-31)",
+          "token_metodo_pago": "string | null (opcional)",
+          "habeas_data": "true (obligatorio)"
+        },
+        "responseData": {
+          "sponsorship": "Sponsorship",
+          "donor": "Donor"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/sponsorships/:id",
+        "description": "Obtiene una suscripción por su UUID",
+        "responseData": "Sponsorship"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/sponsorships/:id/status",
+        "description": "Cambia el estado de la suscripción (ACTIVA, PAUSADA, CANCELADA)",
+        "requestBody": {
+          "estado": "EstadoSuscripcion"
+        },
+        "responseData": "Sponsorship"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/sponsorships/:id",
+        "alias": "POST /api/sponsorships/:id/cancel",
+        "description": "Cancela una suscripción activa y registra fecha_fin",
+        "responseData": "Sponsorship"
+      }
+    ],
+    "initiatives": [
+      {
+        "method": "GET",
+        "path": "/api/initiatives",
+        "description": "Lista campañas/iniciativas con porcentaje de avance y conteos",
+        "queryParams": {
+          "estado": "EstadoIniciativa (opcional, ej. ACTIVA)"
+        },
+        "responseData": "FundraisingInitiative[]"
+      },
+      {
+        "method": "POST",
+        "path": "/api/initiatives",
+        "description": "Crea una nueva campaña/iniciativa de recaudación",
+        "requestBody": {
+          "titulo": "string (mín. 3 chars)",
+          "objetivo": "string (mín. 5 chars)",
+          "meta_monto": "number (> 0)",
+          "fecha_inicio": "string (ISO-8601)",
+          "fecha_fin": "string | null (opcional, ISO-8601)"
+        },
+        "responseData": "FundraisingInitiative"
+      },
+      {
+        "method": "GET",
+        "path": "/api/initiatives/:id",
+        "description": "Obtiene el detalle de una iniciativa incluyendo sus informes de impacto, evidencias y fotos",
+        "responseData": "FundraisingInitiative (con impactReports -> evidences -> photos)"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/initiatives/:id",
+        "alias": "PUT /api/initiatives/:id",
+        "description": "Actualiza campos de una iniciativa (incluyendo estado)",
+        "requestBody": {
+          "titulo": "string (opcional)",
+          "objetivo": "string (opcional)",
+          "meta_monto": "number (opcional)",
+          "fecha_inicio": "string (opcional)",
+          "fecha_fin": "string | null (opcional)",
+          "estado": "EstadoIniciativa (opcional)"
+        },
+        "responseData": "FundraisingInitiative"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/initiatives/:id",
+        "description": "Elimina una iniciativa por su UUID",
+        "responseData": "FundraisingInitiative"
+      }
+    ],
+    "impactReports": [
+      {
+        "method": "GET",
+        "path": "/api/impact-reports",
+        "description": "Lista informes de impacto",
+        "queryParams": {
+          "iniciativa_id": "string (opcional)"
+        },
+        "responseData": "ImpactReport[]"
+      },
+      {
+        "method": "POST",
+        "path": "/api/impact-reports",
+        "description": "Crea un informe de impacto para una iniciativa",
+        "requestBody": {
+          "iniciativa_id": "string (UUID)",
+          "titulo": "string (mín. 3 chars)",
+          "resumen": "string (mín. 5 chars)",
+          "fecha_publicacion": "string (opcional, ISO-8601)"
+        },
+        "responseData": "ImpactReport"
+      },
+      {
+        "method": "GET",
+        "path": "/api/impact-reports/:id",
+        "description": "Obtiene un informe de impacto con sus evidencias y fotos",
+        "responseData": "ImpactReport"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/impact-reports/:id",
+        "alias": "PUT /api/impact-reports/:id",
+        "description": "Actualiza un informe de impacto",
+        "requestBody": {
+          "titulo": "string (opcional)",
+          "resumen": "string (opcional)",
+          "fecha_publicacion": "string (opcional)"
+        },
+        "responseData": "ImpactReport"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/impact-reports/:id",
+        "description": "Elimina un informe de impacto",
+        "responseData": "ImpactReport"
+      }
+    ],
+    "evidences": [
+      {
+        "method": "GET",
+        "path": "/api/evidences",
+        "description": "Lista evidencias de impacto",
+        "queryParams": {
+          "reporte_impacto_id": "string (opcional)"
+        },
+        "responseData": "Evidence[]"
+      },
+      {
+        "method": "POST",
+        "path": "/api/evidences",
+        "description": "Crea una evidencia y permite adjuntar fotos iniciales (límite 10MB)",
+        "requestBody": {
+          "reporte_impacto_id": "string (UUID)",
+          "descripcion": "string (mín. 3 chars)",
+          "fecha_registro": "string (opcional, ISO-8601)",
+          "photos": [
+            {
+              "url_foto": "string (opcional si se envía file_base64)",
+              "file_base64": "string (opcional si se envía url_foto, soporta Data URI o Base64)",
+              "file_name": "string (opcional)",
+              "content_type": "string (opcional, ej. image/jpeg)",
+              "caption": "string (opcional)"
+            }
+          ]
+        },
+        "responseData": "Evidence (con photos[])"
+      },
+      {
+        "method": "GET",
+        "path": "/api/evidences/:id",
+        "description": "Obtiene una evidencia con sus fotos",
+        "responseData": "Evidence"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/evidences/:id",
+        "alias": "PUT /api/evidences/:id",
+        "description": "Actualiza descripción o fecha de una evidencia",
+        "requestBody": {
+          "descripcion": "string (opcional)",
+          "fecha_registro": "string (opcional)"
+        },
+        "responseData": "Evidence"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/evidences/:id",
+        "description": "Elimina una evidencia y sus fotos en Supabase Storage",
+        "responseData": "Evidence"
+      },
+      {
+        "method": "GET",
+        "path": "/api/evidences/:id/photos",
+        "description": "Lista las fotos de una evidencia",
+        "responseData": "EvidencePhoto[]"
+      },
+      {
+        "method": "POST",
+        "path": "/api/evidences/:id/photos",
+        "alias": "POST /api/evidences/:id/photos/upload",
+        "description": "Agrega o sube una foto a una evidencia existente (límite 10MB)",
+        "requestBody": {
+          "url_foto": "string (opcional si se envía file_base64)",
+          "file_base64": "string (opcional si se envía url_foto)",
+          "file_name": "string (opcional)",
+          "content_type": "string (opcional)",
+          "caption": "string (opcional)"
+        },
+        "responseData": "EvidencePhoto"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/evidences/:id/photos/:photoId",
+        "alias": "DELETE /api/evidences/photos/:photoId",
+        "description": "Elimina una foto específica de una evidencia",
+        "responseData": "EvidencePhoto"
+      }
+    ],
+    "certificates": [
+      {
+        "method": "GET",
+        "path": "/api/certificates",
+        "description": "Lista certificados y comprobantes de donación",
+        "queryParams": {
+          "donante_id": "string (opcional)",
+          "donacion_id": "string (opcional)",
+          "tipo_certificado": "TipoCertificado (opcional)",
+          "firmado_por_contador": "boolean string 'true' | 'false' (opcional)"
+        },
+        "responseData": "DonationCertificate[]"
+      },
+      {
+        "method": "POST",
+        "path": "/api/certificates",
+        "description": "Emite un certificado de donación (autogenera numero_consecutivo si no se envía)",
+        "requestBody": {
+          "donacion_id": "string (UUID)",
+          "donante_id": "string (UUID)",
+          "tipo_certificado": "COMPROBANTE_PAGO | CERTIFICADO_TRIBUTARIO",
+          "numero_consecutivo": "string (opcional)",
+          "url_archivo": "string | null (opcional)",
+          "firmado_por_contador": "boolean (opcional, si es true exige nombre_contador y tarjeta_profesional_contador)",
+          "nombre_contador": "string | null (opcional)",
+          "tarjeta_profesional_contador": "string | null (opcional)",
+          "fecha_emision": "string (opcional, ISO-8601)",
+          "fecha_firma": "string | null (opcional, ISO-8601)"
+        },
+        "responseData": "DonationCertificate"
+      },
+      {
+        "method": "GET",
+        "path": "/api/certificates/:id",
+        "description": "Obtiene un certificado por su UUID",
+        "responseData": "DonationCertificate"
+      },
+      {
+        "method": "GET",
+        "path": "/api/certificates/consecutivo/:numero_consecutivo",
+        "description": "Obtiene un certificado por su número consecutivo único",
+        "responseData": "DonationCertificate"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/certificates/:id",
+        "alias": "PUT /api/certificates/:id",
+        "description": "Actualiza datos de un certificado",
+        "requestBody": {
+          "tipo_certificado": "TipoCertificado (opcional)",
+          "url_archivo": "string | null (opcional)",
+          "firmado_por_contador": "boolean (opcional)",
+          "nombre_contador": "string | null (opcional)",
+          "tarjeta_profesional_contador": "string | null (opcional)",
+          "fecha_firma": "string | null (opcional)"
+        },
+        "responseData": "DonationCertificate"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/certificates/:id/sign",
+        "alias": "POST /api/certificates/:id/sign",
+        "description": "Firma un certificado tributario registrando los datos del contador",
+        "requestBody": {
+          "nombre_contador": "string (mín. 3 chars)",
+          "tarjeta_profesional_contador": "string (mín. 2 chars)",
+          "url_archivo": "string | null (opcional)",
+          "fecha_firma": "string (opcional, ISO-8601)"
+        },
+        "responseData": "DonationCertificate"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/certificates/:id",
+        "description": "Elimina un certificado por su UUID",
+        "responseData": "DonationCertificate"
+      }
+    ],
+    "messages": [
+      {
+        "method": "GET",
+        "path": "/api/messages",
+        "alias": "/api/contributor-messages",
+        "description": "Lista mensajes/comunicaciones enviadas a donantes",
+        "queryParams": {
+          "donante_id": "string (opcional)",
+          "donacion_id": "string (opcional)",
+          "tipo_canal": "CanalComunicacion (opcional)",
+          "estado_envio": "EstadoEnvio (opcional)"
+        },
+        "responseData": "ContributorMessage[]"
+      },
+      {
+        "method": "POST",
+        "path": "/api/messages",
+        "alias": "POST /api/contributor-messages",
+        "description": "Registra un nuevo mensaje o notificación a un donante",
+        "requestBody": {
+          "donante_id": "string (UUID)",
+          "donacion_id": "string | null (opcional, UUID)",
+          "tipo_canal": "EMAIL | SMS | WHATSAPP",
+          "asunto": "string (mín. 2 chars)",
+          "cuerpo": "string (mín. 2 chars)",
+          "estado_envio": "PENDIENTE | ENVIADO | FALLIDO (opcional, default: PENDIENTE)",
+          "fecha_envio": "string | null (opcional, ISO-8601)"
+        },
+        "responseData": "ContributorMessage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/messages/:id",
+        "alias": "GET /api/contributor-messages/:id",
+        "description": "Obtiene un mensaje por su UUID",
+        "responseData": "ContributorMessage"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/messages/:id",
+        "alias": "PUT /api/messages/:id",
+        "description": "Actualiza el contenido o canal de un mensaje",
+        "requestBody": {
+          "tipo_canal": "CanalComunicacion (opcional)",
+          "asunto": "string (opcional)",
+          "cuerpo": "string (opcional)",
+          "estado_envio": "EstadoEnvio (opcional)",
+          "fecha_envio": "string | null (opcional)"
+        },
+        "responseData": "ContributorMessage"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/messages/:id/status",
+        "alias": "PATCH /api/contributor-messages/:id/status",
+        "description": "Actualiza únicamente el estado de envío de un mensaje",
+        "requestBody": {
+          "estado_envio": "PENDIENTE | ENVIADO | FALLIDO",
+          "fecha_envio": "string | null (opcional)"
+        },
+        "responseData": "ContributorMessage"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/messages/:id",
+        "alias": "DELETE /api/contributor-messages/:id",
+        "description": "Elimina un mensaje por su UUID",
+        "responseData": "ContributorMessage"
+      }
+    ],
+    "webhooks": [
+      {
+        "method": "POST",
+        "path": "/api/webhooks/wompi",
+        "description": "Endpoint exclusivo para confirmación de transacciones de la pasarela Wompi (verifica firma SHA-256 e idempotencia)",
+        "requestBody": {
+          "event": "transaction.updated",
+          "data": {
+            "transaction": {
+              "id": "string",
+              "amount_in_cents": "number",
+              "reference": "string",
+              "currency": "COP",
+              "status": "APPROVED | DECLINED | VOIDED | ERROR | PENDING"
+            }
+          },
+          "environment": "test | prod",
+          "signature": {
+            "properties": [
+              "transaction.id",
+              "transaction.status",
+              "transaction.amount_in_cents"
+            ],
+            "checksum": "string (SHA-256 hex)"
+          },
+          "timestamp": "number"
+        },
+        "responseData": {
+          "success": true,
+          "processed": "boolean",
+          "reference": "string",
+          "status": "string"
+        }
+      }
+    ]
+  }
+}
