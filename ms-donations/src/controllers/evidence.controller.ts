@@ -1,0 +1,226 @@
+// src/controllers/evidence.controller.ts
+import type { Request, Response, NextFunction } from 'express';
+import { evidenceService, EvidenceService } from '../services/evidence.service.js';
+import {
+  assertValidCreateEvidenceDTO,
+  assertValidCreateEvidencePhotoInputDTO,
+  type EvidenceFilterDTO,
+  type UpdateEvidenceDTO,
+} from '../dtos/evidence.dto.js';
+import { createSuccessResponse } from '../dtos/common.dto.js';
+import { BadRequestError, ValidationError, type ErrorDetail } from '../utils/errors.js';
+
+export class EvidenceController {
+  constructor(private readonly service: EvidenceService = evidenceService) {}
+
+  /**
+   * Lists evidences with optional filtering by impact report ID (?reporte_impacto_id=...).
+   */
+  public listEvidences = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const filter: EvidenceFilterDTO = {};
+      if (
+        typeof req.query['reporte_impacto_id'] === 'string' &&
+        req.query['reporte_impacto_id'].trim()
+      ) {
+        filter.reporte_impacto_id = req.query['reporte_impacto_id'].trim();
+      }
+
+      const evidences = await this.service.getAllEvidences(filter);
+      res.status(200).json(createSuccessResponse(evidences));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Retrieves a single evidence record by ID.
+   */
+  public getEvidenceById = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Evidence ID parameter is required');
+      }
+
+      const evidence = await this.service.getEvidenceById(id.trim());
+      res.status(200).json(createSuccessResponse(evidence));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Creates a new evidence record (and optional initial photos).
+   */
+  public createEvidence = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const dto = assertValidCreateEvidenceDTO(req.body);
+      const created = await this.service.createEvidence(dto);
+      res.status(201).json(createSuccessResponse(created));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Updates an existing evidence record.
+   */
+  public updateEvidence = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Evidence ID parameter is required');
+      }
+
+      const body = req.body as Record<string, unknown>;
+      if (!body || typeof body !== 'object') {
+        throw new ValidationError('Request body must be a JSON object');
+      }
+
+      const details: ErrorDetail[] = [];
+      const dto: UpdateEvidenceDTO = {};
+
+      if (body['descripcion'] !== undefined) {
+        if (typeof body['descripcion'] === 'string' && body['descripcion'].trim().length >= 3) {
+          dto.descripcion = body['descripcion'].trim();
+        } else {
+          details.push({
+            field: 'descripcion',
+            message: 'descripcion must be a string with at least 3 characters',
+          });
+        }
+      }
+
+      if (body['fecha_registro'] !== undefined && body['fecha_registro'] !== null) {
+        if (!isNaN(Date.parse(String(body['fecha_registro'])))) {
+          dto.fecha_registro = String(body['fecha_registro']);
+        } else {
+          details.push({
+            field: 'fecha_registro',
+            message: 'fecha_registro must be a valid date string',
+          });
+        }
+      }
+
+      if (details.length > 0) {
+        throw new ValidationError('Evidence update validation failed', details);
+      }
+
+      const updated = await this.service.updateEvidence(id.trim(), dto);
+      res.status(200).json(createSuccessResponse(updated));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Deletes an evidence record by ID.
+   */
+  public deleteEvidence = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Evidence ID parameter is required');
+      }
+
+      const deleted = await this.service.deleteEvidence(id.trim());
+      res.status(200).json(createSuccessResponse(deleted));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Lists all photos for a specific evidence record.
+   */
+  public listEvidencePhotos = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Evidence ID parameter is required');
+      }
+
+      const photos = await this.service.getPhotosByEvidenceId(id.trim());
+      res.status(200).json(createSuccessResponse(photos));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Adds a new photo to an evidence record.
+   */
+  public addEvidencePhoto = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Evidence ID parameter is required');
+      }
+
+      const dto = assertValidCreateEvidencePhotoInputDTO(req.body);
+      const photo = await this.service.addPhotoToEvidence(id.trim(), dto);
+      res.status(201).json(createSuccessResponse(photo));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Deletes an evidence photo by photo ID.
+   */
+  public deleteEvidencePhoto = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const photoId = req.params['photoId'];
+      if (!photoId || typeof photoId !== 'string' || photoId.trim().length === 0) {
+        throw new BadRequestError('Photo ID parameter is required');
+      }
+
+      const deleted = await this.service.deleteEvidencePhoto(photoId.trim());
+      res.status(200).json(createSuccessResponse(deleted));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  // Aliases
+  public list = this.listEvidences;
+  public getById = this.getEvidenceById;
+  public create = this.createEvidence;
+  public update = this.updateEvidence;
+  public delete = this.deleteEvidence;
+}
+
+export const evidenceController = new EvidenceController();

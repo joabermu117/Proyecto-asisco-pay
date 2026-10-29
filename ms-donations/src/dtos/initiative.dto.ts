@@ -9,6 +9,15 @@ export interface CreateInitiativeDTO {
   fecha_fin?: string | Date | null | undefined;
 }
 
+export interface UpdateInitiativeDTO {
+  titulo?: string | undefined;
+  objetivo?: string | undefined;
+  meta_monto?: number | undefined;
+  fecha_inicio?: string | Date | undefined;
+  fecha_fin?: string | Date | null | undefined;
+  estado?: InitiativeStatus | undefined;
+}
+
 export interface InitiativeSummary {
   id: string;
   titulo: string;

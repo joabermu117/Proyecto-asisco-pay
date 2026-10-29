@@ -18,6 +18,8 @@ export type DeliveryStatus =
 export type SponsorshipStatus = 'ACTIVA' | 'PAUSADA' | 'CANCELADA';
 export type InitiativeStatus = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA' | 'CANCELADA';
 export type CertificateType = 'COMPROBANTE_PAGO' | 'COMPROBANTE_INMEDIATO' | 'CERTIFICADO_TRIBUTARIO';
+export type CommunicationChannel = 'EMAIL' | 'SMS' | 'WHATSAPP';
+export type MessageDeliveryStatus = 'PENDIENTE' | 'ENVIADO' | 'FALLIDO';
 
 export type { ValidationErrorDetail };
 export { ValidationError };

@@ -2,6 +2,7 @@
 import { prisma, type PrismaClient } from '../config/prisma.js';
 import {
   EstadoTransaccion,
+  EstadoEntrega,
   TipoCertificado,
   TipoDonacion,
   type Donor,
@@ -9,6 +10,7 @@ import {
   type DonationCertificate,
   type FundraisingInitiative,
   type Sponsorship,
+  type Prisma,
 } from '../generated/prisma/client.js';
 import type {
   CreateDonationDTO,
@@ -160,6 +162,77 @@ export class DonationService {
       donor: donation.donante,
       ...(firstCert ? { certificate: firstCert } : {}),
     };
+  }
+
+  /**
+   * Lists donations with optional filtering by donor, initiative, sponsorship, type, or status.
+   */
+  public async getAllDonations(filter?: {
+    donante_id?: string | undefined;
+    iniciativa_id?: string | undefined;
+    suscripcion_id?: string | undefined;
+    tipo?: TipoDonacion | undefined;
+    estado_transaccion?: EstadoTransaccion | undefined;
+    estado_entrega?: EstadoEntrega | undefined;
+  }): Promise<DonationWithRelations[]> {
+    const where: Prisma.DonationWhereInput = {};
+
+    if (filter?.donante_id) where.donante_id = filter.donante_id;
+    if (filter?.iniciativa_id) where.iniciativa_id = filter.iniciativa_id;
+    if (filter?.suscripcion_id) where.suscripcion_id = filter.suscripcion_id;
+    if (filter?.tipo) where.tipo = filter.tipo;
+    if (filter?.estado_transaccion) where.estado_transaccion = filter.estado_transaccion;
+    if (filter?.estado_entrega) where.estado_entrega = filter.estado_entrega;
+
+    return this.db.donation.findMany({
+      where,
+      include: {
+        donante: true,
+        iniciativa: true,
+        suscripcion: true,
+        certificates: {
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /**
+   * Updates the delivery status (estado_entrega) of an in-kind (EN_ESPECIE) donation.
+   */
+  public async updateDeliveryStatus(
+    id: string,
+    estadoEntrega: EstadoEntrega
+  ): Promise<DonationWithRelations> {
+    const existing = await this.getDonationById(id);
+
+    if (existing.tipo !== TipoDonacion.EN_ESPECIE) {
+      throw new BadRequestError(
+        'Delivery status (estado_entrega) can only be updated on EN_ESPECIE donations'
+      );
+    }
+
+    const data: Prisma.DonationUpdateInput = {
+      estado_entrega: estadoEntrega,
+    };
+
+    if (estadoEntrega === EstadoEntrega.ENTREGADO_COMUNIDAD) {
+      data.estado_transaccion = EstadoTransaccion.ENTREGADA;
+    } else if (estadoEntrega === EstadoEntrega.CANCELADO) {
+      data.estado_transaccion = EstadoTransaccion.ANULADA;
+    }
+
+    return this.db.donation.update({
+      where: { id },
+      data,
+      include: {
+        donante: true,
+        iniciativa: true,
+        suscripcion: true,
+        certificates: true,
+      },
+    });
   }
 
   /**

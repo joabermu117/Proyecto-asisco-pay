@@ -1,7 +1,7 @@
 // src/controllers/initiative.controller.ts
 import type { Request, Response, NextFunction } from 'express';
 import { initiativeService, InitiativeService } from '../services/initiative.service.js';
-import type { CreateInitiativeDTO } from '../dtos/initiative.dto.js';
+import type { CreateInitiativeDTO, UpdateInitiativeDTO } from '../dtos/initiative.dto.js';
 import { createSuccessResponse } from '../dtos/common.dto.js';
 import { BadRequestError, ValidationError, type ErrorDetail } from '../utils/errors.js';
 import { EstadoIniciativa } from '../generated/prisma/client.js';
@@ -117,10 +117,137 @@ export class InitiativeController {
     }
   };
 
+  /**
+   * Updates an existing fundraising initiative.
+   */
+  public updateInitiative = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Initiative ID parameter is required');
+      }
+
+      const body = req.body as Record<string, unknown>;
+      if (!body || typeof body !== 'object') {
+        throw new ValidationError('Request body must be a JSON object');
+      }
+
+      const details: ErrorDetail[] = [];
+      const dto: UpdateInitiativeDTO = {};
+
+      if (body['titulo'] !== undefined) {
+        if (typeof body['titulo'] === 'string' && body['titulo'].trim().length >= 3) {
+          dto.titulo = body['titulo'].trim();
+        } else {
+          details.push({
+            field: 'titulo',
+            message: 'titulo must be a string with at least 3 characters',
+          });
+        }
+      }
+
+      if (body['objetivo'] !== undefined) {
+        if (typeof body['objetivo'] === 'string' && body['objetivo'].trim().length >= 5) {
+          dto.objetivo = body['objetivo'].trim();
+        } else {
+          details.push({
+            field: 'objetivo',
+            message: 'objetivo must be a string with at least 5 characters',
+          });
+        }
+      }
+
+      if (body['meta_monto'] !== undefined) {
+        const meta = body['meta_monto'];
+        if (typeof meta === 'number' && !isNaN(meta) && meta > 0) {
+          dto.meta_monto = meta;
+        } else {
+          details.push({
+            field: 'meta_monto',
+            message: 'meta_monto must be a positive number greater than 0',
+          });
+        }
+      }
+
+      if (body['fecha_inicio'] !== undefined) {
+        if (!isNaN(Date.parse(String(body['fecha_inicio'])))) {
+          dto.fecha_inicio = String(body['fecha_inicio']);
+        } else {
+          details.push({
+            field: 'fecha_inicio',
+            message: 'fecha_inicio must be a valid date string',
+          });
+        }
+      }
+
+      if (body['fecha_fin'] !== undefined) {
+        if (body['fecha_fin'] === null) {
+          dto.fecha_fin = null;
+        } else if (!isNaN(Date.parse(String(body['fecha_fin'])))) {
+          dto.fecha_fin = String(body['fecha_fin']);
+        } else {
+          details.push({
+            field: 'fecha_fin',
+            message: 'fecha_fin must be a valid date string or null',
+          });
+        }
+      }
+
+      if (body['estado'] !== undefined) {
+        const rawEstado =
+          typeof body['estado'] === 'string' ? body['estado'].trim().toUpperCase() : '';
+        if (Object.values(EstadoIniciativa).includes(rawEstado as EstadoIniciativa)) {
+          dto.estado = rawEstado as EstadoIniciativa;
+        } else {
+          details.push({
+            field: 'estado',
+            message: `estado must be one of: ${Object.values(EstadoIniciativa).join(', ')}`,
+          });
+        }
+      }
+
+      if (details.length > 0) {
+        throw new ValidationError('Initiative update validation failed', details);
+      }
+
+      const updated = await this.service.updateInitiative(id.trim(), dto);
+      res.status(200).json(createSuccessResponse(updated));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Deletes a fundraising initiative by ID.
+   */
+  public deleteInitiative = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Initiative ID parameter is required');
+      }
+
+      const deleted = await this.service.deleteInitiative(id.trim());
+      res.status(200).json(createSuccessResponse(deleted));
+    } catch (err) {
+      next(err);
+    }
+  };
+
   // Aliases for spec conformance
   public list = this.listInitiatives;
   public getById = this.getInitiativeById;
   public create = this.createInitiative;
+  public update = this.updateInitiative;
+  public delete = this.deleteInitiative;
 }
 
 export const initiativeController = new InitiativeController();

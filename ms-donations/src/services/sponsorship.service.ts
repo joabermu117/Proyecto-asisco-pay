@@ -5,6 +5,7 @@ import {
   type Sponsorship,
   type Donor,
   type Donation,
+  type Prisma,
 } from '../generated/prisma/client.js';
 import type {
   CreateSponsorshipDTO,
@@ -71,6 +72,35 @@ export class SponsorshipService {
       fecha_inicio: sponsorship.fecha_inicio,
       fecha_fin: sponsorship.fecha_fin,
     };
+  }
+
+  /**
+   * Lists sponsorships with optional filtering by status and donor ID.
+   */
+  public async getAllSponsorships(filter?: {
+    estado?: EstadoSuscripcion | undefined;
+    donante_id?: string | undefined;
+  }): Promise<SponsorshipWithRelations[]> {
+    const where: Prisma.SponsorshipWhereInput = {};
+
+    if (filter?.estado) {
+      where.estado = filter.estado;
+    }
+    if (filter?.donante_id) {
+      where.donante_id = filter.donante_id;
+    }
+
+    return this.db.sponsorship.findMany({
+      where,
+      include: {
+        donante: true,
+        donations: {
+          orderBy: { createdAt: 'desc' },
+          take: 12,
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
   /**

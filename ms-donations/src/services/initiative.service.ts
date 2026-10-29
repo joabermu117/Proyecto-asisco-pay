@@ -3,9 +3,11 @@ import { prisma, type PrismaClient } from '../config/prisma.js';
 import {
   EstadoIniciativa,
   type FundraisingInitiative,
+  type Prisma,
 } from '../generated/prisma/client.js';
 import type {
   CreateInitiativeDTO,
+  UpdateInitiativeDTO,
   InitiativeSummary,
   InitiativeDetail,
 } from '../dtos/initiative.dto.js';
@@ -128,6 +130,56 @@ export class InitiativeService {
         fecha_fin: dto.fecha_fin ? new Date(dto.fecha_fin) : null,
         estado: EstadoIniciativa.ACTIVA,
       },
+    });
+  }
+
+  /**
+   * Updates an existing fundraising initiative campaign.
+   */
+  public async updateInitiative(
+    id: string,
+    dto: UpdateInitiativeDTO
+  ): Promise<FundraisingInitiative> {
+    await this.getInitiativeById(id);
+
+    const data: Prisma.FundraisingInitiativeUpdateInput = {};
+
+    if (dto.titulo !== undefined) {
+      data.titulo = dto.titulo.trim();
+    }
+    if (dto.objetivo !== undefined) {
+      data.objetivo = dto.objetivo.trim();
+    }
+    if (dto.meta_monto !== undefined) {
+      if (dto.meta_monto <= 0) {
+        throw new BadRequestError('Goal amount (meta_monto) must be greater than 0');
+      }
+      data.meta_monto = dto.meta_monto;
+    }
+    if (dto.fecha_inicio !== undefined) {
+      data.fecha_inicio = new Date(dto.fecha_inicio);
+    }
+    if (dto.fecha_fin !== undefined) {
+      data.fecha_fin = dto.fecha_fin ? new Date(dto.fecha_fin) : null;
+    }
+    if (dto.estado !== undefined) {
+      data.estado = dto.estado as EstadoIniciativa;
+    }
+
+    return this.db.fundraisingInitiative.update({
+      where: { id },
+      data,
+    });
+  }
+
+  /**
+   * Deletes a fundraising initiative by ID.
+   */
+  public async deleteInitiative(id: string): Promise<FundraisingInitiative> {
+    await this.getInitiativeById(id);
+
+    return this.db.fundraisingInitiative.delete({
+      where: { id },
     });
   }
 

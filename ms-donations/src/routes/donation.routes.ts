@@ -5,6 +5,13 @@ import { donationController } from '../controllers/donation.controller.js';
 const donationRouter = Router();
 
 /**
+ * GET /api/donations
+ * Lists donations with optional query filters:
+ * ?donante_id=...&iniciativa_id=...&suscripcion_id=...&tipo=...&estado_transaccion=...&estado_entrega=...
+ */
+donationRouter.get('/', (req, res, next) => donationController.listDonations(req, res, next));
+
+/**
  * POST /api/donations
  * Registers a new donation (Monetary or In-Kind) using the Strategy Pattern.
  * Returns HTTP 201 with donation details and Wompi checkout payload (for monetary).
@@ -33,6 +40,14 @@ donationRouter.get('/reference/:reference', (req, res, next) =>
  * Retrieves donation details by primary key UUID.
  */
 donationRouter.get('/:id', (req, res, next) => donationController.getDonationById(req, res, next));
+
+/**
+ * PATCH /api/donations/:id/delivery-status
+ * Updates delivery status (estado_entrega) for in-kind (EN_ESPECIE) donations.
+ */
+donationRouter.patch('/:id/delivery-status', (req, res, next) =>
+  donationController.updateDeliveryStatus(req, res, next)
+);
 
 export { donationRouter };
 export default donationRouter;

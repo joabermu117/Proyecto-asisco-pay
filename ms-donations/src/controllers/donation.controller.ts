@@ -3,10 +3,69 @@ import type { Request, Response, NextFunction } from 'express';
 import { donationService, DonationService } from '../services/donation.service.js';
 import { assertValidCreateDonationDTO } from '../dtos/donation.dto.js';
 import { createSuccessResponse } from '../dtos/common.dto.js';
-import { BadRequestError } from '../utils/errors.js';
+import { BadRequestError, ValidationError } from '../utils/errors.js';
+import {
+  EstadoTransaccion,
+  EstadoEntrega,
+  TipoDonacion,
+} from '../generated/prisma/client.js';
 
 export class DonationController {
   constructor(private readonly service: DonationService = donationService) {}
+
+  /**
+   * Lists donations with optional query filters:
+   * ?donante_id=...&iniciativa_id=...&suscripcion_id=...&tipo=...&estado_transaccion=...&estado_entrega=...
+   */
+  public listDonations = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const filter: {
+        donante_id?: string | undefined;
+        iniciativa_id?: string | undefined;
+        suscripcion_id?: string | undefined;
+        tipo?: TipoDonacion | undefined;
+        estado_transaccion?: EstadoTransaccion | undefined;
+        estado_entrega?: EstadoEntrega | undefined;
+      } = {};
+
+      if (typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()) {
+        filter.donante_id = req.query['donante_id'].trim();
+      }
+      if (typeof req.query['iniciativa_id'] === 'string' && req.query['iniciativa_id'].trim()) {
+        filter.iniciativa_id = req.query['iniciativa_id'].trim();
+      }
+      if (typeof req.query['suscripcion_id'] === 'string' && req.query['suscripcion_id'].trim()) {
+        filter.suscripcion_id = req.query['suscripcion_id'].trim();
+      }
+      if (typeof req.query['tipo'] === 'string') {
+        const upperTipo = req.query['tipo'].trim().toUpperCase();
+        if (Object.values(TipoDonacion).includes(upperTipo as TipoDonacion)) {
+          filter.tipo = upperTipo as TipoDonacion;
+        }
+      }
+      if (typeof req.query['estado_transaccion'] === 'string') {
+        const upperTx = req.query['estado_transaccion'].trim().toUpperCase();
+        if (Object.values(EstadoTransaccion).includes(upperTx as EstadoTransaccion)) {
+          filter.estado_transaccion = upperTx as EstadoTransaccion;
+        }
+      }
+      if (typeof req.query['estado_entrega'] === 'string') {
+        const upperDel = req.query['estado_entrega'].trim().toUpperCase();
+        if (Object.values(EstadoEntrega).includes(upperDel as EstadoEntrega)) {
+          filter.estado_entrega = upperDel as EstadoEntrega;
+        }
+      }
+
+      const donations = await this.service.getAllDonations(filter);
+      res.status(200).json(createSuccessResponse(donations));
+    } catch (err) {
+      next(err);
+    }
+  };
 
   /**
    * Handles donation creation requests (Monetary, In-Kind, Sponsorship).
@@ -70,7 +129,47 @@ export class DonationController {
     }
   };
 
+  /**
+   * Updates the delivery status (estado_entrega) of an in-kind (EN_ESPECIE) donation.
+   */
+  public updateDeliveryStatus = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Donation ID parameter is required');
+      }
+
+      const body = req.body as Record<string, unknown>;
+      const rawStatus =
+        body && typeof body['estado_entrega'] === 'string'
+          ? body['estado_entrega'].trim().toUpperCase()
+          : '';
+
+      if (!Object.values(EstadoEntrega).includes(rawStatus as EstadoEntrega)) {
+        throw new ValidationError('Invalid delivery status', [
+          {
+            field: 'estado_entrega',
+            message: `estado_entrega is required and must be one of: ${Object.values(EstadoEntrega).join(', ')}`,
+          },
+        ]);
+      }
+
+      const updated = await this.service.updateDeliveryStatus(
+        id.trim(),
+        rawStatus as EstadoEntrega
+      );
+      res.status(200).json(createSuccessResponse(updated));
+    } catch (err) {
+      next(err);
+    }
+  };
+
   // Aliases for spec conformance
+  public list = this.listDonations;
   public create = this.createDonation;
   public getByReference = this.getDonationByReference;
   public getById = this.getDonationById;

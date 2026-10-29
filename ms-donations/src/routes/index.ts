@@ -4,20 +4,34 @@ import { donationRouter } from './donation.routes.js';
 import { sponsorshipRouter } from './sponsorship.routes.js';
 import { initiativeRouter } from './initiative.routes.js';
 import { webhookRouter } from './webhook.routes.js';
+import { certificateRouter } from './certificate.routes.js';
+import { contributorMessageRouter } from './contributor-message.routes.js';
+import { impactReportRouter } from './impact-report.routes.js';
+import { evidenceRouter } from './evidence.routes.js';
 
 const apiRouter = Router();
 
 /**
  * Subsystem Mount Points under /api:
- * - /api/donations     -> donationRouter
- * - /api/sponsorships  -> sponsorshipRouter
- * - /api/initiatives    -> initiativeRouter
- * - /api/webhooks       -> webhookRouter
+ * - /api/donations             -> donationRouter
+ * - /api/sponsorships          -> sponsorshipRouter
+ * - /api/initiatives           -> initiativeRouter
+ * - /api/webhooks              -> webhookRouter
+ * - /api/certificates          -> certificateRouter
+ * - /api/messages              -> contributorMessageRouter
+ * - /api/contributor-messages  -> contributorMessageRouter
+ * - /api/impact-reports        -> impactReportRouter
+ * - /api/evidences             -> evidenceRouter
  */
 apiRouter.use('/donations', donationRouter);
 apiRouter.use('/sponsorships', sponsorshipRouter);
 apiRouter.use('/initiatives', initiativeRouter);
 apiRouter.use('/webhooks', webhookRouter);
+apiRouter.use('/certificates', certificateRouter);
+apiRouter.use('/messages', contributorMessageRouter);
+apiRouter.use('/contributor-messages', contributorMessageRouter);
+apiRouter.use('/impact-reports', impactReportRouter);
+apiRouter.use('/evidences', evidenceRouter);
 
 export {
   apiRouter,
@@ -25,5 +39,9 @@ export {
   sponsorshipRouter,
   initiativeRouter,
   webhookRouter,
+  certificateRouter,
+  contributorMessageRouter,
+  impactReportRouter,
+  evidenceRouter,
 };
 export default apiRouter;

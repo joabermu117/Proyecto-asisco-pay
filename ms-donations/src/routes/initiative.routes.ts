@@ -32,5 +32,29 @@ initiativeRouter.get('/:id', (req, res, next) =>
   initiativeController.getInitiativeById(req, res, next)
 );
 
+/**
+ * PUT /api/initiatives/:id
+ * Updates a fundraising initiative by ID.
+ */
+initiativeRouter.put('/:id', (req, res, next) =>
+  initiativeController.updateInitiative(req, res, next)
+);
+
+/**
+ * PATCH /api/initiatives/:id
+ * Partially updates a fundraising initiative by ID.
+ */
+initiativeRouter.patch('/:id', (req, res, next) =>
+  initiativeController.updateInitiative(req, res, next)
+);
+
+/**
+ * DELETE /api/initiatives/:id
+ * Deletes a fundraising initiative by ID.
+ */
+initiativeRouter.delete('/:id', (req, res, next) =>
+  initiativeController.deleteInitiative(req, res, next)
+);
+
 export { initiativeRouter };
 export default initiativeRouter;

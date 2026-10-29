@@ -14,6 +14,7 @@ const app = express();
 // 1. Core Middlewares
 // -----------------------------------------------------------------------------
 app.use(cors());
+app.use('/api/evidences', express.json({ limit: '10mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // -----------------------------------------------------------------------------

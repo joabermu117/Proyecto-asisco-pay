@@ -19,3 +19,23 @@ export {
   WebhookController,
   webhookController,
 } from './webhook.controller.js';
+
+export {
+  CertificateController,
+  certificateController,
+} from './certificate.controller.js';
+
+export {
+  ContributorMessageController,
+  contributorMessageController,
+} from './contributor-message.controller.js';
+
+export {
+  ImpactReportController,
+  impactReportController,
+} from './impact-report.controller.js';
+
+export {
+  EvidenceController,
+  evidenceController,
+} from './evidence.controller.js';

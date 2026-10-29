@@ -4,10 +4,8 @@ import "dotenv/config";
 import process from "node:process";
 import { defineConfig } from "prisma/config";
 
-const databaseUrl = process.env["DATABASE_URL"];
-if (!databaseUrl) {
-  throw new Error("Missing required environment variable: DATABASE_URL");
-}
+const databaseUrl =
+  process.env["DATABASE_URL"] || "postgresql://postgres:postgres@localhost:5432/asisco_pay";
 
 export default defineConfig({
   schema: "prisma/schema.prisma",

@@ -10,6 +10,8 @@ export type {
   SponsorshipStatus,
   InitiativeStatus,
   CertificateType,
+  CommunicationChannel,
+  MessageDeliveryStatus,
   ValidationErrorDetail,
   ValidationResult,
   ApiResponse,
@@ -70,9 +72,66 @@ export {
 // Initiative DTOs
 export type {
   CreateInitiativeDTO,
+  UpdateInitiativeDTO,
   InitiativeSummary,
   InitiativeDetail,
   InitiativeImpactReport,
   InitiativeEvidence,
   InitiativeEvidencePhoto,
 } from './initiative.dto.js';
+
+// Certificate DTOs and Validators
+export type {
+  CreateCertificateDTO,
+  UpdateCertificateDTO,
+  SignCertificateDTO,
+  CertificateFilterDTO,
+} from './certificate.dto.js';
+
+export {
+  validateCreateCertificateDTO,
+  assertValidCreateCertificateDTO,
+  assertValidSignCertificateDTO,
+} from './certificate.dto.js';
+
+// Contributor Message DTOs and Validators
+export type {
+  CreateContributorMessageDTO,
+  UpdateContributorMessageDTO,
+  UpdateMessageStatusDTO,
+  ContributorMessageFilterDTO,
+} from './contributor-message.dto.js';
+
+export {
+  validateCreateContributorMessageDTO,
+  assertValidCreateContributorMessageDTO,
+  assertValidUpdateMessageStatusDTO,
+} from './contributor-message.dto.js';
+
+// Impact Report DTOs and Validators
+export type {
+  CreateImpactReportDTO,
+  UpdateImpactReportDTO,
+  ImpactReportFilterDTO,
+} from './impact-report.dto.js';
+
+export {
+  validateCreateImpactReportDTO,
+  assertValidCreateImpactReportDTO,
+} from './impact-report.dto.js';
+
+// Evidence & Evidence Photo DTOs and Validators
+export type {
+  CreateEvidencePhotoInputDTO,
+  CreateEvidencePhotoDTO,
+  CreateEvidenceDTO,
+  UpdateEvidenceDTO,
+  EvidenceFilterDTO,
+} from './evidence.dto.js';
+
+export {
+  validateCreateEvidenceDTO,
+  validateCreateEvidencePhotoInputDTO,
+  assertValidCreateEvidenceDTO,
+  assertValidCreateEvidencePhotoInputDTO,
+} from './evidence.dto.js';
