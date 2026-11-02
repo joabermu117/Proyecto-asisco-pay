@@ -34,6 +34,7 @@ export interface BaseDonationDTO {
   usuario_id?: string | null | undefined;
   requiere_certificado: boolean;
   habeas_data: boolean;
+  medio_pago?: string | null | undefined;
 }
 
 /**
@@ -94,7 +95,12 @@ export interface WompiCheckoutPayload {
   expirationTime?: string | undefined;
 }
 
-import type { Donation, Donor, Sponsorship } from '../generated/prisma/client.js';
+import type {
+  Donation,
+  Donor,
+  Sponsorship,
+  DonationCertificate,
+} from '../generated/prisma/client.js';
 
 /**
  * Structured result returned upon successful donation processing.
@@ -102,6 +108,11 @@ import type { Donation, Donor, Sponsorship } from '../generated/prisma/client.js
 export interface DonationCreationResult {
   donation: Donation;
   donor: Donor;
+  isReturningDonor?: boolean | undefined;
+  previousDonationsCount?: number | undefined;
+  certificate?: DonationCertificate | null | undefined;
+  taxCertificate?: DonationCertificate | null | undefined;
+  certificates?: DonationCertificate[] | undefined;
   checkout?: WompiCheckoutPayload | undefined;
   checkoutPayload?: WompiCheckoutPayload | undefined;
   sponsorship?: Sponsorship | undefined;
@@ -167,12 +178,16 @@ export function validateDonorDTO(
     });
   }
 
-  // numero_documento
+  // numero_documento (sanitize dots and whitespace)
+  const sanitizedDocNumber =
+    typeof data['numero_documento'] === 'string'
+      ? data['numero_documento'].trim().replace(/[\s.]/g, '')
+      : '';
+
   if (
-    typeof data['numero_documento'] !== 'string' ||
-    data['numero_documento'].trim().length < 4 ||
-    data['numero_documento'].trim().length > 20 ||
-    !DOC_REGEX.test(data['numero_documento'].trim())
+    sanitizedDocNumber.length < 4 ||
+    sanitizedDocNumber.length > 20 ||
+    !DOC_REGEX.test(sanitizedDocNumber)
   ) {
     details.push({
       field: `${fieldPrefix}numero_documento`,
@@ -203,11 +218,13 @@ export function validateDonorDTO(
     });
   }
 
-  // celular
-  if (
-    typeof data['celular'] !== 'string' ||
-    !PHONE_REGEX.test(data['celular'].trim())
-  ) {
+  // celular (sanitize spaces, hyphens, parentheses)
+  const sanitizedPhone =
+    typeof data['celular'] === 'string'
+      ? data['celular'].trim().replace(/[\s()-]/g, '')
+      : '';
+
+  if (!sanitizedPhone || !PHONE_REGEX.test(sanitizedPhone)) {
     details.push({
       field: `${fieldPrefix}celular`,
       message: 'Valid phone number is required (7 to 15 digits)',
@@ -250,10 +267,10 @@ export function validateDonorDTO(
   const sanitizedDonor: CreateDonorDTO = {
     tipo_persona: data['tipo_persona'] as PersonaType,
     tipo_documento: data['tipo_documento'] as DocumentType,
-    numero_documento: (data['numero_documento'] as string).trim(),
+    numero_documento: sanitizedDocNumber,
     nombre_razon_social: (data['nombre_razon_social'] as string).trim(),
     correo: (data['correo'] as string).trim().toLowerCase(),
-    celular: (data['celular'] as string).trim(),
+    celular: sanitizedPhone,
     ciudad: (data['ciudad'] as string).trim(),
     ...(usuarioId ? { usuario_id: usuarioId } : { usuario_id: null }),
   };
@@ -412,6 +429,13 @@ export function validateCreateDonationDTO(input: unknown): ValidationResult<Crea
     }
   }
 
+  // 8. medio_pago (optional)
+  const medioPagoVal = data['medio_pago'];
+  const medioPago =
+    typeof medioPagoVal === 'string' && medioPagoVal.trim().length > 0
+      ? medioPagoVal.trim()
+      : null;
+
   if (details.length > 0 || !donorResult.value) {
     return {
       isValid: false,
@@ -432,6 +456,7 @@ export function validateCreateDonationDTO(input: unknown): ValidationResult<Crea
       usuario_id: topUsuarioId,
       requiere_certificado: data['requiere_certificado'] as boolean,
       habeas_data: true,
+      ...(medioPago ? { medio_pago: medioPago } : {}),
     };
   } else if (tipo === 'EN_ESPECIE') {
     const rawDelivery = data['estado_entrega'];
@@ -465,6 +490,7 @@ export function validateCreateDonationDTO(input: unknown): ValidationResult<Crea
       usuario_id: topUsuarioId,
       requiere_certificado: data['requiere_certificado'] as boolean,
       habeas_data: true,
+      ...(medioPago ? { medio_pago: medioPago } : {}),
     };
   }
 

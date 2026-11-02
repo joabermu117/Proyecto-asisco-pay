@@ -1,5 +1,7 @@
 // src/index.ts
 import 'dotenv/config';
+import swaggerUI from 'swagger-ui-express';
+import { swaggerSpec } from './docs/swagger.js';
 import type { Server } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import express, { type Request, type Response } from 'express';
@@ -28,6 +30,8 @@ app.get('/api/health', (_req: Request, res: Response) => {
 app.get('/health', (_req: Request, res: Response) => {
   res.status(200).json({ status: 'ok' });
 });
+
+app.use('/api-docs', swaggerUI.serve, swaggerUI.setup(swaggerSpec));
 
 // -----------------------------------------------------------------------------
 // 3. Mount Modular API Router

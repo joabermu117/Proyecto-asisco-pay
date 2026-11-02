@@ -35,8 +35,15 @@ export interface DonationWithRelations extends Donation {
   donor?: Donor | undefined;
   certificates?: DonationCertificate[] | undefined;
   certificate?: DonationCertificate | undefined;
+  taxCertificate?: DonationCertificate | null | undefined;
   iniciativa?: FundraisingInitiative | null | undefined;
   suscripcion?: Sponsorship | null | undefined;
+}
+
+export interface UpsertDonorWithHistoryResult {
+  donor: Donor;
+  isReturningDonor: boolean;
+  previousDonationsCount: number;
 }
 
 export class DonationService {
@@ -51,14 +58,77 @@ export class DonationService {
   }
 
   /**
+   * Checks if donor already exists and has prior donations before performing atomic upsert.
+   */
+  public async upsertDonorWithHistory(donorDTO: DonorDTO): Promise<UpsertDonorWithHistoryResult> {
+    const docNum = donorDTO.numero_documento.trim().replace(/[\s.]/g, '');
+    let existingDonorExists = false;
+    let previousDonationsCount = 0;
+
+    try {
+      if (typeof this.db.donor?.findUnique === 'function') {
+        const existing = await this.db.donor.findUnique({
+          where: {
+            tipo_documento_numero_documento: {
+              tipo_documento: donorDTO.tipo_documento,
+              numero_documento: docNum,
+            },
+          },
+          include: {
+            _count: {
+              select: { donations: true },
+            },
+          },
+        });
+
+        if (existing) {
+          existingDonorExists = true;
+          previousDonationsCount = existing._count?.donations ?? 1;
+        }
+      }
+    } catch {
+      // Fallback if mock DB client does not support _count include
+      try {
+        if (typeof this.db.donor?.findUnique === 'function') {
+          const existingBasic = await this.db.donor.findUnique({
+            where: {
+              tipo_documento_numero_documento: {
+                tipo_documento: donorDTO.tipo_documento,
+                numero_documento: docNum,
+              },
+            },
+          });
+          if (existingBasic) {
+            existingDonorExists = true;
+            previousDonationsCount = 1;
+          }
+        }
+      } catch {
+        // Proceed to standard upsert
+      }
+    }
+
+    const donor = await this.upsertDonor({
+      ...donorDTO,
+      numero_documento: docNum,
+    });
+
+    return {
+      donor,
+      isReturningDonor: existingDonorExists && previousDonationsCount > 0,
+      previousDonationsCount,
+    };
+  }
+
+  /**
    * Atomic donor upsert by composite unique key (tipo_documento, numero_documento).
    * Ensures donor profile reuse without duplicate constraint violations.
    */
   public async upsertDonor(donorDTO: DonorDTO): Promise<Donor> {
-    const docNum = donorDTO.numero_documento.trim();
+    const docNum = donorDTO.numero_documento.trim().replace(/[\s.]/g, '');
     const email = donorDTO.correo.trim().toLowerCase();
     const name = donorDTO.nombre_razon_social.trim();
-    const phone = donorDTO.celular ? donorDTO.celular.trim() : null;
+    const phone = donorDTO.celular ? donorDTO.celular.trim().replace(/[\s()-]/g, '') : null;
     const city = donorDTO.ciudad ? donorDTO.ciudad.trim() : null;
     const userId = donorDTO.usuario_id?.trim() || null;
 
@@ -91,21 +161,28 @@ export class DonationService {
 
   /**
    * Main entrypoint for creating any donation type.
-   * Upserts the donor and executes the corresponding strategy.
+   * Upserts the donor (detecting returning donors) and executes the corresponding strategy.
    */
   public async createDonation(dto: CreateDonationDTO): Promise<DonationCreationResult> {
     if (!dto.habeas_data) {
       throw new BadRequestError('Habeas Data authorization (Law 1581 of 2012) is mandatory');
     }
 
-    // 1. Reusable / Upserted Donor Record
-    const donor = await this.upsertDonor(dto.donor);
+    // 1. Reusable / Upserted Donor Record with prior history detection
+    const { donor, isReturningDonor, previousDonationsCount } =
+      await this.upsertDonorWithHistory(dto.donor);
 
     // 2. Resolve strategy from factory
     const strategy = this.strategyFactory.getStrategy(dto.tipo);
 
     // 3. Execute strategy
-    return strategy.execute(dto, donor, this.db);
+    const strategyResult = await strategy.execute(dto, donor, this.db);
+
+    return {
+      ...strategyResult,
+      isReturningDonor,
+      previousDonationsCount,
+    };
   }
 
   /**
@@ -128,11 +205,20 @@ export class DonationService {
       throw new NotFoundError(`Donation with reference '${reference}' not found`);
     }
 
-    const firstCert = donation.certificates?.[0];
+    const receiptCert =
+      donation.certificates?.find(
+        (c) => c.tipo_certificado === TipoCertificado.COMPROBANTE_PAGO
+      ) ?? donation.certificates?.[0];
+    const taxCert =
+      donation.certificates?.find(
+        (c) => c.tipo_certificado === TipoCertificado.CERTIFICADO_TRIBUTARIO
+      ) ?? null;
+
     return {
       ...donation,
       donor: donation.donante,
-      ...(firstCert ? { certificate: firstCert } : {}),
+      ...(receiptCert ? { certificate: receiptCert } : {}),
+      ...(taxCert ? { taxCertificate: taxCert } : {}),
     };
   }
 
@@ -156,11 +242,20 @@ export class DonationService {
       throw new NotFoundError(`Donation with ID '${id}' not found`);
     }
 
-    const firstCert = donation.certificates?.[0];
+    const receiptCert =
+      donation.certificates?.find(
+        (c) => c.tipo_certificado === TipoCertificado.COMPROBANTE_PAGO
+      ) ?? donation.certificates?.[0];
+    const taxCert =
+      donation.certificates?.find(
+        (c) => c.tipo_certificado === TipoCertificado.CERTIFICADO_TRIBUTARIO
+      ) ?? null;
+
     return {
       ...donation,
       donor: donation.donante,
-      ...(firstCert ? { certificate: firstCert } : {}),
+      ...(receiptCert ? { certificate: receiptCert } : {}),
+      ...(taxCert ? { taxCertificate: taxCert } : {}),
     };
   }
 
@@ -312,86 +407,108 @@ export class DonationService {
       EstadoTransaccion.ANULADA,
     ];
 
-    const mutationResult = await this.db.$transaction(async (tx) => {
-      // Re-query within transaction for atomic serialization and check terminal state
-      const currentDonation = await tx.donation.findUnique({
-        where: { id: donation.id },
-        include: { certificates: true, donante: true, iniciativa: true },
-      });
+    const mutationResult = await this.db.$transaction(
+      async (tx) => {
+        // Re-query within transaction for atomic serialization and check terminal state
+        const currentDonation = await tx.donation.findUnique({
+          where: { id: donation.id },
+          include: { certificates: true, donante: true, iniciativa: true },
+        });
 
-      if (!currentDonation) {
-        throw new NotFoundError(`Donation with ID '${donation.id}' not found in transaction`);
-      }
+        if (!currentDonation) {
+          throw new NotFoundError(`Donation with ID '${donation.id}' not found in transaction`);
+        }
 
-      if (terminalStates.includes(currentDonation.estado_transaccion)) {
-        return {
-          idempotentSkip: true,
-          updatedDonation: currentDonation,
-          certificate: currentDonation.certificates?.[0] ?? null,
-        };
-      }
+        if (terminalStates.includes(currentDonation.estado_transaccion)) {
+          return {
+            idempotentSkip: true,
+            updatedDonation: currentDonation,
+            certificate: currentDonation.certificates?.[0] ?? null,
+            taxCertificate: null,
+          };
+        }
 
-      // A. Update donation state
-      const updatedDonation = await tx.donation.update({
-        where: { id: currentDonation.id },
-        data: {
-          estado_transaccion: targetStatus,
-          id_transaccion_pasarela: transaction.id,
-          medio_pago: transaction.payment_method_type ?? currentDonation.medio_pago,
-        },
-        include: {
-          donante: true,
-          iniciativa: true,
-          certificates: true,
-        },
-      });
+        // A. Update donation state
+        const updatedDonation = await tx.donation.update({
+          where: { id: currentDonation.id },
+          data: {
+            estado_transaccion: targetStatus,
+            id_transaccion_pasarela: transaction.id,
+            medio_pago: transaction.payment_method_type ?? currentDonation.medio_pago,
+          },
+          include: {
+            donante: true,
+            iniciativa: true,
+            certificates: true,
+          },
+        });
 
-      let certificate: DonationCertificate | null = null;
+        let certificate: DonationCertificate | null = null;
+        let taxCertificate: DonationCertificate | null = null;
 
-      // B. Post-Approval Operations: Accrue Initiative & Generate Certificate
-      if (targetStatus === EstadoTransaccion.APROBADA) {
-        // Increment initiative funds if associated and exists
-        if (updatedDonation.iniciativa_id && updatedDonation.monto) {
-          try {
-            const init = await tx.fundraisingInitiative.findUnique({
-              where: { id: updatedDonation.iniciativa_id },
-            });
-            if (init) {
-              await tx.fundraisingInitiative.update({
+        // B. Post-Approval Operations: Accrue Initiative & Generate Certificate
+        if (targetStatus === EstadoTransaccion.APROBADA) {
+          // Increment initiative funds if associated and exists
+          if (updatedDonation.iniciativa_id && updatedDonation.monto) {
+            try {
+              const init = await tx.fundraisingInitiative.findUnique({
                 where: { id: updatedDonation.iniciativa_id },
-                data: {
-                  monto_recaudado: {
-                    increment: updatedDonation.monto,
-                  },
-                },
               });
+              if (init) {
+                await tx.fundraisingInitiative.update({
+                  where: { id: updatedDonation.iniciativa_id },
+                  data: {
+                    monto_recaudado: {
+                      increment: updatedDonation.monto,
+                    },
+                  },
+                });
+              }
+            } catch {
+              // Ignore if initiative table constraint differs
             }
-          } catch {
-            // Ignore if initiative table constraint differs
+          }
+
+          // Generate immediate payment certificate
+          const certNumber = `CERT-${Date.now()}-${updatedDonation.referencia.slice(-6).toUpperCase()}`;
+          certificate = await tx.donationCertificate.create({
+            data: {
+              donacion_id: updatedDonation.id,
+              donante_id: updatedDonation.donante_id,
+              tipo_certificado: TipoCertificado.COMPROBANTE_PAGO,
+              numero_consecutivo: certNumber,
+              url_archivo: null,
+              firmado_por_contador: false,
+              fecha_emision: new Date(),
+            },
+          });
+
+          // Also create pending tax certificate if requested by donor
+          if (updatedDonation.requiere_certificado) {
+            const taxCertNumber = `TRIB-${Date.now()}-${updatedDonation.referencia.slice(-6).toUpperCase()}`;
+            taxCertificate = await tx.donationCertificate.create({
+              data: {
+                donacion_id: updatedDonation.id,
+                donante_id: updatedDonation.donante_id,
+                tipo_certificado: TipoCertificado.CERTIFICADO_TRIBUTARIO,
+                numero_consecutivo: taxCertNumber,
+                url_archivo: null,
+                firmado_por_contador: false,
+                fecha_emision: new Date(),
+              },
+            });
           }
         }
 
-        // Generate immediate payment certificate
-        const certNumber = `CERT-${Date.now()}-${updatedDonation.referencia.slice(-6).toUpperCase()}`;
-        certificate = await tx.donationCertificate.create({
-          data: {
-            donacion_id: updatedDonation.id,
-            donante_id: updatedDonation.donante_id,
-            tipo_certificado: TipoCertificado.COMPROBANTE_PAGO,
-            numero_consecutivo: certNumber,
-            url_archivo: null,
-            firmado_por_contador: false,
-            fecha_emision: new Date(),
-          },
-        });
-      }
-
-      return {
-        idempotentSkip: false,
-        updatedDonation,
-        certificate,
-      };
-    });
+        return {
+          idempotentSkip: false,
+          updatedDonation,
+          certificate,
+          taxCertificate,
+        };
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
 
     if (mutationResult.idempotentSkip) {
       return {
@@ -415,7 +532,120 @@ export class DonationService {
       message: `Transaction ${reference} processed successfully. Status: ${targetStatus}`,
       donation: mutationResult.updatedDonation,
       certificate: mutationResult.certificate,
+      taxCertificate: mutationResult.taxCertificate,
     };
+  }
+
+  /**
+   * PROVISIONAL SANDBOX HELPER (Pre-Wompi Credentials):
+   * Simulates Wompi gateway status transition for a donation by reference.
+   * When transitioning from PENDIENTE to APPROVED or DECLINED, delegates directly to
+   * processWompiWebhook so the exact production webhook logic is exercised.
+   * Also supports toggling back between states during manual UI testing.
+   */
+  public async simulateGatewayTransition(
+    reference: string,
+    gatewayStatus: 'APPROVED' | 'DECLINED' | 'PENDING',
+    paymentMethodType = 'PSE'
+  ): Promise<DonationWithRelations> {
+    const current = await this.getDonationByReference(reference);
+    const amountInCents = Math.round(Number(current.monto ?? 0) * 100);
+
+    // If currently PENDIENTE and moving to APPROVED/DECLINED, run full production webhook pipeline
+    if (
+      current.estado_transaccion === EstadoTransaccion.PENDIENTE &&
+      (gatewayStatus === 'APPROVED' || gatewayStatus === 'DECLINED')
+    ) {
+      const syntheticEvent: WompiWebhookEvent = {
+        event: 'transaction.updated',
+        data: {
+          transaction: {
+            id: `wompi_sim_${Date.now()}`,
+            reference: current.referencia,
+            amount_in_cents: amountInCents,
+            currency: 'COP',
+            payment_method_type: paymentMethodType,
+            status: gatewayStatus,
+          },
+        },
+        environment: 'test',
+        signature: {
+          properties: ['transaction.id', 'transaction.status', 'transaction.amount_in_cents'],
+          checksum: 'simulated',
+        },
+        timestamp: Math.floor(Date.now() / 1000),
+      };
+
+      await this.processWompiWebhook(syntheticEvent);
+      return this.getDonationByReference(reference);
+    }
+
+    // If user toggles the test switch between states after initial transition
+    let targetStatus: EstadoTransaccion = EstadoTransaccion.PENDIENTE;
+    if (gatewayStatus === 'APPROVED') targetStatus = EstadoTransaccion.APROBADA;
+    if (gatewayStatus === 'DECLINED') targetStatus = EstadoTransaccion.RECHAZADA;
+
+    await this.db.$transaction(
+      async (tx) => {
+        await tx.donation.update({
+          where: { id: current.id },
+          data: {
+            estado_transaccion: targetStatus,
+            medio_pago: paymentMethodType || current.medio_pago,
+            id_transaccion_pasarela:
+              targetStatus === EstadoTransaccion.PENDIENTE
+                ? null
+                : current.id_transaccion_pasarela ?? `wompi_sim_${Date.now()}`,
+          },
+        });
+
+        // Ensure certificates exist if switched to APROBADA from RECHAZADA
+        if (targetStatus === EstadoTransaccion.APROBADA) {
+          const existingCerts = await tx.donationCertificate.findMany({
+            where: { donacion_id: current.id },
+          });
+
+          const hasReceipt = existingCerts.some(
+            (c) => c.tipo_certificado === TipoCertificado.COMPROBANTE_PAGO
+          );
+          if (!hasReceipt) {
+            const certNumber = `CERT-${Date.now()}-${current.referencia.slice(-6).toUpperCase()}`;
+            await tx.donationCertificate.create({
+              data: {
+                donacion_id: current.id,
+                donante_id: current.donante_id,
+                tipo_certificado: TipoCertificado.COMPROBANTE_PAGO,
+                numero_consecutivo: certNumber,
+                url_archivo: null,
+                firmado_por_contador: false,
+                fecha_emision: new Date(),
+              },
+            });
+          }
+
+          const hasTaxCert = existingCerts.some(
+            (c) => c.tipo_certificado === TipoCertificado.CERTIFICADO_TRIBUTARIO
+          );
+          if (current.requiere_certificado && !hasTaxCert) {
+            const taxCertNumber = `TRIB-${Date.now()}-${current.referencia.slice(-6).toUpperCase()}`;
+            await tx.donationCertificate.create({
+              data: {
+                donacion_id: current.id,
+                donante_id: current.donante_id,
+                tipo_certificado: TipoCertificado.CERTIFICADO_TRIBUTARIO,
+                numero_consecutivo: taxCertNumber,
+                url_archivo: null,
+                firmado_por_contador: false,
+                fecha_emision: new Date(),
+              },
+            });
+          }
+        }
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
+
+    return this.getDonationByReference(reference);
   }
 }
 
