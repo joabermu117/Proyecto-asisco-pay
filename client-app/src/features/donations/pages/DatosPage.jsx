@@ -1,8 +1,19 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import styles from './DatosPage.module.css';
 import DonationStepper from '../../../components/DonationStepper/DonationStepper.jsx';
+import FormField from '../../../components/ui/FormField.jsx';
 import { DOCUMENT_TYPES } from '../constants/donationOptions.js';
+import { donorStepSchema } from '../schemas/donationSchemas.js';
+import {
+  onlyDigits,
+  onlyLettersAndSpaces,
+  cleanCompanyName,
+  cleanEmail,
+  getDocumentFilter,
+} from '../../../utils/inputFilters.js';
 import { createDonation, buildWompiCheckoutUrl } from '../services/donationApi.js';
 
 /** Ícono de candado */
@@ -24,14 +35,14 @@ const CheckIcon = () => (
 
 /**
  * Página "Tus datos" (/donar/datos) — Paso 2 del flujo de donación.
- * Envía los datos del donante y de la donación al backend (POST /api/donations)
- * persistiendo Donor + Donation + DonationCertificate y detectando si es donante recurrente.
+ * Gestiona validaciones en vivo con React Hook Form + Zod y filtros de teclado
+ * para impedir que el usuario ingrese puntos, espacios o formatos inválidos.
  */
 const DatosPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Obtener estado pasado desde /donar o fallback
+  // Obtener estado pasado desde /donar o fallback seguro
   const initialData = location.state || {
     donationType: 'once',
     amount: 100000,
@@ -40,80 +51,115 @@ const DatosPage = () => {
 
   const draft = initialData.donorDraft || {};
 
-  const [donorType, setDonorType] = useState(draft.donorType || 'natural'); // 'natural' | 'empresa'
-  const [wantsCert, setWantsCert] = useState(initialData.wantsCertificate !== false);
-  const [acceptedTerms, setAcceptedTerms] = useState(true);
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    getValues,
+    formState: { errors, touchedFields, dirtyFields },
+  } = useForm({
+    resolver: zodResolver(donorStepSchema),
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
+    defaultValues: {
+      donorType: draft.donorType || 'natural',
+      fullName: draft.fullName || '',
+      docType: draft.docType || 'cc',
+      docNumber: draft.docNumber || '',
+      email: draft.email || '',
+      phone: draft.phone || '',
+      city: draft.city || 'Manizales',
+      wantsCert:
+        draft.wantsCert !== undefined
+          ? Boolean(draft.wantsCert)
+          : initialData.wantsCertificate !== false,
+      acceptedTerms: Boolean(draft.acceptedTerms),
+    },
+  });
 
-  // Form fields (inician limpios o hidratados desde borrador previo)
-  const [fullName, setFullName] = useState(draft.fullName || '');
-  const [docType, setDocType] = useState(draft.docType || 'cc');
-  const [docNumber, setDocNumber] = useState(draft.docNumber || '');
-  const [email, setEmail] = useState(draft.email || '');
-  const [phone, setPhone] = useState(draft.phone || '');
-  const [city, setCity] = useState(draft.city || 'Manizales');
+  const donorType = watch('donorType');
+  const docType = watch('docType');
+  const wantsCert = watch('wantsCert');
+  const acceptedTerms = watch('acceptedTerms');
 
   // Estados de petición al backend
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [serverError, setServerError] = useState('');
 
   const typeLabel =
     initialData.donationType === 'monthly' ? 'Padrino mensual' : 'Donación única';
   const numericAmount = Number(initialData.amount || 100000);
   const formattedAmount = numericAmount.toLocaleString('es-CO');
 
+  const handleSelectDonorType = (nextType) => {
+    setValue('donorType', nextType, { shouldValidate: Boolean(touchedFields.fullName) });
+
+    if (nextType === 'empresa') {
+      setValue('docType', 'nit', { shouldValidate: true });
+      const currentDoc = getValues('docNumber');
+      if (currentDoc) {
+        setValue('docNumber', getDocumentFilter('nit')(currentDoc), {
+          shouldValidate: Boolean(touchedFields.docNumber),
+        });
+      }
+    } else if (docType === 'nit') {
+      setValue('docType', 'cc', { shouldValidate: true });
+      const currentDoc = getValues('docNumber');
+      if (currentDoc) {
+        setValue('docNumber', getDocumentFilter('cc')(currentDoc), {
+          shouldValidate: Boolean(touchedFields.docNumber),
+        });
+      }
+    }
+  };
+
+  const handleDocTypeChange = (e) => {
+    const nextDocType = e.target.value;
+    const currentDoc = getValues('docNumber');
+    if (currentDoc) {
+      const cleaned = getDocumentFilter(nextDocType)(currentDoc);
+      setValue('docNumber', cleaned, {
+        shouldValidate: Boolean(touchedFields.docNumber),
+      });
+    }
+  };
+
   const handleGoBack = () => {
+    const currentValues = getValues();
     navigate('/donar', {
       state: {
         donationType: initialData.donationType,
         amount: numericAmount,
-        wantsCertificate: wantsCert,
+        wantsCertificate: currentValues.wantsCert,
+        donorDraft: currentValues,
       },
     });
   };
 
-  const handlePay = async (e) => {
-    e.preventDefault();
-    setErrorMessage('');
-
-    if (!acceptedTerms) {
-      setErrorMessage('Debes autorizar el tratamiento de datos personales (Ley 1581 de 2012) para continuar.');
-      return;
-    }
-
-    const cleanDocNumber = docNumber.trim().replace(/[\s.]/g, '');
-    const cleanPhone = phone.trim().replace(/[\s()-]/g, '');
-
-    if (cleanDocNumber.length < 4) {
-      setErrorMessage('Por favor ingresa un número de documento válido (mínimo 4 caracteres).');
-      return;
-    }
-
-    if (!/^\+?[0-9]{7,15}$/.test(cleanPhone)) {
-      setErrorMessage('Por favor ingresa un número de celular válido (entre 7 y 15 dígitos).');
-      return;
-    }
-
+  const onSubmit = async (formData) => {
+    setServerError('');
     setIsSubmitting(true);
 
     try {
       const backendTipoDonacion =
         initialData.donationType === 'monthly' ? 'RECURRENTE_PADRINO' : 'MONETARIA';
-      const backendTipoPersona = donorType === 'empresa' ? 'JURIDICA' : 'NATURAL';
-      const backendTipoDoc = (docType || 'cc').toUpperCase();
+      const backendTipoPersona = formData.donorType === 'empresa' ? 'JURIDICA' : 'NATURAL';
+      const backendTipoDoc = (formData.docType || 'cc').toUpperCase();
 
       const payload = {
         donor: {
           tipo_persona: backendTipoPersona,
           tipo_documento: backendTipoDoc,
-          numero_documento: cleanDocNumber,
-          nombre_razon_social: fullName.trim(),
-          correo: email.trim().toLowerCase(),
-          celular: cleanPhone,
-          ciudad: city.trim(),
+          numero_documento: formData.docNumber,
+          nombre_razon_social: formData.fullName,
+          correo: formData.email,
+          celular: formData.phone,
+          ciudad: formData.city,
         },
         tipo: backendTipoDonacion,
         monto: numericAmount,
-        requiere_certificado: Boolean(wantsCert),
+        requiere_certificado: Boolean(formData.wantsCert),
         habeas_data: true,
         medio_pago: 'WOMPI',
         ...(backendTipoDonacion === 'RECURRENTE_PADRINO'
@@ -137,15 +183,15 @@ const DatosPage = () => {
       navigate(`/donar/gracias${reference ? `?ref=${encodeURIComponent(reference)}` : ''}`, {
         state: {
           donationResult: result,
-          fullName: result?.donor?.nombre_razon_social || fullName.trim(),
+          fullName: result?.donor?.nombre_razon_social || formData.fullName,
           amount: Number(result?.donation?.monto ?? numericAmount),
           donationType: typeLabel,
-          email: result?.donor?.correo || email.trim(),
+          email: result?.donor?.correo || formData.email,
           docType: result?.donor?.tipo_documento || backendTipoDoc,
-          docNumber: result?.donor?.numero_documento || cleanDocNumber,
-          phone: result?.donor?.celular || cleanPhone,
-          city: result?.donor?.ciudad || city.trim(),
-          wantsCertificate: Boolean(result?.donation?.requiere_certificado ?? wantsCert),
+          docNumber: result?.donor?.numero_documento || formData.docNumber,
+          phone: result?.donor?.celular || formData.phone,
+          city: result?.donor?.ciudad || formData.city,
+          wantsCertificate: Boolean(result?.donation?.requiere_certificado ?? formData.wantsCert),
           transactionStatus: result?.donation?.estado_transaccion || 'PENDIENTE',
           receiptNumber: result?.certificate?.numero_consecutivo || null,
           taxCertificateNumber: result?.taxCertificate?.numero_consecutivo || null,
@@ -158,13 +204,20 @@ const DatosPage = () => {
         },
       });
     } catch (err) {
-      setErrorMessage(
+      setServerError(
         err?.message || 'No pudimos procesar tu donación en este momento. Verifica tus datos e intenta nuevamente.'
       );
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const docPlaceholder =
+    docType === 'nit'
+      ? 'Ej: 900123456-1 (sin puntos)'
+      : docType === 'pp' || docType === 'ce'
+      ? 'Ej: AB123456'
+      : 'Ej: 1053826441 (sin puntos)';
 
   return (
     <main className={styles.page}>
@@ -197,10 +250,7 @@ const DatosPage = () => {
               role="tab"
               aria-selected={donorType === 'natural'}
               className={`${styles.tab} ${donorType === 'natural' ? styles.tabActive : ''}`}
-              onClick={() => {
-                setDonorType('natural');
-                if (docType === 'nit') setDocType('cc');
-              }}
+              onClick={() => handleSelectDonorType('natural')}
               disabled={isSubmitting}
             >
               Persona natural
@@ -210,123 +260,120 @@ const DatosPage = () => {
               role="tab"
               aria-selected={donorType === 'empresa'}
               className={`${styles.tab} ${donorType === 'empresa' ? styles.tabActive : ''}`}
-              onClick={() => {
-                setDonorType('empresa');
-                setDocType('nit');
-              }}
+              onClick={() => handleSelectDonorType('empresa')}
               disabled={isSubmitting}
             >
               Empresa
             </button>
           </div>
 
-          {errorMessage && (
+          {serverError && (
             <div className={styles.errorAlert} role="alert">
-              {errorMessage}
+              {serverError}
             </div>
           )}
 
-          <form onSubmit={handlePay}>
-            {/* Grid de campos */}
+          <form onSubmit={handleSubmit(onSubmit)} noValidate>
+            {/* Grid de campos con validación reactiva en vivo */}
             <div className={styles.formGrid}>
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="input-fullname">
-                  {donorType === 'empresa' ? 'Razón social' : 'Nombres y apellidos'}
-                </label>
-                <input
-                  id="input-fullname"
-                  type="text"
-                  className={styles.input}
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder={donorType === 'empresa' ? 'Ej: Fundación Aliada S.A.S.' : 'Ej: Laura Gómez Ríos'}
-                  disabled={isSubmitting}
-                  required
-                />
-              </div>
+              <FormField
+                id="input-fullname"
+                name="fullName"
+                label={donorType === 'empresa' ? 'Razón social' : 'Nombres y apellidos'}
+                register={register}
+                error={errors.fullName}
+                isTouched={touchedFields.fullName}
+                isDirty={dirtyFields.fullName}
+                filter={donorType === 'empresa' ? cleanCompanyName : onlyLettersAndSpaces}
+                placeholder={
+                  donorType === 'empresa'
+                    ? 'Ej: Fundación Aliada S.A.S.'
+                    : 'Ej: Laura Gómez Ríos'
+                }
+                autoComplete={donorType === 'empresa' ? 'organization' : 'name'}
+                disabled={isSubmitting}
+                required
+              />
 
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="select-doctype">
-                  Tipo de documento
-                </label>
-                <select
-                  id="select-doctype"
-                  className={styles.select}
-                  value={docType}
-                  onChange={(e) => setDocType(e.target.value)}
-                  disabled={isSubmitting}
-                >
-                  {DOCUMENT_TYPES.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <FormField
+                id="select-doctype"
+                name="docType"
+                label="Tipo de documento"
+                as="select"
+                options={DOCUMENT_TYPES}
+                register={register}
+                error={errors.docType}
+                isTouched={touchedFields.docType}
+                isDirty={dirtyFields.docType}
+                onChange={handleDocTypeChange}
+                disabled={isSubmitting}
+              />
 
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="input-docnumber">
-                  Número de documento
-                </label>
-                <input
-                  id="input-docnumber"
-                  type="text"
-                  className={styles.input}
-                  value={docNumber}
-                  onChange={(e) => setDocNumber(e.target.value)}
-                  placeholder={donorType === 'empresa' ? 'Ej: 900123456-1' : 'Ej: 1053826441'}
-                  disabled={isSubmitting}
-                  required
-                />
-              </div>
+              <FormField
+                id="input-docnumber"
+                name="docNumber"
+                label="Número de documento"
+                register={register}
+                error={errors.docNumber}
+                isTouched={touchedFields.docNumber}
+                isDirty={dirtyFields.docNumber}
+                filter={getDocumentFilter(docType)}
+                placeholder={docPlaceholder}
+                inputMode={docType === 'cc' || docType === 'nit' ? 'numeric' : 'text'}
+                identifier
+                disabled={isSubmitting}
+                required
+              />
 
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="input-email">
-                  Correo electrónico
-                </label>
-                <input
-                  id="input-email"
-                  type="email"
-                  className={styles.input}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="ejemplo@correo.com"
-                  disabled={isSubmitting}
-                  required
-                />
-              </div>
+              <FormField
+                id="input-email"
+                name="email"
+                label="Correo electrónico"
+                type="email"
+                register={register}
+                error={errors.email}
+                isTouched={touchedFields.email}
+                isDirty={dirtyFields.email}
+                filter={cleanEmail}
+                placeholder="ejemplo@correo.com"
+                autoComplete="email"
+                identifier
+                disabled={isSubmitting}
+                required
+              />
 
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="input-phone">
-                  Celular
-                </label>
-                <input
-                  id="input-phone"
-                  type="tel"
-                  className={styles.input}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Ej: 3105550142"
-                  disabled={isSubmitting}
-                  required
-                />
-              </div>
+              <FormField
+                id="input-phone"
+                name="phone"
+                label="Celular"
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                register={register}
+                error={errors.phone}
+                isTouched={touchedFields.phone}
+                isDirty={dirtyFields.phone}
+                filter={onlyDigits}
+                placeholder="Ej: 3105550142 (10 dígitos)"
+                autoComplete="tel-national"
+                disabled={isSubmitting}
+                required
+              />
 
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="input-city">
-                  Ciudad
-                </label>
-                <input
-                  id="input-city"
-                  type="text"
-                  className={styles.input}
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="Manizales"
-                  disabled={isSubmitting}
-                  required
-                />
-              </div>
+              <FormField
+                id="input-city"
+                name="city"
+                label="Ciudad"
+                register={register}
+                error={errors.city}
+                isTouched={touchedFields.city}
+                isDirty={dirtyFields.city}
+                filter={onlyLettersAndSpaces}
+                placeholder="Manizales"
+                autoComplete="address-level2"
+                disabled={isSubmitting}
+                required
+              />
             </div>
 
             {/* Tarjeta de certificado con toggle switch */}
@@ -336,9 +383,8 @@ const DatosPage = () => {
                 <label className={styles.switch} aria-label="Activar certificado de donación">
                   <input
                     type="checkbox"
-                    checked={wantsCert}
-                    onChange={(e) => setWantsCert(e.target.checked)}
                     disabled={isSubmitting}
+                    {...register('wantsCert')}
                   />
                   <span className={styles.slider} />
                 </label>
@@ -349,27 +395,39 @@ const DatosPage = () => {
               </p>
             </div>
 
-            {/* Checkbox autorización de datos */}
-            <label className={styles.termsLabel} htmlFor="terms-checkbox">
-              <span
-                className={`${styles.termsBox} ${acceptedTerms ? styles.termsBoxChecked : ''}`}
-                aria-hidden="true"
-              >
-                {acceptedTerms && <CheckIcon />}
-              </span>
-              <input
-                id="terms-checkbox"
-                type="checkbox"
-                className={styles.termsInput}
-                checked={acceptedTerms}
-                onChange={(e) => setAcceptedTerms(e.target.checked)}
-                disabled={isSubmitting}
-              />
-              <span className={styles.termsText}>
-                Autorizo el tratamiento de mis datos para gestionar la donación y expedir el
-                certificado (Ley 1581 de 2012).
-              </span>
-            </label>
+            {/* Checkbox autorización de datos (Ley 1581 de 2012) */}
+            <div className={styles.termsBlock}>
+              <label className={styles.termsLabel} htmlFor="terms-checkbox">
+                <input
+                  id="terms-checkbox"
+                  type="checkbox"
+                  className={styles.termsInput}
+                  disabled={isSubmitting}
+                  aria-invalid={errors.acceptedTerms ? 'true' : 'false'}
+                  aria-describedby={errors.acceptedTerms ? 'terms-error' : undefined}
+                  {...register('acceptedTerms')}
+                />
+                <span
+                  className={`${styles.termsBox} ${acceptedTerms ? styles.termsBoxChecked : ''} ${
+                    errors.acceptedTerms ? styles.termsBoxError : ''
+                  }`}
+                  aria-hidden="true"
+                >
+                  {acceptedTerms && <CheckIcon />}
+                </span>
+                <span className={styles.termsText}>
+                  Autorizo el tratamiento de mis datos para gestionar la donación y expedir el
+                  certificado (Ley 1581 de 2012).
+                </span>
+              </label>
+
+              {errors.acceptedTerms && (
+                <div id="terms-error" className={styles.termsError} role="alert" aria-live="polite">
+                  <span className={styles.termsErrorIcon} aria-hidden="true">!</span>
+                  <span>{errors.acceptedTerms.message}</span>
+                </div>
+              )}
+            </div>
 
             {/* Botones de acción */}
             <div className={styles.btnRow}>
@@ -379,22 +437,22 @@ const DatosPage = () => {
                 className={styles.btnSecondary}
                 disabled={isSubmitting}
               >
-                Anterior
+                Volver
               </button>
               <button
                 type="submit"
                 className={styles.btnPrimary}
-                id="btn-ir-a-pagar"
                 disabled={isSubmitting}
               >
-                {isSubmitting ? 'Procesando donación...' : 'Confirmar donación'}
+                {isSubmitting ? 'Procesando...' : `Pagar $${formattedAmount}`}
               </button>
             </div>
 
-            {/* Nota segura */}
+            {/* Nota de seguridad */}
             <p className={styles.lockNote}>
               <LockIcon />
-              Tus datos quedan registrados de forma segura y recibirás tu comprobante de pago al instante.
+              Serás redirigido a la pasarela de pagos (PSE, tarjeta o Nequi). ASISCO no guarda los
+              datos de tu tarjeta.
             </p>
           </form>
         </div>

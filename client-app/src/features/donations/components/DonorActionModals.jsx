@@ -1,6 +1,22 @@
 import React, { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import Button from '../../../components/ui/Button.jsx';
+import FormField from '../../../components/ui/FormField.jsx';
+import { adminRegisterDonationSchema } from '../schemas/donationSchemas.js';
+import {
+  cleanCompanyName,
+  cleanEmail,
+  onlyNit,
+  onlyDigits,
+} from '../../../utils/inputFilters.js';
 import './DonorActionModals.css';
+
+const ADMIN_DONATION_MODALITIES = [
+  { id: 'padrino', label: 'Plan Padrino (Mensual)' },
+  { id: 'bono', label: 'Bono Solidario' },
+  { id: 'unica', label: 'Donación Única' },
+];
 
 export const ContactDonorModal = ({ donor, onClose, onSend }) => {
   const [subject, setSubject] = useState(
@@ -39,8 +55,9 @@ export const ContactDonorModal = ({ donor, onClose, onSend }) => {
           }}
         >
           <div className="asisco-modal__field">
-            <label className="asisco-modal__label">Asunto</label>
+            <label className="asisco-modal__label" htmlFor="contact-subject">Asunto</label>
             <input
+              id="contact-subject"
               type="text"
               className="asisco-modal__input"
               value={subject}
@@ -50,8 +67,9 @@ export const ContactDonorModal = ({ donor, onClose, onSend }) => {
           </div>
 
           <div className="asisco-modal__field">
-            <label className="asisco-modal__label">Mensaje</label>
+            <label className="asisco-modal__label" htmlFor="contact-message">Mensaje</label>
             <textarea
+              id="contact-message"
               rows={4}
               className="asisco-modal__textarea"
               value={message}
@@ -75,20 +93,30 @@ export const ContactDonorModal = ({ donor, onClose, onSend }) => {
 };
 
 export const RegisterDonationModal = ({ onClose, onRegister }) => {
-  const [nombre, setNombre] = useState('');
-  const [correo, setCorreo] = useState('');
-  const [documento, setDocumento] = useState('');
-  const [monto, setMonto] = useState('100000');
-  const [tipo, setTipo] = useState('padrino');
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, touchedFields, dirtyFields },
+  } = useForm({
+    resolver: zodResolver(adminRegisterDonationSchema),
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
+    defaultValues: {
+      nombre: '',
+      correo: '',
+      documento: '',
+      monto: '100000',
+      tipo: 'padrino',
+    },
+  });
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const numericAmount = parseInt(String(monto).replace(/[^\d]/g, ''), 10) || 50000;
-    const words = nombre.trim().split(/\s+/);
+  const onSubmit = (formData) => {
+    const numericAmount = Number(formData.monto);
+    const words = formData.nombre.trim().split(/\s+/);
     const iniciales =
       words.length >= 2
         ? `${words[0][0]}${words[1][0]}`.toUpperCase()
-        : nombre.slice(0, 2).toUpperCase();
+        : formData.nombre.slice(0, 2).toUpperCase();
 
     const tipoLabels = {
       padrino: 'Padrino',
@@ -99,16 +127,20 @@ export const RegisterDonationModal = ({ onClose, onRegister }) => {
     onRegister({
       id: `don-${Date.now()}`,
       iniciales,
-      nombre: nombre.trim(),
-      correo: correo.trim(),
-      documento: documento.trim() || '1.053.000.000',
-      tipoDocumento: 'CC',
+      nombre: formData.nombre,
+      correo: formData.correo,
+      documento: formData.documento,
+      tipoDocumento: formData.documento.includes('-') ? 'NIT' : 'CC',
       monto: numericAmount,
       montoFormateado: `$ ${numericAmount.toLocaleString('es-CO')}`,
-      frecuencia: tipo === 'padrino' ? '/mes' : '',
-      fecha: '25 de oct de 2026',
-      tipo,
-      tipoLabel: tipoLabels[tipo] || 'Única',
+      frecuencia: formData.tipo === 'padrino' ? '/mes' : '',
+      fecha: new Date().toLocaleDateString('es-CO', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+      tipo: formData.tipo,
+      tipoLabel: tipoLabels[formData.tipo] || 'Única',
       estado: 'activo',
       estadoLabel: 'Activo',
     });
@@ -129,71 +161,79 @@ export const RegisterDonationModal = ({ onClose, onRegister }) => {
           </button>
         </header>
 
-        <form className="asisco-modal__form" onSubmit={handleSubmit}>
-          <div className="asisco-modal__field">
-            <label className="asisco-modal__label">Nombre completo o razón social</label>
-            <input
-              type="text"
-              className="asisco-modal__input"
-              placeholder="Ej: Mariana Vélez Restrepo"
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
+        <form className="asisco-modal__form" onSubmit={handleSubmit(onSubmit)} noValidate>
+          <FormField
+            id="admin-reg-nombre"
+            name="nombre"
+            label="Nombre completo o razón social"
+            placeholder="Ej: Mariana Vélez Restrepo"
+            register={register}
+            error={errors.nombre}
+            isTouched={touchedFields.nombre}
+            isDirty={dirtyFields.nombre}
+            filter={cleanCompanyName}
+            required
+          />
+
+          <div className="asisco-modal__row">
+            <FormField
+              id="admin-reg-correo"
+              name="correo"
+              label="Correo electrónico"
+              type="email"
+              placeholder="correo@ejemplo.co"
+              register={register}
+              error={errors.correo}
+              isTouched={touchedFields.correo}
+              isDirty={dirtyFields.correo}
+              filter={cleanEmail}
+              identifier
+              required
+            />
+
+            <FormField
+              id="admin-reg-documento"
+              name="documento"
+              label="Documento (CC / NIT sin puntos)"
+              placeholder="Ej: 1053884120"
+              inputMode="numeric"
+              register={register}
+              error={errors.documento}
+              isTouched={touchedFields.documento}
+              isDirty={dirtyFields.documento}
+              filter={onlyNit}
+              identifier
               required
             />
           </div>
 
           <div className="asisco-modal__row">
-            <div className="asisco-modal__field">
-              <label className="asisco-modal__label">Correo electrónico</label>
-              <input
-                type="email"
-                className="asisco-modal__input"
-                placeholder="correo@ejemplo.co"
-                value={correo}
-                onChange={(e) => setCorreo(e.target.value)}
-                required
-              />
-            </div>
+            <FormField
+              id="admin-reg-monto"
+              name="monto"
+              label="Monto (COP)"
+              type="text"
+              inputMode="numeric"
+              placeholder="Ej: 100000"
+              register={register}
+              error={errors.monto}
+              isTouched={touchedFields.monto}
+              isDirty={dirtyFields.monto}
+              filter={onlyDigits}
+              required
+            />
 
-            <div className="asisco-modal__field">
-              <label className="asisco-modal__label">Documento (CC / NIT)</label>
-              <input
-                type="text"
-                className="asisco-modal__input"
-                placeholder="1.053.884.120"
-                value={documento}
-                onChange={(e) => setDocumento(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="asisco-modal__row">
-            <div className="asisco-modal__field">
-              <label className="asisco-modal__label">Monto (COP)</label>
-              <input
-                type="number"
-                min="5000"
-                step="5000"
-                className="asisco-modal__input"
-                value={monto}
-                onChange={(e) => setMonto(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="asisco-modal__field">
-              <label className="asisco-modal__label">Modalidad de donación</label>
-              <select
-                className="asisco-modal__input"
-                value={tipo}
-                onChange={(e) => setTipo(e.target.value)}
-              >
-                <option value="padrino">Plan Padrino (Mensual)</option>
-                <option value="bono">Bono Solidario</option>
-                <option value="unica">Donación Única</option>
-              </select>
-            </div>
+            <FormField
+              id="admin-reg-tipo"
+              name="tipo"
+              label="Modalidad de donación"
+              as="select"
+              options={ADMIN_DONATION_MODALITIES}
+              register={register}
+              error={errors.tipo}
+              isTouched={touchedFields.tipo}
+              isDirty={dirtyFields.tipo}
+            />
           </div>
 
           <footer className="asisco-modal__footer">

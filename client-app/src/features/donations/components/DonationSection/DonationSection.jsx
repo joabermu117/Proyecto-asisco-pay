@@ -8,7 +8,7 @@ import { useDonationForm } from '../../hooks/useDonationForm.js';
 /**
  * Sección principal de donación en la landing.
  * Orquesta el formulario y el sidebar de beneficios,
- * proveyendo el estado del hook useDonationForm al formulario.
+ * proveyendo el estado y la validación Zod del hook useDonationForm.
  */
 const DonationSection = () => {
   const navigate = useNavigate();
@@ -19,11 +19,14 @@ const DonationSection = () => {
     customAmountValue,
     wantsCertificate,
     formattedDisplayAmount,
+    amountError,
     handleSelectType,
     handleSelectAmount,
     handleSelectCustom,
     handleCustomAmountChange,
+    handleCustomAmountBlur,
     handleToggleCertificate,
+    validateStep,
   } = useDonationForm();
 
   const handleTabSelect = (typeId) => {
@@ -35,16 +38,13 @@ const DonationSection = () => {
   };
 
   const handleDonate = () => {
-    const finalAmount = isCustomAmount
-      ? parseInt(customAmountValue, 10) || selectedAmount
-      : selectedAmount;
+    const validation = validateStep();
+    if (!validation.isValid) {
+      return;
+    }
 
     navigate('/donar/datos', {
-      state: {
-        donationType,
-        amount: finalAmount,
-        wantsCertificate,
-      },
+      state: validation.data,
     });
   };
 
@@ -58,10 +58,12 @@ const DonationSection = () => {
           customAmountValue={customAmountValue}
           wantsCertificate={wantsCertificate}
           formattedDisplayAmount={formattedDisplayAmount}
+          amountError={amountError}
           onSelectType={handleTabSelect}
           onSelectAmount={handleSelectAmount}
           onSelectCustom={handleSelectCustom}
           onCustomAmountChange={handleCustomAmountChange}
+          onCustomAmountBlur={handleCustomAmountBlur}
           onToggleCertificate={handleToggleCertificate}
           onDonate={handleDonate}
         />

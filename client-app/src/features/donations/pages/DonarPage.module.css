@@ -149,6 +149,18 @@
   color: var(--color-white) !important;
 }
 
+.customFieldBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: var(--space-5);
+}
+
+.customHint {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
 .customInputWrapper {
   display: flex;
   align-items: center;
@@ -157,13 +169,46 @@
   border: 1.5px solid var(--color-border);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-input);
-  margin-bottom: var(--space-5);
-  transition: border-color var(--transition-fast);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .customInputWrapper:focus-within {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(30, 107, 101, 0.12);
+}
+
+.customInputWrapperError {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2;
+}
+
+.customInputWrapperError:focus-within {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15) !important;
+}
+
+.amountError {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: #b91c1c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.amountErrorIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  border-radius: 50%;
+  background-color: #dc2626;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  margin-top: 1px;
 }
 
 .currencyPrefix {
@@ -184,6 +229,7 @@
 }
 
 .checkboxLabel {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
@@ -211,8 +257,22 @@
   border-color: var(--color-primary);
 }
 
+/* Receta canónica .visually-hidden para mantener foco de teclado y árbol de accesibilidad */
 .checkboxInput {
-  display: none;
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+.checkboxInput:focus-visible + .checkboxBox {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .checkboxText {

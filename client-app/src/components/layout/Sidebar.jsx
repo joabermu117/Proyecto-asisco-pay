@@ -61,7 +61,6 @@ const Sidebar = ({ activeItem, onSelectItem }) => {
         <div className="asisco-sidebar__org-card">
           <span className="asisco-sidebar__org-tag">ESAL · Ley 1819</span>
           <p className="asisco-sidebar__org-name">ASISCO Manizales</p>
-          <p className="asisco-sidebar__org-nit">NIT 830.500.388-9</p>
         </div>
       </div>
     </aside>

@@ -12,7 +12,7 @@ export const INITIAL_SIGNERS_CONFIG = {
   },
   entidad: {
     nombreCompleto: 'ASOCIACIÓN DE INTERÉS SOCIAL COMUNITARIO ASISCO',
-    nit: '830.500.388-9',
+    nit: '900.257.746-4',
     ciudad: 'Manizales, Caldas',
     esalNumero: 'S0015559',
     libroRegistro: 'No. 00007579',
