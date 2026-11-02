@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import styles from './DatosPage.module.css';
 import DonationStepper from '../../../components/DonationStepper/DonationStepper.jsx';
 import { DOCUMENT_TYPES } from '../constants/donationOptions.js';
+import { createDonation, buildWompiCheckoutUrl } from '../services/donationApi.js';
 
 /** Ícono de candado */
 const LockIcon = () => (
@@ -23,6 +24,8 @@ const CheckIcon = () => (
 
 /**
  * Página "Tus datos" (/donar/datos) — Paso 2 del flujo de donación.
+ * Envía los datos del donante y de la donación al backend (POST /api/donations)
+ * persistiendo Donor + Donation + DonationCertificate y detectando si es donante recurrente.
  */
 const DatosPage = () => {
   const location = useLocation();
@@ -35,43 +38,132 @@ const DatosPage = () => {
     wantsCertificate: true,
   };
 
-  const [donorType, setDonorType] = useState('natural'); // 'natural' | 'empresa'
+  const draft = initialData.donorDraft || {};
+
+  const [donorType, setDonorType] = useState(draft.donorType || 'natural'); // 'natural' | 'empresa'
   const [wantsCert, setWantsCert] = useState(initialData.wantsCertificate !== false);
   const [acceptedTerms, setAcceptedTerms] = useState(true);
 
-  // Form fields
-  const [fullName, setFullName] = useState('Laura Gómez Ríos');
-  const [docType, setDocType] = useState('cc');
-  const [docNumber, setDocNumber] = useState('1.053.826.441');
-  const [email, setEmail] = useState('laura.gomez@correo.com');
-  const [phone, setPhone] = useState('310 555 0142');
-  const [city, setCity] = useState('Manizales');
+  // Form fields (inician limpios o hidratados desde borrador previo)
+  const [fullName, setFullName] = useState(draft.fullName || '');
+  const [docType, setDocType] = useState(draft.docType || 'cc');
+  const [docNumber, setDocNumber] = useState(draft.docNumber || '');
+  const [email, setEmail] = useState(draft.email || '');
+  const [phone, setPhone] = useState(draft.phone || '');
+  const [city, setCity] = useState(draft.city || 'Manizales');
+
+  // Estados de petición al backend
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   const typeLabel =
     initialData.donationType === 'monthly' ? 'Padrino mensual' : 'Donación única';
-  const formattedAmount = Number(initialData.amount || 100000).toLocaleString('es-CO');
+  const numericAmount = Number(initialData.amount || 100000);
+  const formattedAmount = numericAmount.toLocaleString('es-CO');
 
   const handleGoBack = () => {
-    navigate('/donar');
-  };
-
-  const handlePay = (e) => {
-    e.preventDefault();
-    if (!acceptedTerms) {
-      alert('Debes autorizar el tratamiento de datos para continuar.');
-      return;
-    }
-
-    navigate('/donar/gracias', {
+    navigate('/donar', {
       state: {
-        fullName: donorType === 'empresa' ? fullName || 'Empresa Donante' : fullName || 'Laura Gómez',
-        amount: initialData.amount || 100000,
-        donationType: typeLabel,
-        email: email || 'laura.gomez@correo.com',
-        docNumber: docNumber || '1.053.826.441',
+        donationType: initialData.donationType,
+        amount: numericAmount,
         wantsCertificate: wantsCert,
       },
     });
+  };
+
+  const handlePay = async (e) => {
+    e.preventDefault();
+    setErrorMessage('');
+
+    if (!acceptedTerms) {
+      setErrorMessage('Debes autorizar el tratamiento de datos personales (Ley 1581 de 2012) para continuar.');
+      return;
+    }
+
+    const cleanDocNumber = docNumber.trim().replace(/[\s.]/g, '');
+    const cleanPhone = phone.trim().replace(/[\s()-]/g, '');
+
+    if (cleanDocNumber.length < 4) {
+      setErrorMessage('Por favor ingresa un número de documento válido (mínimo 4 caracteres).');
+      return;
+    }
+
+    if (!/^\+?[0-9]{7,15}$/.test(cleanPhone)) {
+      setErrorMessage('Por favor ingresa un número de celular válido (entre 7 y 15 dígitos).');
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const backendTipoDonacion =
+        initialData.donationType === 'monthly' ? 'RECURRENTE_PADRINO' : 'MONETARIA';
+      const backendTipoPersona = donorType === 'empresa' ? 'JURIDICA' : 'NATURAL';
+      const backendTipoDoc = (docType || 'cc').toUpperCase();
+
+      const payload = {
+        donor: {
+          tipo_persona: backendTipoPersona,
+          tipo_documento: backendTipoDoc,
+          numero_documento: cleanDocNumber,
+          nombre_razon_social: fullName.trim(),
+          correo: email.trim().toLowerCase(),
+          celular: cleanPhone,
+          ciudad: city.trim(),
+        },
+        tipo: backendTipoDonacion,
+        monto: numericAmount,
+        requiere_certificado: Boolean(wantsCert),
+        habeas_data: true,
+        medio_pago: 'WOMPI',
+        ...(backendTipoDonacion === 'RECURRENTE_PADRINO'
+          ? { cuota_mensual: numericAmount, dia_cobro: new Date().getDate() }
+          : {}),
+      };
+
+      const result = await createDonation(payload);
+      const reference = result?.donation?.referencia || '';
+
+      // Si ya están activas las credenciales de producción/sandbox de Wompi, redirigir al Web Checkout real
+      if (import.meta.env.VITE_WOMPI_LIVE === 'true' && result?.checkout) {
+        const redirectUrl = `${window.location.origin}/donar/gracias?ref=${encodeURIComponent(reference)}`;
+        window.location.href = buildWompiCheckoutUrl(
+          { ...result.checkout, redirectUrl },
+          payload.donor
+        );
+        return;
+      }
+
+      navigate(`/donar/gracias${reference ? `?ref=${encodeURIComponent(reference)}` : ''}`, {
+        state: {
+          donationResult: result,
+          fullName: result?.donor?.nombre_razon_social || fullName.trim(),
+          amount: Number(result?.donation?.monto ?? numericAmount),
+          donationType: typeLabel,
+          email: result?.donor?.correo || email.trim(),
+          docType: result?.donor?.tipo_documento || backendTipoDoc,
+          docNumber: result?.donor?.numero_documento || cleanDocNumber,
+          phone: result?.donor?.celular || cleanPhone,
+          city: result?.donor?.ciudad || city.trim(),
+          wantsCertificate: Boolean(result?.donation?.requiere_certificado ?? wantsCert),
+          transactionStatus: result?.donation?.estado_transaccion || 'PENDIENTE',
+          receiptNumber: result?.certificate?.numero_consecutivo || null,
+          taxCertificateNumber: result?.taxCertificate?.numero_consecutivo || null,
+          reference,
+          checkout: result?.checkout || null,
+          issueDate: result?.donation?.createdAt || new Date().toISOString(),
+          paymentMethod: result?.donation?.medio_pago || 'WOMPI',
+          isReturningDonor: Boolean(result?.isReturningDonor),
+          previousDonationsCount: Number(result?.previousDonationsCount || 0),
+        },
+      });
+    } catch (err) {
+      setErrorMessage(
+        err?.message || 'No pudimos procesar tu donación en este momento. Verifica tus datos e intenta nuevamente.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -88,6 +180,7 @@ const DatosPage = () => {
               type="button"
               onClick={handleGoBack}
               className={styles.changeAmountLink}
+              disabled={isSubmitting}
             >
               Cambiar monto
             </button>
@@ -106,8 +199,9 @@ const DatosPage = () => {
               className={`${styles.tab} ${donorType === 'natural' ? styles.tabActive : ''}`}
               onClick={() => {
                 setDonorType('natural');
-                setDocType('cc');
+                if (docType === 'nit') setDocType('cc');
               }}
+              disabled={isSubmitting}
             >
               Persona natural
             </button>
@@ -120,10 +214,17 @@ const DatosPage = () => {
                 setDonorType('empresa');
                 setDocType('nit');
               }}
+              disabled={isSubmitting}
             >
               Empresa
             </button>
           </div>
+
+          {errorMessage && (
+            <div className={styles.errorAlert} role="alert">
+              {errorMessage}
+            </div>
+          )}
 
           <form onSubmit={handlePay}>
             {/* Grid de campos */}
@@ -138,7 +239,8 @@ const DatosPage = () => {
                   className={styles.input}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder={donorType === 'empresa' ? 'Nombre de la empresa' : 'Laura Gómez Ríos'}
+                  placeholder={donorType === 'empresa' ? 'Ej: Fundación Aliada S.A.S.' : 'Ej: Laura Gómez Ríos'}
+                  disabled={isSubmitting}
                   required
                 />
               </div>
@@ -152,6 +254,7 @@ const DatosPage = () => {
                   className={styles.select}
                   value={docType}
                   onChange={(e) => setDocType(e.target.value)}
+                  disabled={isSubmitting}
                 >
                   {DOCUMENT_TYPES.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -171,7 +274,8 @@ const DatosPage = () => {
                   className={styles.input}
                   value={docNumber}
                   onChange={(e) => setDocNumber(e.target.value)}
-                  placeholder="1.053.826.441"
+                  placeholder={donorType === 'empresa' ? 'Ej: 900123456-1' : 'Ej: 1053826441'}
+                  disabled={isSubmitting}
                   required
                 />
               </div>
@@ -186,7 +290,8 @@ const DatosPage = () => {
                   className={styles.input}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="laura.gomez@correo.com"
+                  placeholder="ejemplo@correo.com"
+                  disabled={isSubmitting}
                   required
                 />
               </div>
@@ -201,7 +306,8 @@ const DatosPage = () => {
                   className={styles.input}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="310 555 0142"
+                  placeholder="Ej: 3105550142"
+                  disabled={isSubmitting}
                   required
                 />
               </div>
@@ -217,6 +323,7 @@ const DatosPage = () => {
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="Manizales"
+                  disabled={isSubmitting}
                   required
                 />
               </div>
@@ -231,6 +338,7 @@ const DatosPage = () => {
                     type="checkbox"
                     checked={wantsCert}
                     onChange={(e) => setWantsCert(e.target.checked)}
+                    disabled={isSubmitting}
                   />
                   <span className={styles.slider} />
                 </label>
@@ -255,6 +363,7 @@ const DatosPage = () => {
                 className={styles.termsInput}
                 checked={acceptedTerms}
                 onChange={(e) => setAcceptedTerms(e.target.checked)}
+                disabled={isSubmitting}
               />
               <span className={styles.termsText}>
                 Autorizo el tratamiento de mis datos para gestionar la donación y expedir el
@@ -268,6 +377,7 @@ const DatosPage = () => {
                 type="button"
                 onClick={handleGoBack}
                 className={styles.btnSecondary}
+                disabled={isSubmitting}
               >
                 Anterior
               </button>
@@ -275,15 +385,16 @@ const DatosPage = () => {
                 type="submit"
                 className={styles.btnPrimary}
                 id="btn-ir-a-pagar"
+                disabled={isSubmitting}
               >
-                Ir a pagar
+                {isSubmitting ? 'Procesando donación...' : 'Confirmar donación'}
               </button>
             </div>
 
             {/* Nota segura */}
             <p className={styles.lockNote}>
               <LockIcon />
-              Al continuar vas a la pasarela de pagos, donde eliges PSE, tarjeta o Nequi.
+              Tus datos quedan registrados de forma segura y recibirás tu comprobante de pago al instante.
             </p>
           </form>
         </div>

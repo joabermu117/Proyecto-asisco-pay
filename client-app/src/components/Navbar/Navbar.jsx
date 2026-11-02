@@ -10,7 +10,6 @@ const NAV_LINKS = [
   { label: 'Donar',            to: '/donar' },
   { label: 'Donar en especie', to: '/donar-en-especie' },
   { label: 'Voluntariado',     to: '/voluntariado' },
-  { label: 'Mis certificados', to: '/mis-certificados' },
 ];
 
 /**

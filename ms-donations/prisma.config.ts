@@ -5,7 +5,9 @@ import process from "node:process";
 import { defineConfig } from "prisma/config";
 
 const databaseUrl =
-  process.env["DATABASE_URL"] || "postgresql://postgres:postgres@localhost:5432/asisco_pay";
+  process.env["DIRECT_URL"] ||
+  process.env["DATABASE_URL"] ||
+  "postgresql://postgres:postgres@localhost:5432/asisco_pay";
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
