@@ -238,11 +238,14 @@
           "iniciativa_id": "string | null (opcional)",
           "usuario_id": "string | null (opcional, ID proveniente de ms-security)",
           "requiere_certificado": "boolean (obligatorio)",
-          "habeas_data": "true (obligatorio, debe ser true)"
+          "habeas_data": "true (obligatorio, debe ser true)",
+          "medio_pago": "string (opcional, ej. 'WOMPI', 'PSE', 'NEQUI', 'CARD')"
         },
         "responseData": {
-          "donation": "Donation",
+          "donation": "Donation (inicia siempre en estado_transaccion = PENDIENTE)",
           "donor": "Donor",
+          "isReturningDonor": "boolean (true si el donante ya existía con al menos una donación previa en la BD)",
+          "previousDonationsCount": "number (cantidad de donaciones previas registradas para este donante)",
           "checkout": {
             "reference": "string",
             "amountInCents": "number",
