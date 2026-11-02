@@ -217,4 +217,74 @@ export const tier4Tests: TestCase[] = [
       }
     },
   },
+  {
+    id: 'T4.5',
+    tier: 4,
+    name: 'Guest Donation Flow (Pending -> Wompi Approval): Creates PENDIENTE Donation, transitions via gateway approval to APROBADA issuing COMPROBANTE_PAGO + CERTIFICADO_TRIBUTARIO, and detects returning donor on second contribution',
+    run: async (ctx: TestContext) => {
+      const client = new HttpClient(ctx);
+      const rawDocWithDots = `1.053.${Math.floor(100 + Math.random() * 899)}.${Math.floor(100 + Math.random() * 899)}`;
+      const donor = generateDonor({
+        tipo_persona: 'NATURAL',
+        tipo_documento: 'CC',
+        numero_documento: rawDocWithDots,
+        nombre_razon_social: 'Carlos Alberto Giraldo',
+        correo: 'carlos.giraldo@correo.com',
+        celular: '310 555 0199',
+        ciudad: 'Manizales',
+      });
+
+      // 1. First donation by guest donor -> must start in PENDIENTE
+      const firstPayload = generateMonetaryDonation(
+        {
+          monto: 100000,
+          requiere_certificado: true,
+          habeas_data: true,
+        },
+        donor
+      );
+
+      const res1 = await client.post('/api/donations', firstPayload);
+      assertEqual(res1.status, 201, 'First guest donation must return HTTP 201');
+      const data1 = unwrapData(res1.body);
+      const ref1 = data1.donation?.referencia || data1.referencia;
+      if (!ctx.dryRun) {
+        assertEqual(data1.donation.estado_transaccion, 'PENDIENTE', 'Initial donation state must be PENDIENTE');
+        assertEqual(data1.isReturningDonor, false, 'First-time donor must have isReturningDonor=false');
+
+        // Simulate Wompi approval via provisional switch endpoint
+        const simRes = await client.post(`/api/donations/ref/${ref1}/simulate-wompi`, {
+          status: 'APPROVED',
+          payment_method_type: 'PSE',
+        });
+        assertEqual(simRes.status, 200, 'Simulated Wompi approval must return HTTP 200');
+        const approvedDonation = unwrapData(simRes.body);
+        assertEqual(approvedDonation.estado_transaccion, 'APROBADA', 'Donation must transition to APROBADA');
+        assert(!!approvedDonation.certificate, 'Immediate COMPROBANTE_PAGO certificate must be generated');
+        assertEqual(approvedDonation.certificate.tipo_certificado, 'COMPROBANTE_PAGO', 'Receipt type must be COMPROBANTE_PAGO');
+        assert(!!approvedDonation.taxCertificate, 'Pending CERTIFICADO_TRIBUTARIO must be generated when requiere_certificado=true');
+        assertEqual(approvedDonation.taxCertificate.tipo_certificado, 'CERTIFICADO_TRIBUTARIO', 'Tax cert type must be CERTIFICADO_TRIBUTARIO');
+        assertEqual(approvedDonation.taxCertificate.firmado_por_contador, false, 'Tax cert must start unsigned');
+      }
+
+      // 2. Second donation by the same guest donor
+      const secondPayload = generateMonetaryDonation(
+        {
+          monto: 50000,
+          requiere_certificado: false,
+          habeas_data: true,
+        },
+        donor
+      );
+
+      const res2 = await client.post('/api/donations', secondPayload);
+      assertEqual(res2.status, 201, 'Second guest donation must return HTTP 201');
+      const data2 = unwrapData(res2.body);
+      if (!ctx.dryRun) {
+        assertEqual(data2.donor.id, data1.donor.id, 'Must reuse the same Donor profile');
+        assertEqual(data2.isReturningDonor, true, 'Second donation must detect returning donor (isReturningDonor=true)');
+        assert((data2.previousDonationsCount ?? 0) >= 1, 'previousDonationsCount must be >= 1');
+      }
+    },
+  },
 ];

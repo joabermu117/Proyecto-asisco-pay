@@ -48,7 +48,7 @@ export class MonetaryDonationStrategy implements DonationStrategy {
     const db = tx ?? this.defaultDb;
 
     // 5. Ensure initiative exists if initiative_id is passed
-    let initiativeId = dto.iniciativa_id ?? null;
+    const initiativeId = dto.iniciativa_id ?? null;
     if (initiativeId) {
       try {
         const init = await db.fundraisingInitiative.findUnique({
@@ -72,7 +72,7 @@ export class MonetaryDonationStrategy implements DonationStrategy {
       }
     }
 
-    // 6. Persist Donation in PENDIENTE state
+    // 6. Persist Donation in PENDIENTE state awaiting Wompi gateway confirmation
     const donation = await db.donation.create({
       data: {
         donante_id: donor.id,
@@ -81,7 +81,7 @@ export class MonetaryDonationStrategy implements DonationStrategy {
         suscripcion_id: null,
         monto: dto.monto,
         tipo: TipoDonacion.MONETARIA,
-        medio_pago: 'WOMPI',
+        medio_pago: dto.medio_pago ?? 'WOMPI',
         referencia: reference,
         id_transaccion_pasarela: null,
         estado_transaccion: EstadoTransaccion.PENDIENTE,
@@ -92,7 +92,7 @@ export class MonetaryDonationStrategy implements DonationStrategy {
       },
     });
 
-    // 7. Return standard envelope
+    // 7. Return standard envelope with Wompi checkout signature payload
     return {
       donation,
       donor,

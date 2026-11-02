@@ -27,6 +27,15 @@ donationRouter.get('/ref/:reference', (req, res, next) =>
 );
 
 /**
+ * POST /api/donations/ref/:reference/simulate-wompi
+ * Provisional sandbox endpoint to toggle gateway status (PENDING <-> APPROVED <-> DECLINED)
+ * before production Wompi merchant credentials are configured.
+ */
+donationRouter.post('/ref/:reference/simulate-wompi', (req, res, next) =>
+  donationController.simulateWompiStatus(req, res, next)
+);
+
+/**
  * GET /api/donations/reference/:reference
  * Retrieves donation details by unique Wompi reference (E2E test suite alias).
  * Note: Declared BEFORE /:id to prevent routing collisions.

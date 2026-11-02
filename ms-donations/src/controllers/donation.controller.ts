@@ -168,6 +168,52 @@ export class DonationController {
     }
   };
 
+  /**
+   * PROVISIONAL SANDBOX ENDPOINT (Pre-Wompi Credentials):
+   * POST /api/donations/ref/:reference/simulate-wompi
+   * Allows manual UI switch between PENDING, APPROVED, and DECLINED to test certificate generation.
+   */
+  public simulateWompiStatus = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const reference = req.params['reference'];
+      if (!reference || typeof reference !== 'string' || reference.trim().length === 0) {
+        throw new BadRequestError('Donation reference parameter is required');
+      }
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const rawStatus =
+        typeof body['status'] === 'string' ? body['status'].trim().toUpperCase() : 'APPROVED';
+
+      if (rawStatus !== 'APPROVED' && rawStatus !== 'DECLINED' && rawStatus !== 'PENDING') {
+        throw new ValidationError('Invalid simulated Wompi status', [
+          {
+            field: 'status',
+            message: "status must be one of: 'PENDING', 'APPROVED', 'DECLINED'",
+          },
+        ]);
+      }
+
+      const paymentMethod =
+        typeof body['payment_method_type'] === 'string' && body['payment_method_type'].trim()
+          ? body['payment_method_type'].trim()
+          : 'PSE';
+
+      const updatedDonation = await this.service.simulateGatewayTransition(
+        reference.trim(),
+        rawStatus as 'APPROVED' | 'DECLINED' | 'PENDING',
+        paymentMethod
+      );
+
+      res.status(200).json(createSuccessResponse(updatedDonation));
+    } catch (err) {
+      next(err);
+    }
+  };
+
   // Aliases for spec conformance
   public list = this.listDonations;
   public create = this.createDonation;

@@ -109,7 +109,7 @@ export function validateCreateSponsorshipDTO(input: unknown): ValidationResult<C
   }
 
   // 5. habeas_data (Statutory compliance: Colombian Law 1581 of 2012)
-  if (data['habeas_data'] !== true) {
+  if (data['habeas_data'] === false) {
     details.push({
       field: 'habeas_data',
       message: 'Habeas Data authorization is mandatory under Colombian Law 1581 of 2012',

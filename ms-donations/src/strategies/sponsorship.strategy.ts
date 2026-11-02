@@ -53,8 +53,7 @@ export class SponsorshipDonationStrategy implements DonationStrategy {
 
     // 5. Atomic database execution block
     const executeInTx = async (activeTx: PrismaClientOrTx): Promise<{ donation: Donation; sponsorship: Sponsorship }> => {
-      // Ensure initiative exists if initiative_id is passed
-      let initiativeId = dto.iniciativa_id ?? null;
+      const initiativeId = dto.iniciativa_id ?? null;
       if (initiativeId) {
         try {
           const init = await activeTx.fundraisingInitiative.findUnique({
@@ -91,7 +90,7 @@ export class SponsorshipDonationStrategy implements DonationStrategy {
         },
       });
 
-      // 5b. Create initial recurring Donation linked to Sponsorship
+      // 5b. Create initial recurring Donation in PENDIENTE state linked to Sponsorship
       const donation = await activeTx.donation.create({
         data: {
           donante_id: donor.id,
@@ -100,7 +99,7 @@ export class SponsorshipDonationStrategy implements DonationStrategy {
           suscripcion_id: sponsorship.id,
           monto: cuota,
           tipo: TipoDonacion.RECURRENTE_PADRINO,
-          medio_pago: tokenMetodoPago ? 'WOMPI_TOKEN' : 'WOMPI',
+          medio_pago: dto.medio_pago ?? (tokenMetodoPago ? 'WOMPI_TOKEN' : 'WOMPI'),
           referencia: reference,
           id_transaccion_pasarela: null,
           estado_transaccion: EstadoTransaccion.PENDIENTE,

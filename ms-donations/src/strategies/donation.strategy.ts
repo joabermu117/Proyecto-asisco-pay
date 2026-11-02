@@ -1,5 +1,12 @@
 // src/strategies/donation.strategy.ts
-import type { Prisma, PrismaClient, Donation, Donor, Sponsorship } from '../generated/prisma/client.js';
+import type {
+  Prisma,
+  PrismaClient,
+  Donation,
+  Donor,
+  Sponsorship,
+  DonationCertificate,
+} from '../generated/prisma/client.js';
 import type { TipoDonacion } from '../generated/prisma/enums.js';
 import type { CreateDonationDTO, WompiCheckoutPayload } from '../dtos/donation.dto.js';
 
@@ -24,6 +31,11 @@ export interface DonationConfirmation {
 export interface DonationCreationResult {
   donation: Donation;
   donor: Donor;
+  isReturningDonor?: boolean | undefined;
+  previousDonationsCount?: number | undefined;
+  certificate?: DonationCertificate | null | undefined;
+  taxCertificate?: DonationCertificate | null | undefined;
+  certificates?: DonationCertificate[] | undefined;
   checkout?: WompiCheckoutPayload | undefined;
   checkoutPayload?: WompiCheckoutPayload | undefined;
   sponsorship?: Sponsorship | undefined;

@@ -47,6 +47,7 @@ export interface WebhookProcessingResult {
   message?: string | undefined;
   donation?: unknown | undefined;
   certificate?: unknown | undefined;
+  taxCertificate?: unknown | undefined;
 }
 
 const VALID_WOMPI_STATUSES = new Set<string>(['APPROVED', 'DECLINED', 'VOIDED', 'ERROR', 'PENDING']);
