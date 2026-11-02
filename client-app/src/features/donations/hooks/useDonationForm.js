@@ -1,16 +1,31 @@
 import { useState } from 'react';
-import { DONATION_TYPES, DEFAULT_AMOUNT } from '../constants/donationOptions.js';
+import { DONATION_TYPES, DONATION_AMOUNTS, DEFAULT_AMOUNT } from '../constants/donationOptions.js';
+import { amountStepSchema, MIN_DONATION_AMOUNT } from '../schemas/donationSchemas.js';
+import { onlyDigits } from '../../../utils/inputFilters.js';
 
 /**
- * Hook que encapsula toda la lógica de estado del formulario de donaciones.
- * Desacopla el comportamiento del componente visual DonationForm.
+ * Hook que encapsula el estado y la validación Zod del Paso 1 (selección de monto).
+ *
+ * @param {object} [initialState] - Estado opcional para restaurar cuando el usuario regresa desde /donar/datos
  */
-export const useDonationForm = () => {
-  const [donationType, setDonationType] = useState(DONATION_TYPES[0].id);
-  const [selectedAmount, setSelectedAmount] = useState(DEFAULT_AMOUNT);
-  const [isCustomAmount, setIsCustomAmount] = useState(false);
-  const [customAmountValue, setCustomAmountValue] = useState('');
-  const [wantsCertificate, setWantsCertificate] = useState(true);
+export const useDonationForm = (initialState = {}) => {
+  const initialAmount = initialState.amount ?? DEFAULT_AMOUNT;
+  const isPresetAmount = DONATION_AMOUNTS.includes(Number(initialAmount));
+
+  const [donationType, setDonationType] = useState(
+    initialState.donationType || DONATION_TYPES[0].id
+  );
+  const [selectedAmount, setSelectedAmount] = useState(
+    isPresetAmount ? Number(initialAmount) : null
+  );
+  const [isCustomAmount, setIsCustomAmount] = useState(!isPresetAmount);
+  const [customAmountValue, setCustomAmountValue] = useState(
+    !isPresetAmount && initialAmount ? onlyDigits(String(initialAmount)) : ''
+  );
+  const [wantsCertificate, setWantsCertificate] = useState(
+    initialState.wantsCertificate !== undefined ? Boolean(initialState.wantsCertificate) : true
+  );
+  const [amountError, setAmountError] = useState('');
 
   const handleSelectType = (typeId) => {
     setDonationType(typeId);
@@ -20,29 +35,77 @@ export const useDonationForm = () => {
     setIsCustomAmount(false);
     setSelectedAmount(amount);
     setCustomAmountValue('');
+    setAmountError('');
   };
 
   const handleSelectCustom = () => {
     setIsCustomAmount(true);
     setSelectedAmount(null);
+    setAmountError('');
   };
 
   const handleCustomAmountChange = (value) => {
-    // Solo acepta números positivos
-    const numeric = value.replace(/\D/g, '');
+    // Filtro en vivo: solo permite dígitos enteros positivos
+    const numeric = onlyDigits(value);
     setCustomAmountValue(numeric);
+
+    if (amountError) {
+      const parsed = numeric ? parseInt(numeric, 10) : 0;
+      if (parsed >= MIN_DONATION_AMOUNT) {
+        setAmountError('');
+      }
+    }
+  };
+
+  const handleCustomAmountBlur = () => {
+    if (!isCustomAmount) return;
+    const parsed = customAmountValue ? parseInt(customAmountValue, 10) : 0;
+    const result = amountStepSchema.shape.amount.safeParse(parsed);
+    if (!result.success) {
+      setAmountError(result.error.issues[0]?.message || 'Ingresa un monto válido.');
+    } else {
+      setAmountError('');
+    }
   };
 
   const handleToggleCertificate = () => {
     setWantsCertificate((prev) => !prev);
   };
 
-  /** Retorna el monto a mostrar en el botón CTA */
+  /** Retorna el monto numérico actual */
   const getDisplayAmount = () => {
     if (isCustomAmount) {
       return customAmountValue ? parseInt(customAmountValue, 10) : 0;
     }
     return selectedAmount ?? 0;
+  };
+
+  /**
+   * Valida el formulario de monto con Zod antes de pasar a /donar/datos.
+   * @returns {{ isValid: boolean, data?: { donationType: string, amount: number, wantsCertificate: boolean } }}
+   */
+  const validateStep = () => {
+    const currentAmount = getDisplayAmount();
+    const result = amountStepSchema.safeParse({
+      donationType,
+      amount: currentAmount,
+      wantsCertificate,
+    });
+
+    if (!result.success) {
+      const amountIssue = result.error.issues.find((i) => i.path.includes('amount'));
+      setAmountError(
+        amountIssue?.message ||
+          `Por favor ingresa un monto mínimo de $${MIN_DONATION_AMOUNT.toLocaleString('es-CO')} COP.`
+      );
+      return { isValid: false };
+    }
+
+    setAmountError('');
+    return {
+      isValid: true,
+      data: result.data,
+    };
   };
 
   /** Formatea el monto en pesos colombianos (e.g. 100000 → "100.000") */
@@ -62,12 +125,15 @@ export const useDonationForm = () => {
     wantsCertificate,
     displayAmount,
     formattedDisplayAmount: formatAmount(displayAmount),
+    amountError,
 
     // Handlers
     handleSelectType,
     handleSelectAmount,
     handleSelectCustom,
     handleCustomAmountChange,
+    handleCustomAmountBlur,
     handleToggleCertificate,
+    validateStep,
   };
 };

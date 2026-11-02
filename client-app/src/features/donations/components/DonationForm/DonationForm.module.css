@@ -92,6 +92,17 @@
 }
 
 /* ---- Input de monto personalizado ---- */
+.customFieldBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.customHint {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
 .customInputWrapper {
   display: flex;
   align-items: center;
@@ -99,11 +110,45 @@
   border-radius: var(--radius-md);
   overflow: hidden;
   background-color: var(--color-white);
-  transition: box-shadow var(--transition-base);
+  transition: box-shadow var(--transition-base), border-color var(--transition-base);
 }
 
 .customInputWrapper:focus-within {
   box-shadow: 0 0 0 3px rgba(27, 118, 104, 0.15);
+}
+
+.customInputWrapperError {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2;
+}
+
+.customInputWrapperError:focus-within {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15) !important;
+}
+
+.amountError {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: #b91c1c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.amountErrorIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  border-radius: 50%;
+  background-color: #dc2626;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  margin-top: 1px;
 }
 
 .currencyPrefix {
@@ -131,16 +176,6 @@
 .customInput::placeholder {
   color: var(--color-text-light);
   font-weight: 400;
-}
-
-/* Oculta las flechas de número en todos los navegadores */
-.customInput::-webkit-outer-spin-button,
-.customInput::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-.customInput[type='number'] {
-  -moz-appearance: textfield;
 }
 
 /* ---- Checkbox ---- */

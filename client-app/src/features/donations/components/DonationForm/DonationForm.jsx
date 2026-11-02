@@ -1,23 +1,11 @@
 import React from 'react';
 import styles from './DonationForm.module.css';
 import { DONATION_TYPES, DONATION_AMOUNTS } from '../../constants/donationOptions.js';
+import { MIN_DONATION_AMOUNT } from '../../schemas/donationSchemas.js';
 
 /**
- * Formulario interactivo de donación.
- * Recibe el estado y los handlers desde el hook useDonationForm a través de DonationSection.
- *
- * @param {string}   donationType          - Tipo de donación activo ('once' | 'monthly' | 'inkind')
- * @param {number}   selectedAmount        - Monto predefinido seleccionado
- * @param {boolean}  isCustomAmount        - Si el usuario eligió "Otro valor"
- * @param {string}   customAmountValue     - Valor numérico del input personalizado
- * @param {boolean}  wantsCertificate      - Si el usuario quiere certificado de renta
- * @param {string}   formattedDisplayAmount - Monto formateado para mostrar en el CTA
- * @param {Function} onSelectType          - Handler para cambiar el tipo de donación
- * @param {Function} onSelectAmount        - Handler para seleccionar un monto predefinido
- * @param {Function} onSelectCustom        - Handler para activar el input personalizado
- * @param {Function} onCustomAmountChange  - Handler para actualizar el monto personalizado
- * @param {Function} onToggleCertificate   - Handler para el checkbox
- * @param {Function} onDonate              - Handler del botón CTA
+ * Formulario interactivo de donación (Paso 1).
+ * Recibe el estado y los handlers desde el hook useDonationForm.
  */
 const DonationForm = ({
   donationType,
@@ -26,13 +14,17 @@ const DonationForm = ({
   customAmountValue,
   wantsCertificate,
   formattedDisplayAmount,
+  amountError,
   onSelectType,
   onSelectAmount,
   onSelectCustom,
   onCustomAmountChange,
+  onCustomAmountBlur,
   onToggleCertificate,
   onDonate,
 }) => {
+  const hasError = Boolean(amountError);
+
   return (
     <div className={styles.card} role="form" aria-label="Formulario de donación">
       {/* Encabezado */}
@@ -87,19 +79,38 @@ const DonationForm = ({
 
       {/* Input de monto personalizado — visible solo cuando se elige "Otro valor" */}
       {isCustomAmount && (
-        <div className={styles.customInputWrapper}>
-          <span className={styles.currencyPrefix}>$</span>
-          <input
-            id="custom-amount-input"
-            type="number"
-            className={styles.customInput}
-            placeholder="Ingresa el monto"
-            value={customAmountValue}
-            onChange={(e) => onCustomAmountChange(e.target.value)}
-            min="0"
-            autoFocus
-            aria-label="Monto personalizado de donación"
-          />
+        <div className={styles.customFieldBlock}>
+          <span id="custom-amount-hint" className={styles.customHint}>
+            Monto mínimo: ${MIN_DONATION_AMOUNT.toLocaleString('es-CO')} COP (solo números, sin puntos)
+          </span>
+          <div
+            className={`${styles.customInputWrapper} ${
+              hasError ? styles.customInputWrapperError : ''
+            }`}
+          >
+            <span className={styles.currencyPrefix}>$</span>
+            <input
+              id="custom-amount-input"
+              type="text"
+              inputMode="numeric"
+              className={styles.customInput}
+              placeholder="Ej: 75000"
+              value={customAmountValue}
+              onChange={(e) => onCustomAmountChange(e.target.value)}
+              onBlur={onCustomAmountBlur}
+              autoFocus
+              aria-label="Monto personalizado de donación"
+              aria-invalid={hasError ? 'true' : 'false'}
+              aria-describedby={hasError ? 'custom-amount-hint custom-amount-error' : 'custom-amount-hint'}
+              aria-errormessage={hasError ? 'custom-amount-error' : undefined}
+            />
+          </div>
+          {hasError && (
+            <div id="custom-amount-error" className={styles.amountError} role="alert" aria-live="polite">
+              <span className={styles.amountErrorIcon} aria-hidden="true">!</span>
+              <span>{amountError}</span>
+            </div>
+          )}
         </div>
       )}
 

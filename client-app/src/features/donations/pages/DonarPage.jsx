@@ -1,8 +1,9 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import styles from './DonarPage.module.css';
 import { useDonationForm } from '../hooks/useDonationForm.js';
 import { DONATION_TYPES, DONATION_AMOUNTS } from '../constants/donationOptions.js';
+import { MIN_DONATION_AMOUNT } from '../schemas/donationSchemas.js';
 import CertificateProcess from '../../../components/CertificateProcess/CertificateProcess.jsx';
 
 /** Ícono de candado */
@@ -24,23 +25,31 @@ const CheckIcon = () => (
 
 /**
  * Página completa de donación (/donar).
- * Layout: hero verde con texto e stats a la izquierda y formulario a la derecha,
- * seguido de la sección de proceso del certificado.
+ * Restaura el estado previo si el usuario vuelve desde /donar/datos
+ * y valida el monto con Zod antes de continuar.
  */
 const DonarPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const incomingState = location.state || {};
+
   const {
     donationType,
     selectedAmount,
     isCustomAmount,
     customAmountValue,
     wantsCertificate,
+    amountError,
     handleSelectType,
     handleSelectAmount,
     handleSelectCustom,
     handleCustomAmountChange,
+    handleCustomAmountBlur,
     handleToggleCertificate,
-  } = useDonationForm();
+    validateStep,
+  } = useDonationForm(incomingState);
+
+  const hasError = Boolean(amountError);
 
   const handleTabClick = (typeId) => {
     if (typeId === 'inkind') {
@@ -51,12 +60,15 @@ const DonarPage = () => {
   };
 
   const handleContinue = () => {
-    const finalAmount = isCustomAmount ? parseInt(customAmountValue, 10) || selectedAmount : selectedAmount;
+    const validation = validateStep();
+    if (!validation.isValid) {
+      return;
+    }
+
     navigate('/donar/datos', {
       state: {
-        donationType,
-        amount: finalAmount,
-        wantsCertificate,
+        ...validation.data,
+        donorDraft: incomingState.donorDraft || undefined,
       },
     });
   };
@@ -144,27 +156,43 @@ const DonarPage = () => {
 
             {/* Input monto personalizado */}
             {isCustomAmount && (
-              <div className={styles.customInputWrapper}>
-                <span className={styles.currencyPrefix}>$</span>
-                <input
-                  id="donar-custom-amount"
-                  type="number"
-                  className={styles.customInput}
-                  placeholder="Ingresa el monto"
-                  value={customAmountValue}
-                  onChange={(e) => handleCustomAmountChange(e.target.value)}
-                  min="0"
-                  autoFocus
-                  aria-label="Monto personalizado de donación"
-                />
+              <div className={styles.customFieldBlock}>
+                <span id="donar-custom-hint" className={styles.customHint}>
+                  Monto mínimo: ${MIN_DONATION_AMOUNT.toLocaleString('es-CO')} COP (solo números, sin puntos)
+                </span>
+                <div
+                  className={`${styles.customInputWrapper} ${
+                    hasError ? styles.customInputWrapperError : ''
+                  }`}
+                >
+                  <span className={styles.currencyPrefix}>$</span>
+                  <input
+                    id="donar-custom-amount"
+                    type="text"
+                    inputMode="numeric"
+                    className={styles.customInput}
+                    placeholder="Ej: 75000"
+                    value={customAmountValue}
+                    onChange={(e) => handleCustomAmountChange(e.target.value)}
+                    onBlur={handleCustomAmountBlur}
+                    autoFocus
+                    aria-label="Monto personalizado de donación"
+                    aria-invalid={hasError ? 'true' : 'false'}
+                    aria-describedby={hasError ? 'donar-custom-hint donar-custom-error' : 'donar-custom-hint'}
+                    aria-errormessage={hasError ? 'donar-custom-error' : undefined}
+                  />
+                </div>
+                {hasError && (
+                  <div id="donar-custom-error" className={styles.amountError} role="alert" aria-live="polite">
+                    <span className={styles.amountErrorIcon} aria-hidden="true">!</span>
+                    <span>{amountError}</span>
+                  </div>
+                )}
               </div>
             )}
 
             {/* Checkbox certificado */}
             <label className={styles.checkboxLabel} htmlFor="donar-certificate">
-              <span className={`${styles.checkboxBox} ${wantsCertificate ? styles.checkboxBoxChecked : ''}`} aria-hidden="true">
-                {wantsCertificate && <CheckIcon />}
-              </span>
               <input
                 id="donar-certificate"
                 type="checkbox"
@@ -172,6 +200,9 @@ const DonarPage = () => {
                 checked={wantsCertificate}
                 onChange={handleToggleCertificate}
               />
+              <span className={`${styles.checkboxBox} ${wantsCertificate ? styles.checkboxBoxChecked : ''}`} aria-hidden="true">
+                {wantsCertificate && <CheckIcon />}
+              </span>
               <span className={styles.checkboxText}>
                 Quiero certificado de donación para mi declaración de renta.
               </span>
