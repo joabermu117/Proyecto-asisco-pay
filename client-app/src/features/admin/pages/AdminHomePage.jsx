@@ -35,7 +35,7 @@ const AdminHomePage = ({
   sponsorships = [],
   certificates = [],
   messages = [],
-  annualGoalTarget = 120000000,
+  annualGoalTarget = 60000000,
   loading = false,
   onNavigate,
   onOpenRegisterDonation,
@@ -62,7 +62,7 @@ const AdminHomePage = ({
     const empresasCount = donors.filter((d) => d.tipo_persona === 'JURIDICA').length;
     const naturalesCount = donors.length - empresasCount;
 
-    const safeTarget = Number(annualGoalTarget) > 0 ? Number(annualGoalTarget) : 120000000;
+    const safeTarget = Number(annualGoalTarget) > 0 ? Number(annualGoalTarget) : 60000000;
     const rawPercentage = Math.round((totalRecaudado / safeTarget) * 100);
     const clampedPercentage = Math.min(100, Math.max(0, rawPercentage));
 
