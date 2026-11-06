@@ -8,12 +8,21 @@ import {
   SportIcon,
   PaletteIcon,
 } from '../../../../components/ui/Icons.jsx';
+import { useAnnualGoal } from '../../services/donationsStorage.js';
 
 /**
  * Sección de impacto y transparencia.
  * Muestra "Tu aporte logró..." (3 logros) y "¿En qué se invierte tu donación?" (4 áreas + meta de recaudación).
  */
 const ImpactoSection = () => {
+  const {
+    formattedGoal,
+    formattedRecaudado,
+    percentage,
+    clampedPercentage,
+    currentYear,
+  } = useAnnualGoal();
+
   return (
     <section aria-label="Impacto y transparencia">
       {/* 1. Tu aporte logró */}
@@ -130,18 +139,31 @@ const ImpactoSection = () => {
           {/* Box de Meta de Recaudación */}
           <div className={styles.goalCard}>
             <div className={styles.goalInfo}>
-              <span className={styles.goalBadge}>META DE RECAUDACIÓN 2026</span>
-              <h3 className={styles.goalTitle}>«$ recaudado» de «$ meta»</h3>
+              <span className={styles.goalBadge}>META DE RECAUDACIÓN {currentYear}</span>
+              <h3 className={styles.goalTitle}>
+                {formattedRecaudado} de {formattedGoal}
+              </h3>
               <p className={styles.goalSubtitle}>
                 La fundación define la meta y actualiza el avance cada mes.
               </p>
             </div>
 
             <div className={styles.goalProgressWrapper}>
-              <div className={styles.progressBarTrack} role="progressbar" aria-valuenow="55" aria-valuemin="0" aria-valuemax="100">
-                <div className={styles.progressBarFill} style={{ width: '55%' }} />
+              <div
+                className={styles.progressBarTrack}
+                role="progressbar"
+                aria-valuenow={clampedPercentage}
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >
+                <div
+                  className={styles.progressBarFill}
+                  style={{ width: `${clampedPercentage}%` }}
+                />
               </div>
-              <span className={styles.progressLabel}>Avance de ejemplo</span>
+              <span className={styles.progressLabel}>
+                {percentage}% de avance
+              </span>
             </div>
           </div>
         </div>

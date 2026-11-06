@@ -81,6 +81,12 @@
   box-shadow: 0 0 0 3px rgba(29, 99, 91, 0.14);
 }
 
+.asisco-config-page__hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
 .asisco-config-page__actions {
   display: flex;
   justify-content: flex-end;

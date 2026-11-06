@@ -5,7 +5,7 @@ import imagenHero from '../../../../assets/imagen-hero.jpg';
 
 /**
  * Sección hero de la landing page.
- * Muestra el mensaje principal de ASISCO y una imagen de actividades.
+ * Muestra el mensaje principal de ASISCO y el llamado a la acción principal.
  */
 const HeroSection = () => {
   const handleScrollToPadrino = (e) => {

@@ -14,7 +14,7 @@ const NAV_LINKS = [
 
 /**
  * Barra de navegación principal de ASISCO.
- * Contiene el logo real (imagen), links de navegación interactivos y el CTA de donación.
+ * Contiene el logo real (imagen), links de navegación interactivos y el botón de inicio de sesión.
  */
 const Navbar = () => {
   return (
@@ -43,10 +43,15 @@ const Navbar = () => {
           </ul>
         </nav>
 
-        {/* CTA */}
-        <Link to="/donar" className={styles.ctaButton} id="navbar-donar-ahora">
-          Donar ahora
-        </Link>
+        {/* Botón Iniciar sesión */}
+        <button
+          type="button"
+          className={styles.loginButton}
+          id="navbar-iniciar-sesion"
+          aria-label="Iniciar sesión"
+        >
+          Iniciar sesión
+        </button>
       </div>
     </header>
   );

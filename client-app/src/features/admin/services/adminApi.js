@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE = import.meta.env.VITE_API_URL || '/api';
+const DEFAULT_API_BASE = import.meta.env?.VITE_API_URL || '/api';
 const FALLBACK_API_BASE = 'http://localhost:3000/api';
 
 /**

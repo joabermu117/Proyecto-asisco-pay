@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 
 import Navbar from './components/Navbar/Navbar.jsx';
 import Footer from './components/Footer/Footer.jsx';
+import FloatingDonationButton from './components/ui/FloatingDonationButton/FloatingDonationButton.jsx';
 
 import AdminDashboardApp from './features/admin/pages/AdminDashboardApp.jsx';
 import DonationLanding from './features/donations/pages/DonationLanding.jsx';
@@ -50,6 +51,7 @@ const PublicLayout = () => (
       <Route path="/impacto" element={<ImpactoPage />} />
     </Routes>
     <Footer />
+    <FloatingDonationButton />
   </>
 );
 
