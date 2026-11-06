@@ -6,6 +6,7 @@ import {
   BarChartIcon,
   MonitorIcon,
 } from '../../../components/ui/Icons.jsx';
+import VolunteerServiceForm from '../components/VolunteerServiceForm/VolunteerServiceForm.jsx';
 
 const VOLUNTEER_AREAS = [
   {
@@ -37,8 +38,8 @@ const VOLUNTEER_AREAS = [
 const STEPS = [
   {
     n: '1',
-    title: 'Cuéntanos tu perfil',
-    desc: 'Escríbenos indicando tu profesión, disponibilidad de tiempo y el área donde te gustaría colaborar.',
+    title: 'Postúlate en el formulario',
+    desc: 'Selecciona tu área de servicio, disponibilidad semanal y modalidad de trabajo preferida.',
   },
   {
     n: '2',
@@ -54,9 +55,11 @@ const STEPS = [
 
 /**
  * Página de Voluntariado (/voluntariado).
+ * Integra el formulario interactivo <VolunteerServiceForm /> conectado a ms-donations
+ * junto con la guía de áreas de apoyo.
  */
 const VoluntariadoPage = () => (
-  <>
+  <main>
     {/* Hero */}
     <div className={s.pageHero}>
       <div className={s.pageHeroContainer}>
@@ -70,6 +73,11 @@ const VoluntariadoPage = () => (
           diseñadores han transformado vidas con su tiempo y talento en Manizales.
         </p>
       </div>
+    </div>
+
+    {/* Formulario interactivo de ofrecimiento de servicios voluntarios */}
+    <div id="formulario-voluntariado">
+      <VolunteerServiceForm />
     </div>
 
     {/* Áreas */}
@@ -107,23 +115,7 @@ const VoluntariadoPage = () => (
         </div>
       </div>
     </div>
-
-    {/* CTA */}
-    <div className={s.ctaBanner}>
-      <div className={s.container}>
-        <h2 className={s.ctaBannerTitle}>¿Te sumas?</h2>
-        <p className={s.ctaBannerDesc}>
-          Escríbenos y comenzamos el proceso para que hagas parte de la familia ASISCO.
-        </p>
-        <a
-          href="mailto:asisco.triunfos@gmail.com?subject=Quiero ser voluntario en ASISCO"
-          className={s.ctaBtn}
-        >
-          Escribir a la fundación →
-        </a>
-      </div>
-    </div>
-  </>
+  </main>
 );
 
 export default VoluntariadoPage;
