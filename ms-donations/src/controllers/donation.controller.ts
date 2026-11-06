@@ -86,8 +86,54 @@ export class DonationController {
   };
 
   /**
+   * Generates a signed Wompi checkout session (reference + SHA-256 signature)
+   * WITHOUT creating any record in the database.
+   * POST /api/donations/checkout-session
+   */
+  public createCheckoutSession = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const monto = Number(body['monto']);
+      if (isNaN(monto) || monto <= 0) {
+        throw new BadRequestError('A valid positive donation amount (monto) is required');
+      }
+
+      const rawTipo =
+        typeof body['tipo'] === 'string' ? body['tipo'].trim().toUpperCase() : 'MONETARIA';
+      const tipo =
+        rawTipo === 'RECURRENTE_PADRINO' ? 'RECURRENTE_PADRINO' : 'MONETARIA';
+
+      const requiereCertificado =
+        typeof body['requiere_certificado'] === 'boolean'
+          ? body['requiere_certificado']
+          : true;
+
+      const redirectUrl =
+        typeof body['redirectUrl'] === 'string' && body['redirectUrl'].trim()
+          ? body['redirectUrl'].trim()
+          : undefined;
+
+      const session = this.service.prepareCheckoutSession({
+        monto,
+        tipo,
+        requiere_certificado: requiereCertificado,
+        redirectUrl,
+      });
+
+      res.status(200).json(createSuccessResponse(session));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
    * Retrieves donation by unique Wompi transaction reference.
    * Returns HTTP 200 with full donation details, donor, and certificates.
+   * If ?sync=true is passed, verifies pending status against Wompi API first.
    */
   public getDonationByReference = async (
     req: Request,
@@ -100,7 +146,81 @@ export class DonationController {
         throw new BadRequestError('Donation reference parameter is required');
       }
 
-      const donation = await this.service.getDonationByReference(reference.trim());
+      const shouldSync = req.query['sync'] === 'true';
+      const txId =
+        typeof req.query['transactionId'] === 'string' && req.query['transactionId'].trim()
+          ? req.query['transactionId'].trim()
+          : undefined;
+
+      const donation = shouldSync
+        ? await this.service.syncDonationWithWompi({
+            reference: reference.trim(),
+            transactionId: txId,
+          })
+        : await this.service.getDonationByReference(reference.trim());
+
+      res.status(200).json(createSuccessResponse(donation));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Synchronizes and verifies a donation transaction directly with Wompi API
+   * by Wompi transaction ID (?id=... from redirect-url) and/or internal reference.
+   * POST /api/donations/wompi/sync
+   */
+  public syncWompiTransaction = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const transactionId =
+        typeof body['transactionId'] === 'string' && body['transactionId'].trim()
+          ? body['transactionId'].trim()
+          : typeof req.query['transactionId'] === 'string' && req.query['transactionId'].trim()
+          ? req.query['transactionId'].trim()
+          : undefined;
+
+      const reference =
+        typeof body['reference'] === 'string' && body['reference'].trim()
+          ? body['reference'].trim()
+          : typeof req.query['reference'] === 'string' && req.query['reference'].trim()
+          ? req.query['reference'].trim()
+          : undefined;
+
+      const donation = await this.service.syncDonationWithWompi({
+        transactionId,
+        reference,
+      });
+
+      res.status(200).json(createSuccessResponse(donation));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Verifies and retrieves a donation by its Wompi transaction ID.
+   * GET /api/donations/wompi/transaction/:transactionId
+   */
+  public getByWompiTransactionId = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const transactionId = req.params['transactionId'];
+      if (!transactionId || typeof transactionId !== 'string' || transactionId.trim().length === 0) {
+        throw new BadRequestError('Wompi transactionId parameter is required');
+      }
+
+      const donation = await this.service.syncDonationWithWompi({
+        transactionId: transactionId.trim(),
+      });
+
       res.status(200).json(createSuccessResponse(donation));
     } catch (err) {
       next(err);

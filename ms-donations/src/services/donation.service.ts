@@ -3,6 +3,7 @@ import { prisma, type PrismaClient } from '../config/prisma.js';
 import {
   EstadoTransaccion,
   EstadoEntrega,
+  EstadoSuscripcion,
   TipoCertificado,
   TipoDonacion,
   type Donor,
@@ -16,8 +17,14 @@ import type {
   CreateDonationDTO,
   DonorDTO,
   DonationCreationResult,
+  WompiCheckoutPayload,
 } from '../dtos/donation.dto.js';
-import type { WompiWebhookEvent, WebhookProcessingResult } from '../dtos/webhook.dto.js';
+import type { DocumentType, PersonaType } from '../dtos/common.dto.js';
+import type {
+  WompiWebhookEvent,
+  WompiWebhookTransaction,
+  WebhookProcessingResult,
+} from '../dtos/webhook.dto.js';
 import { wompiService, WompiService } from './wompi.service.js';
 import {
   NotFoundError,
@@ -331,7 +338,128 @@ export class DonationService {
   }
 
   /**
+   * Generates a signed Wompi checkout payload (reference + SHA-256 integrity signature)
+   * WITHOUT creating any record in the database.
+   * The actual Donor, Donation, and Certificates are only created when Wompi confirms
+   * the payment as APPROVED (via Webhook or direct API verification), preventing false/abandoned donations.
+   */
+  public prepareCheckoutSession(params: {
+    monto: number;
+    tipo?: 'MONETARIA' | 'RECURRENTE_PADRINO' | undefined;
+    requiere_certificado?: boolean | undefined;
+    redirectUrl?: string | undefined;
+  }): {
+    checkout: WompiCheckoutPayload;
+    reference: string;
+    tipo: 'MONETARIA' | 'RECURRENTE_PADRINO';
+    monto: number;
+    requiere_certificado: boolean;
+  } {
+    const monto = Number(params.monto);
+    if (isNaN(monto) || monto <= 0) {
+      throw new BadRequestError('Donation amount (monto) must be greater than 0');
+    }
+
+    const tipo =
+      params.tipo === 'RECURRENTE_PADRINO' ? 'RECURRENTE_PADRINO' : 'MONETARIA';
+    const requiereCertificado = params.requiere_certificado !== false;
+
+    const prefix =
+      tipo === 'RECURRENTE_PADRINO'
+        ? requiereCertificado
+          ? 'PADC'
+          : 'PAD'
+        : requiereCertificado
+        ? 'MONC'
+        : 'MON';
+
+    const reference = this.wompi.generateReference(prefix);
+    const checkout = this.wompi.buildCheckoutPayload(
+      reference,
+      monto,
+      params.redirectUrl
+    );
+
+    return {
+      checkout,
+      reference,
+      tipo,
+      monto,
+      requiere_certificado: requiereCertificado,
+    };
+  }
+
+  /**
+   * Extracts and normalizes donor information collected directly by Wompi Web Checkout
+   * (`transaction.customer_data` and `transaction.customer_email`).
+   */
+  public extractDonorFromWompiTransaction(
+    transaction: WompiWebhookTransaction
+  ): DonorDTO {
+    const customerData = transaction.customer_data ?? {};
+    const validDocTypes = new Set<string>([
+      'CC',
+      'CE',
+      'NIT',
+      'PP',
+      'PASAPORTE',
+      'TI',
+      'DNI',
+    ]);
+
+    const rawDocType =
+      typeof customerData.legal_id_type === 'string'
+        ? customerData.legal_id_type.trim().toUpperCase()
+        : 'CC';
+    const tipo_documento: DocumentType = validDocTypes.has(rawDocType)
+      ? (rawDocType as DocumentType)
+      : 'CC';
+
+    const tipo_persona: PersonaType =
+      tipo_documento === 'NIT' ? 'JURIDICA' : 'NATURAL';
+
+    const rawLegalId =
+      typeof customerData.legal_id === 'string'
+        ? customerData.legal_id.trim().replace(/[\s.]/g, '')
+        : '';
+    const fallbackDoc = transaction.id
+      ? transaction.id.replace(/[^A-Za-z0-9]/g, '').slice(-12)
+      : String(Date.now()).slice(-10);
+    const numero_documento =
+      rawLegalId.length >= 4 ? rawLegalId.slice(0, 20) : fallbackDoc;
+
+    const rawFullName =
+      typeof customerData.full_name === 'string' &&
+      customerData.full_name.trim().length >= 2
+        ? customerData.full_name.trim()
+        : 'Donante ASISCO';
+
+    const rawEmail =
+      typeof transaction.customer_email === 'string' &&
+      transaction.customer_email.includes('@')
+        ? transaction.customer_email.trim().toLowerCase()
+        : 'donante@asisco.org';
+
+    const rawPhone =
+      typeof customerData.phone_number === 'string'
+        ? customerData.phone_number.trim().replace(/[\s()-]/g, '')
+        : '';
+
+    return {
+      tipo_persona,
+      tipo_documento,
+      numero_documento,
+      nombre_razon_social: rawFullName,
+      correo: rawEmail,
+      celular: rawPhone || '3000000000',
+      ciudad: 'Manizales',
+    };
+  }
+
+  /**
    * Processes verified Wompi webhook event with strict idempotency and atomic mutations.
+   * If the donation was initiated directly via Wompi Checkout without pre-saving to the DB,
+   * creates the Donor, Donation, Sponsorship (if recurring), and Certificates ONLY when APPROVED.
    */
   public async processWompiWebhook(event: WompiWebhookEvent): Promise<WebhookProcessingResult> {
     const transaction = event?.data?.transaction;
@@ -341,22 +469,7 @@ export class DonationService {
 
     const reference = transaction.reference;
 
-    // 1. Query current donation record
-    const donation = await this.db.donation.findUnique({
-      where: { referencia: reference },
-      include: { certificates: true },
-    });
-
-    if (!donation) {
-      throw new NotFoundError(`Donation with reference '${reference}' not found for webhook processing`);
-    }
-
-    // In-kind protection
-    if (donation.tipo === 'EN_ESPECIE' || (donation.tipo as string) === TipoDonacion.EN_ESPECIE) {
-      throw new BadRequestError('In-kind donations cannot be processed via payment gateway webhooks');
-    }
-
-    // 2. Resolve Target State from Gateway Status
+    // Resolve Target State from Gateway Status
     let targetStatus: EstadoTransaccion;
     switch (transaction.status) {
       case 'APPROVED':
@@ -373,6 +486,191 @@ export class DonationService {
       default:
         targetStatus = EstadoTransaccion.PENDIENTE;
         break;
+    }
+
+    // 1. Query current donation record
+    const donation = await this.db.donation.findUnique({
+      where: { referencia: reference },
+      include: { certificates: true },
+    });
+
+    // 1b. Direct Wompi Checkout Flow: donation does not exist in DB yet
+    if (!donation) {
+      const isDirectCheckoutRef =
+        /^ASISCO-(MONC|PADC|MON|PAD)-\d+-[0-9A-F]{6}$/i.test(reference) ||
+        Boolean(transaction.customer_data);
+      const canPersistDonor = typeof this.db.donor?.upsert === 'function';
+
+      if (!isDirectCheckoutRef || !canPersistDonor) {
+        throw new NotFoundError(
+          `Donation with reference '${reference}' not found for webhook processing`
+        );
+      }
+
+      // Only persist in DB when the payment is APPROVED in Wompi (no false/declined donations)
+      if (targetStatus !== EstadoTransaccion.APROBADA) {
+        return {
+          success: true,
+          processed: false,
+          reference,
+          status: targetStatus,
+          message: `Transaction ${reference} is ${transaction.status}. Only APPROVED transactions are persisted.`,
+        };
+      }
+
+      if (transaction.currency !== 'COP') {
+        throw new BadRequestError(
+          `Transaction currency mismatch: received '${transaction.currency}', expected 'COP'`
+        );
+      }
+
+      const montoCOP = Math.round(Number(transaction.amount_in_cents || 0)) / 100;
+      if (montoCOP <= 0) {
+        throw new BadRequestError('Approved transaction amount must be greater than 0');
+      }
+
+      const donorDTO = this.extractDonorFromWompiTransaction(transaction);
+      const { donor } = await this.upsertDonorWithHistory(donorDTO);
+
+      const meta =
+        typeof this.wompi.parseReferenceMetadata === 'function'
+          ? this.wompi.parseReferenceMetadata(reference)
+          : {
+              tipo: reference.toUpperCase().startsWith('ASISCO-PAD')
+                ? ('RECURRENTE_PADRINO' as const)
+                : ('MONETARIA' as const),
+              requiereCertificado:
+                reference.toUpperCase().startsWith('ASISCO-MONC-') ||
+                reference.toUpperCase().startsWith('ASISCO-PADC-'),
+            };
+
+      const createdResult = await this.db.$transaction(
+        async (tx) => {
+          // Concurrency guard: check if another concurrent request already created this donation
+          const existingInTx =
+            typeof tx.donation?.findUnique === 'function'
+              ? await tx.donation.findUnique({
+                  where: { referencia: reference },
+                  include: { certificates: true, donante: true, iniciativa: true },
+                })
+              : null;
+
+          if (existingInTx) {
+            return {
+              idempotentSkip: true,
+              updatedDonation: existingInTx,
+              certificate:
+                existingInTx.certificates?.find(
+                  (c) => c.tipo_certificado === TipoCertificado.COMPROBANTE_PAGO
+                ) ??
+                existingInTx.certificates?.[0] ??
+                null,
+              taxCertificate:
+                existingInTx.certificates?.find(
+                  (c) => c.tipo_certificado === TipoCertificado.CERTIFICADO_TRIBUTARIO
+                ) ?? null,
+            };
+          }
+
+          let sponsorshipId: string | null = null;
+          if (meta.tipo === 'RECURRENTE_PADRINO' && typeof tx.sponsorship?.create === 'function') {
+            const sponsorship = await tx.sponsorship.create({
+              data: {
+                donante_id: donor.id,
+                usuario_id: donor.usuario_id ?? null,
+                cuota_mensual: montoCOP,
+                dia_cobro: new Date().getDate(),
+                estado: EstadoSuscripcion.ACTIVA,
+                token_metodo_pago: null,
+                fecha_inicio: new Date(),
+              },
+            });
+            sponsorshipId = sponsorship.id;
+          }
+
+          const newDonation = await tx.donation.create({
+            data: {
+              donante_id: donor.id,
+              usuario_id: donor.usuario_id ?? null,
+              iniciativa_id: null,
+              suscripcion_id: sponsorshipId,
+              monto: montoCOP,
+              tipo:
+                meta.tipo === 'RECURRENTE_PADRINO'
+                  ? TipoDonacion.RECURRENTE_PADRINO
+                  : TipoDonacion.MONETARIA,
+              medio_pago: transaction.payment_method_type ?? 'WOMPI',
+              referencia: reference,
+              id_transaccion_pasarela: transaction.id,
+              estado_transaccion: EstadoTransaccion.APROBADA,
+              descripcion_especie: null,
+              estado_entrega: null,
+              requiere_certificado: meta.requiereCertificado,
+              fecha_autorizacion_datos: new Date(),
+            },
+            include: {
+              donante: true,
+              iniciativa: true,
+              certificates: true,
+            },
+          });
+
+          const certNumber = `CERT-${Date.now()}-${reference.slice(-6).replace(/[^A-Z0-9]/gi, '').toUpperCase()}`;
+          const certificate = await tx.donationCertificate.create({
+            data: {
+              donacion_id: newDonation.id,
+              donante_id: donor.id,
+              tipo_certificado: TipoCertificado.COMPROBANTE_PAGO,
+              numero_consecutivo: certNumber,
+              url_archivo: null,
+              firmado_por_contador: false,
+              fecha_emision: new Date(),
+            },
+          });
+
+          let taxCertificate: DonationCertificate | null = null;
+          if (meta.requiereCertificado) {
+            const taxCertNumber = `TRIB-${Date.now()}-${reference.slice(-6).replace(/[^A-Z0-9]/gi, '').toUpperCase()}`;
+            taxCertificate = await tx.donationCertificate.create({
+              data: {
+                donacion_id: newDonation.id,
+                donante_id: donor.id,
+                tipo_certificado: TipoCertificado.CERTIFICADO_TRIBUTARIO,
+                numero_consecutivo: taxCertNumber,
+                url_archivo: null,
+                firmado_por_contador: false,
+                fecha_emision: new Date(),
+              },
+            });
+          }
+
+          return {
+            idempotentSkip: false,
+            updatedDonation: newDonation,
+            certificate,
+            taxCertificate,
+          };
+        },
+        { maxWait: 10000, timeout: 20000 }
+      );
+
+      return {
+        success: true,
+        processed: !createdResult.idempotentSkip,
+        idempotentSkip: createdResult.idempotentSkip,
+        reference,
+        status: EstadoTransaccion.APROBADA,
+        certificateIssued: !!createdResult.certificate,
+        message: `Approved Wompi transaction ${reference} recorded and certificates issued.`,
+        donation: createdResult.updatedDonation,
+        certificate: createdResult.certificate,
+        taxCertificate: createdResult.taxCertificate,
+      };
+    }
+
+    // In-kind protection
+    if (donation.tipo === 'EN_ESPECIE' || (donation.tipo as string) === TipoDonacion.EN_ESPECIE) {
+      throw new BadRequestError('In-kind donations cannot be processed via payment gateway webhooks');
     }
 
     // Underpayment and currency protection
@@ -407,13 +705,29 @@ export class DonationService {
       EstadoTransaccion.ANULADA,
     ];
 
+    if (terminalStates.includes(donation.estado_transaccion)) {
+      return {
+        success: true,
+        processed: false,
+        idempotentSkip: true,
+        reference,
+        status: donation.estado_transaccion,
+        message: `Transaction ${reference} is already in terminal state (${donation.estado_transaccion}). Idempotent skip.`,
+        donation,
+        certificate: donation.certificates?.[0] ?? null,
+      };
+    }
+
     const mutationResult = await this.db.$transaction(
       async (tx) => {
         // Re-query within transaction for atomic serialization and check terminal state
-        const currentDonation = await tx.donation.findUnique({
-          where: { id: donation.id },
-          include: { certificates: true, donante: true, iniciativa: true },
-        });
+        const currentDonation =
+          typeof tx.donation?.findUnique === 'function'
+            ? (await tx.donation.findUnique({
+                where: { referencia: reference },
+                include: { certificates: true, donante: true, iniciativa: true },
+              })) ?? donation
+            : donation;
 
         if (!currentDonation) {
           throw new NotFoundError(`Donation with ID '${donation.id}' not found in transaction`);
@@ -534,6 +848,211 @@ export class DonationService {
       certificate: mutationResult.certificate,
       taxCertificate: mutationResult.taxCertificate,
     };
+  }
+
+  /**
+   * Builds a transient (non-persisted) donation preview from a Wompi transaction
+   * when the transaction is still PENDING or DECLINED/VOIDED, so the UI can display
+   * the payment result without polluting the database with unapproved donations.
+   */
+  private buildTransientGatewayPreview(wompiTx: WompiWebhookTransaction): DonationWithRelations {
+    const donorDTO = this.extractDonorFromWompiTransaction(wompiTx);
+    const meta =
+      typeof this.wompi.parseReferenceMetadata === 'function'
+        ? this.wompi.parseReferenceMetadata(wompiTx.reference)
+        : {
+            tipo: wompiTx.reference.toUpperCase().startsWith('ASISCO-PAD')
+              ? ('RECURRENTE_PADRINO' as const)
+              : ('MONETARIA' as const),
+            requiereCertificado:
+              wompiTx.reference.toUpperCase().startsWith('ASISCO-MONC-') ||
+              wompiTx.reference.toUpperCase().startsWith('ASISCO-PADC-'),
+          };
+
+    let targetStatus: EstadoTransaccion = EstadoTransaccion.PENDIENTE;
+    if (wompiTx.status === 'DECLINED' || wompiTx.status === 'ERROR') {
+      targetStatus = EstadoTransaccion.RECHAZADA;
+    } else if (wompiTx.status === 'VOIDED') {
+      targetStatus = EstadoTransaccion.ANULADA;
+    }
+
+    const montoCOP = Math.round(Number(wompiTx.amount_in_cents || 0)) / 100;
+    const now = wompiTx.created_at ? new Date(wompiTx.created_at) : new Date();
+
+    const transientDonor = {
+      id: '',
+      usuario_id: null,
+      tipo_persona: donorDTO.tipo_persona,
+      tipo_documento: donorDTO.tipo_documento,
+      numero_documento: donorDTO.numero_documento,
+      nombre_razon_social: donorDTO.nombre_razon_social,
+      correo: donorDTO.correo,
+      celular: donorDTO.celular,
+      ciudad: donorDTO.ciudad,
+      createdAt: now,
+      updatedAt: now,
+    } as unknown as Donor;
+
+    return {
+      id: '',
+      donante_id: '',
+      usuario_id: null,
+      iniciativa_id: null,
+      suscripcion_id: null,
+      monto: montoCOP as unknown as Prisma.Decimal,
+      tipo:
+        meta.tipo === 'RECURRENTE_PADRINO'
+          ? TipoDonacion.RECURRENTE_PADRINO
+          : TipoDonacion.MONETARIA,
+      medio_pago: wompiTx.payment_method_type ?? 'WOMPI',
+      referencia: wompiTx.reference,
+      id_transaccion_pasarela: wompiTx.id,
+      estado_transaccion: targetStatus,
+      descripcion_especie: null,
+      estado_entrega: null,
+      requiere_certificado: meta.requiereCertificado,
+      fecha_autorizacion_datos: now,
+      createdAt: now,
+      updatedAt: now,
+      donante: transientDonor,
+      donor: transientDonor,
+      certificates: [],
+    };
+  }
+
+  /**
+   * Synchronizes a donation's status directly against the Wompi REST API using either the
+   * Wompi transaction ID (appended as ?id=... on redirectUrl) or the internal business reference.
+   * Only APPROVED transactions are created/persisted in the database.
+   */
+  public async syncDonationWithWompi(params: {
+    transactionId?: string | undefined;
+    reference?: string | undefined;
+  }): Promise<DonationWithRelations> {
+    const cleanTxId = params.transactionId?.trim() || '';
+    const cleanRef = params.reference?.trim() || '';
+
+    if (!cleanTxId && !cleanRef) {
+      throw new BadRequestError(
+        'Either Wompi transactionId or internal donation reference is required to synchronize payment status'
+      );
+    }
+
+    // 1. If a Wompi transaction ID is provided, query Wompi API directly by ID
+    if (cleanTxId && typeof this.wompi.fetchTransactionById === 'function') {
+      const wompiTx = await this.wompi.fetchTransactionById(cleanTxId);
+      if (wompiTx && wompiTx.reference) {
+        if (wompiTx.status === 'APPROVED') {
+          const syntheticEvent: WompiWebhookEvent = {
+            event: 'transaction.updated',
+            data: {
+              transaction: wompiTx,
+            },
+            environment: 'test',
+            signature: {
+              properties: ['transaction.id', 'transaction.status', 'transaction.amount_in_cents'],
+              checksum: 'verified_via_wompi_api',
+            },
+            timestamp: Math.floor(Date.now() / 1000),
+          };
+
+          await this.processWompiWebhook(syntheticEvent);
+          return this.getDonationByReference(wompiTx.reference);
+        }
+
+        // For non-approved transactions, check if a legacy pre-created record exists; otherwise return transient preview without saving to DB
+        const existing = await this.db.donation.findUnique({
+          where: { referencia: wompiTx.reference },
+        });
+
+        if (!existing) {
+          return this.buildTransientGatewayPreview(wompiTx);
+        }
+
+        if (wompiTx.status === 'PENDING') {
+          return this.getDonationByReference(wompiTx.reference);
+        }
+
+        const syntheticEvent: WompiWebhookEvent = {
+          event: 'transaction.updated',
+          data: {
+            transaction: wompiTx,
+          },
+          environment: 'test',
+          signature: {
+            properties: ['transaction.id', 'transaction.status', 'transaction.amount_in_cents'],
+            checksum: 'verified_via_wompi_api',
+          },
+          timestamp: Math.floor(Date.now() / 1000),
+        };
+
+        await this.processWompiWebhook(syntheticEvent);
+        return this.getDonationByReference(wompiTx.reference);
+      }
+    }
+
+    // 2. Fallback / Reference-based synchronization
+    if (cleanRef) {
+      const existingInDb = await this.db.donation.findUnique({
+        where: { referencia: cleanRef },
+      });
+
+      if (
+        existingInDb &&
+        existingInDb.estado_transaccion !== EstadoTransaccion.PENDIENTE
+      ) {
+        return this.getDonationByReference(cleanRef);
+      }
+
+      let matchedTx: WompiWebhookTransaction | null = null;
+
+      if (
+        existingInDb?.id_transaccion_pasarela &&
+        !existingInDb.id_transaccion_pasarela.startsWith('wompi_sim_') &&
+        typeof this.wompi.fetchTransactionById === 'function'
+      ) {
+        matchedTx = await this.wompi.fetchTransactionById(existingInDb.id_transaccion_pasarela);
+      }
+
+      if (!matchedTx && typeof this.wompi.fetchTransactionsByReference === 'function') {
+        const txs = await this.wompi.fetchTransactionsByReference(cleanRef);
+        if (txs.length > 0) {
+          matchedTx = txs.find((t) => t.status === 'APPROVED') ?? txs[0] ?? null;
+        }
+      }
+
+      if (matchedTx) {
+        if (matchedTx.status === 'APPROVED') {
+          const syntheticEvent: WompiWebhookEvent = {
+            event: 'transaction.updated',
+            data: {
+              transaction: matchedTx,
+            },
+            environment: 'test',
+            signature: {
+              properties: ['transaction.id', 'transaction.status', 'transaction.amount_in_cents'],
+              checksum: 'verified_via_wompi_api',
+            },
+            timestamp: Math.floor(Date.now() / 1000),
+          };
+
+          await this.processWompiWebhook(syntheticEvent);
+          return this.getDonationByReference(cleanRef);
+        }
+
+        if (!existingInDb) {
+          return this.buildTransientGatewayPreview(matchedTx);
+        }
+      }
+
+      if (existingInDb) {
+        return this.getDonationByReference(cleanRef);
+      }
+    }
+
+    throw new NotFoundError(
+      `No donation found matching Wompi transaction '${cleanTxId || cleanRef}'`
+    );
   }
 
   /**

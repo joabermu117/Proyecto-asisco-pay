@@ -37,6 +37,7 @@ const DonationForm = ({
   onCustomAmountBlur,
   onToggleCertificate,
   onDonate,
+  isSubmitting = false,
 }) => {
   const hasError = Boolean(amountError);
   const customInputId = `${idPrefix}-custom-amount`;
@@ -161,9 +162,12 @@ const DonationForm = ({
         id={`${idPrefix}-submit`}
         className={styles.donateBtn}
         onClick={onDonate}
+        disabled={isSubmitting}
         type="button"
       >
-        {ctaLabel || `Donar $${formattedDisplayAmount}`}
+        {isSubmitting
+          ? 'Redirigiendo a Wompi...'
+          : ctaLabel || `Donar $${formattedDisplayAmount}`}
       </button>
 
       {/* Nota de seguridad opcional */}

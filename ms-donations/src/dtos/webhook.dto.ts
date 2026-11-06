@@ -4,6 +4,14 @@ import { ValidationError } from './common.dto.js';
 
 export type WompiTransactionStatus = 'APPROVED' | 'DECLINED' | 'VOIDED' | 'ERROR' | 'PENDING';
 
+export interface WompiCustomerData {
+  full_name?: string | undefined;
+  phone_number?: string | undefined;
+  legal_id?: string | undefined;
+  legal_id_type?: string | undefined;
+  [key: string]: unknown;
+}
+
 export interface WompiWebhookTransaction {
   id: string;
   created_at?: string | undefined;
@@ -11,6 +19,7 @@ export interface WompiWebhookTransaction {
   amount_in_cents: number;
   reference: string;
   customer_email?: string | undefined;
+  customer_data?: WompiCustomerData | null | undefined;
   currency: string;
   payment_method_type?: string | undefined;
   status: WompiTransactionStatus;

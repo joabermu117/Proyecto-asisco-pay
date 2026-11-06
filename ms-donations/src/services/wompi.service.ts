@@ -1,7 +1,8 @@
 // src/services/wompi.service.ts
+import 'dotenv/config';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { WompiCheckoutPayload } from '../dtos/donation.dto.js';
-import type { WompiWebhookEvent } from '../dtos/webhook.dto.js';
+import type { WompiWebhookEvent, WompiWebhookTransaction } from '../dtos/webhook.dto.js';
 
 export interface IWompiConfig {
   publicKey: string;
@@ -9,10 +10,17 @@ export interface IWompiConfig {
   integritySecret: string;
   eventsSecret: string;
   redirectUrl?: string | undefined;
+  apiUrl?: string | undefined;
 }
 
+export type WompiReferencePrefix = 'MON' | 'MONC' | 'ESP' | 'PAD' | 'PADC' | 'DON';
+
 export interface IWompiService {
-  generateReference(prefix?: 'MON' | 'ESP' | 'PAD' | 'DON'): string;
+  generateReference(prefix?: WompiReferencePrefix): string;
+  parseReferenceMetadata?(reference: string): {
+    tipo: 'MONETARIA' | 'RECURRENTE_PADRINO';
+    requiereCertificado: boolean;
+  };
   calculateAmountInCents(amountCOP: number): number;
   calculateIntegritySignature(
     reference: string,
@@ -27,36 +35,156 @@ export interface IWompiService {
     expirationTime?: string
   ): WompiCheckoutPayload;
   verifyWebhookSignature(event: WompiWebhookEvent): boolean;
+  fetchTransactionById?(transactionId: string): Promise<WompiWebhookTransaction | null>;
+  fetchTransactionsByReference?(reference: string): Promise<WompiWebhookTransaction[]>;
 }
 
 export class WompiService implements IWompiService {
   private readonly config: IWompiConfig;
 
   constructor(config?: Partial<IWompiConfig>) {
+    const publicKey =
+      config?.publicKey ??
+      process.env['WOMPI_PUBLIC_KEY'] ??
+      'pub_test_dba12EHYDZAl5syTFpfN7lVhrKgytQCw';
+    const defaultApiUrl = publicKey.startsWith('pub_prod_')
+      ? 'https://production.wompi.co/v1'
+      : 'https://sandbox.wompi.co/v1';
+
     this.config = {
-      publicKey: config?.publicKey ?? process.env['WOMPI_PUBLIC_KEY'] ?? 'pub_test_QWERTY12345',
-      privateKey: config?.privateKey ?? process.env['WOMPI_PRIVATE_KEY'] ?? '',
+      publicKey,
+      privateKey:
+        config?.privateKey ??
+        process.env['WOMPI_PRIVATE_KEY'] ??
+        'prv_test_mp63x6LSmFfJaciznCvp88E3MssNMVpd',
       integritySecret:
         config?.integritySecret ??
         process.env['WOMPI_INTEGRITY_SECRET'] ??
-        'test_integrity_secret_xyz123',
+        'test_integrity_aYtxHONevsAiPa7XmSlnOzSOYvPj9rdu',
       eventsSecret:
-        config?.eventsSecret ?? process.env['WOMPI_EVENTS_SECRET'] ?? 'test_events_secret_abc456',
+        config?.eventsSecret ??
+        process.env['WOMPI_EVENTS_SECRET'] ??
+        'test_events_Efudpb5s3b8KHLG1JMvp3mdNkDTRnm8T',
       redirectUrl:
         config?.redirectUrl ??
         process.env['WOMPI_REDIRECT_URL'] ??
-        'http://localhost:5173/donations/status',
+        'http://localhost:5173/donar/gracias',
+      apiUrl: (config?.apiUrl ?? process.env['WOMPI_API_URL'] ?? defaultApiUrl).replace(/\/+$/, ''),
     };
+  }
+
+  /**
+   * Resolves the active Wompi REST API base URL (Sandbox or Production).
+   */
+  public getApiBaseUrl(): string {
+    if (this.config.apiUrl) {
+      return this.config.apiUrl;
+    }
+    return this.config.publicKey.startsWith('pub_prod_')
+      ? 'https://production.wompi.co/v1'
+      : 'https://sandbox.wompi.co/v1';
+  }
+
+  /**
+   * Queries a single transaction directly from Wompi API by its Wompi transaction ID.
+   * Used to verify transaction status when the user returns from Web Checkout before or without webhook delivery.
+   */
+  public async fetchTransactionById(
+    transactionId: string
+  ): Promise<WompiWebhookTransaction | null> {
+    const cleanId = transactionId.trim();
+    if (!cleanId) return null;
+
+    try {
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+      };
+      if (this.config.privateKey) {
+        headers['Authorization'] = `Bearer ${this.config.privateKey}`;
+      }
+
+      const response = await fetch(
+        `${this.getApiBaseUrl()}/transactions/${encodeURIComponent(cleanId)}`,
+        {
+          method: 'GET',
+          headers,
+        }
+      );
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const payload = (await response.json()) as { data?: WompiWebhookTransaction };
+      if (!payload?.data || typeof payload.data.id !== 'string') {
+        return null;
+      }
+
+      return payload.data;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Queries transactions directly from Wompi API by internal business reference using the merchant private key.
+   */
+  public async fetchTransactionsByReference(
+    reference: string
+  ): Promise<WompiWebhookTransaction[]> {
+    const cleanRef = reference.trim();
+    if (!cleanRef || !this.config.privateKey) return [];
+
+    try {
+      const response = await fetch(
+        `${this.getApiBaseUrl()}/transactions?reference=${encodeURIComponent(cleanRef)}`,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${this.config.privateKey}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        return [];
+      }
+
+      const payload = (await response.json()) as { data?: WompiWebhookTransaction[] };
+      return Array.isArray(payload?.data) ? payload.data : [];
+    } catch {
+      return [];
+    }
   }
 
   /**
    * Generates a unique business reference conforming to Wompi guidelines.
    * Format: ASISCO-<PREFIX>-<TIMESTAMP>-<6_CHAR_HEX>
+   * Prefixes MONC and PADC encode that the donor requested a tax certificate (requiere_certificado = true).
    */
-  public generateReference(prefix: 'MON' | 'ESP' | 'PAD' | 'DON' = 'DON'): string {
+  public generateReference(prefix: WompiReferencePrefix = 'DON'): string {
     const timestamp = Date.now();
     const randomHex = randomBytes(3).toString('hex').toUpperCase();
     return `ASISCO-${prefix}-${timestamp}-${randomHex}`;
+  }
+
+  /**
+   * Decodes the donation type and certificate preference embedded in the Wompi reference prefix.
+   */
+  public parseReferenceMetadata(reference: string): {
+    tipo: 'MONETARIA' | 'RECURRENTE_PADRINO';
+    requiereCertificado: boolean;
+  } {
+    const upper = reference.trim().toUpperCase();
+    const isSponsorship = upper.startsWith('ASISCO-PAD');
+    const requiereCertificado =
+      upper.startsWith('ASISCO-MONC-') || upper.startsWith('ASISCO-PADC-');
+
+    return {
+      tipo: isSponsorship ? 'RECURRENTE_PADRINO' : 'MONETARIA',
+      requiereCertificado,
+    };
   }
 
   /**

@@ -1,19 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import styles from './DonarPage.module.css';
 import { useDonationForm } from '../hooks/useDonationForm.js';
 import DonationForm from '../components/DonationForm/DonationForm.jsx';
 import CertificateProcess from '../../../components/CertificateProcess/CertificateProcess.jsx';
+import { redirectToWompiCheckout } from '../services/donationApi.js';
 
 /**
  * Página completa de donación (/donar).
  * Reutiliza el componente único <DonationForm /> configurado con 2 columnas y nota de seguridad,
- * restaurando el estado previo si el usuario vuelve desde /donar/datos.
+ * redirigiendo directamente al Web Checkout de Wompi al confirmar el monto.
  */
 const DonarPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const incomingState = location.state || {};
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   const {
     donationType,
@@ -40,18 +42,18 @@ const DonarPage = () => {
     handleSelectType(typeId);
   };
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     const validation = validateStep();
-    if (!validation.isValid) {
+    if (!validation.isValid || isRedirecting) {
       return;
     }
 
-    navigate('/donar/datos', {
-      state: {
-        ...validation.data,
-        donorDraft: incomingState.donorDraft || undefined,
-      },
-    });
+    setIsRedirecting(true);
+    try {
+      await redirectToWompiCheckout(validation.data);
+    } finally {
+      setIsRedirecting(false);
+    }
   };
 
   return (
@@ -93,7 +95,7 @@ const DonarPage = () => {
           <DonationForm
             title="Haz tu donación"
             subtitle={null}
-            ctaLabel="Continuar"
+            ctaLabel={`Donar $${formattedDisplayAmount}`}
             columns={2}
             showSecurityNote
             idPrefix="donar-page"
@@ -111,6 +113,7 @@ const DonarPage = () => {
             onCustomAmountBlur={handleCustomAmountBlur}
             onToggleCertificate={handleToggleCertificate}
             onDonate={handleContinue}
+            isSubmitting={isRedirecting}
           />
         </div>
       </section>

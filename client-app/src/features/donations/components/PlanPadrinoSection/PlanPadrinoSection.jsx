@@ -13,7 +13,7 @@ const PlanPadrinoSection = () => {
   const navigate = useNavigate();
 
   const handleBecomePadrino = () => {
-    navigate('/donar/datos', {
+    navigate('/donar', {
       state: {
         donationType: 'monthly',
         amount: 100000,

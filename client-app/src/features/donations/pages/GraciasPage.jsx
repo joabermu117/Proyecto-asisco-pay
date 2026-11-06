@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useLocation, useSearchParams, Link } from 'react-router-dom';
 import styles from './GraciasPage.module.css';
 import {
@@ -9,48 +9,174 @@ import {
 } from '../../../components/ui/Icons.jsx';
 import {
   getDonationByReference,
-  simulateWompiGatewayStatus,
+  syncWompiTransaction,
 } from '../services/donationApi.js';
 import { downloadDonationReceiptPdf } from '../utils/receiptPdfGenerator.js';
 
+const PAYMENT_METHOD_LABELS = {
+  CARD: 'Tarjeta de crédito / débito (Wompi)',
+  PSE: 'PSE (Wompi)',
+  NEQUI: 'Nequi (Wompi)',
+  BANCOLOMBIA_TRANSFER: 'Transferencia Bancolombia (Wompi)',
+  BANCOLOMBIA_COLLECT: 'Corresponsal Bancolombia (Wompi)',
+  BANCOLOMBIA_QR: 'QR Bancolombia (Wompi)',
+  DAVIPLATA: 'Daviplata (Wompi)',
+  WOMPI: 'Pasarela Wompi',
+};
+
 /**
- * Página de estado de pasarela y confirmación (/donar/gracias).
- * - La donación nace en estado PENDIENTE esperando respuesta de Wompi.
- * - Incluye un Switch Provisional de Simulación Wompi (PENDING <-> APPROVED <-> DECLINED)
- *   para probar la emisión real del COMPROBANTE_PAGO y CERTIFICADO_TRIBUTARIO en Supabase
- *   antes de contar con las credenciales comerciales definitivas de Wompi.
+ * Extrae de forma segura la referencia interna y el ID de transacción de Wompi
+ * desde los query params de retorno (?id=...&env=test o ?ref=...).
+ */
+function parseGatewayParams(searchParams) {
+  let rawRef = searchParams.get('ref') || '';
+  let rawTxId = searchParams.get('id') || '';
+
+  // Por si Wompi concatenó ?id=... dentro del parámetro ref
+  if (rawRef.includes('?id=')) {
+    const [refPart, queryPart] = rawRef.split('?');
+    rawRef = refPart;
+    const nestedParams = new URLSearchParams(queryPart);
+    if (!rawTxId && nestedParams.get('id')) {
+      rawTxId = nestedParams.get('id') || '';
+    }
+  }
+
+  return {
+    urlReference: rawRef.trim(),
+    wompiTransactionId: rawTxId.trim(),
+  };
+}
+
+/**
+ * Lee el contexto guardado en sessionStorage antes de redirigir al Web Checkout de Wompi.
+ */
+function loadSavedDonationSnapshot() {
+  try {
+    const raw = sessionStorage.getItem('asisco_last_donation');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Página de confirmación y verificación de pago con Wompi (/donar/gracias).
+ * - Recibe el retorno desde Wompi Web Checkout (?id=<wompi_tx_id>&env=test).
+ * - Sincroniza el estado real de la transacción servidor a servidor contra el API de Wompi,
+ *   garantizando que se emitan el COMPROBANTE_PAGO y el CERTIFICADO_TRIBUTARIO incluso antes
+ *   de desplegar públicamente el webhook (/api/webhooks/wompi).
  */
 const GraciasPage = () => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const refParam = searchParams.get('ref');
+  const { urlReference, wompiTransactionId } = parseGatewayParams(searchParams);
+
+  const [savedSnapshot] = useState(() => loadSavedDonationSnapshot());
+  const stateData = location.state || savedSnapshot || null;
 
   const [fetchedRecord, setFetchedRecord] = useState(null);
-  const [isSimulating, setIsSimulating] = useState(false);
-  const [simError, setSimError] = useState('');
+  const [isVerifying, setIsVerifying] = useState(Boolean(wompiTransactionId || urlReference || stateData?.reference));
+  const [syncError, setSyncError] = useState('');
   const [showReturningModal, setShowReturningModal] = useState(
-    Boolean(location.state?.isReturningDonor)
+    Boolean(stateData?.isReturningDonor)
   );
   const [loginPromptNotice, setLoginPromptNotice] = useState(false);
 
-  const stateData = location.state || null;
   const activeReference =
     fetchedRecord?.referencia ||
+    urlReference ||
     stateData?.reference ||
-    refParam ||
     '';
 
-  useEffect(() => {
-    if (activeReference) {
-      getDonationByReference(activeReference)
-        .then((record) => {
-          setFetchedRecord(record);
-        })
-        .catch(() => {
-          // Si falla la consulta inicial, usa los datos pasados por location.state
+  const verifyWithBackend = useCallback(
+    async (silent = false) => {
+      if (!wompiTransactionId && !activeReference) {
+        setIsVerifying(false);
+        return null;
+      }
+
+      if (!silent) {
+        setIsVerifying(true);
+        setSyncError('');
+      }
+
+      try {
+        const synced = await syncWompiTransaction({
+          transactionId: wompiTransactionId || undefined,
+          reference: activeReference || undefined,
         });
-    }
-  }, [activeReference]);
+        if (synced) {
+          setFetchedRecord(synced);
+        }
+        return synced;
+      } catch (err) {
+        // Fallback: consultar por referencia si la sincronización directa falló
+        if (activeReference) {
+          try {
+            const record = await getDonationByReference(activeReference, {
+              sync: true,
+              transactionId: wompiTransactionId,
+            });
+            setFetchedRecord(record);
+            return record;
+          } catch {
+            if (!silent) {
+              setSyncError(
+                err?.message || 'No pudimos verificar el estado con Wompi en este momento.'
+              );
+            }
+          }
+        } else if (!silent) {
+          setSyncError(
+            err?.message || 'No pudimos verificar la transacción de Wompi.'
+          );
+        }
+        return null;
+      } finally {
+        if (!silent) {
+          setIsVerifying(false);
+        }
+      }
+    },
+    [wompiTransactionId, activeReference]
+  );
+
+  // Verificación inicial y sondeo corto si Wompi sigue procesando (estado PENDIENTE)
+  useEffect(() => {
+    let isMounted = true;
+    let pollTimer = null;
+    let attempts = 0;
+    const maxAttempts = 8;
+
+    const runVerification = async () => {
+      const record = await verifyWithBackend(false);
+      if (!isMounted) return;
+
+      const currentStatus = record?.estado_transaccion || 'PENDIENTE';
+      if (currentStatus === 'PENDIENTE' && (wompiTransactionId || activeReference)) {
+        const schedulePoll = () => {
+          pollTimer = setTimeout(async () => {
+            if (!isMounted || attempts >= maxAttempts) return;
+            attempts += 1;
+            const updated = await verifyWithBackend(true);
+            if (!isMounted) return;
+            if (!updated || updated.estado_transaccion === 'PENDIENTE') {
+              schedulePoll();
+            }
+          }, 4000);
+        };
+        schedulePoll();
+      }
+    };
+
+    runVerification();
+
+    return () => {
+      isMounted = false;
+      if (pollTimer) clearTimeout(pollTimer);
+    };
+  }, [verifyWithBackend, wompiTransactionId, activeReference]);
 
   const donorFromFetch = fetchedRecord?.donor || fetchedRecord?.donante || null;
   const certFromFetch =
@@ -80,8 +206,11 @@ const GraciasPage = () => {
     fetchedRecord?.monto ?? stateData?.amount ?? 100000
   );
   const donationType =
-    stateData?.donationType ||
-    (fetchedRecord?.tipo === 'RECURRENTE_PADRINO' ? 'Padrino mensual' : 'Donación única');
+    (fetchedRecord?.tipo === 'RECURRENTE_PADRINO'
+      ? 'Padrino mensual'
+      : fetchedRecord?.tipo === 'MONETARIA'
+      ? 'Donación única'
+      : stateData?.donationType) || 'Donación única';
   const email =
     donorFromFetch?.correo ||
     stateData?.email ||
@@ -114,10 +243,16 @@ const GraciasPage = () => {
     taxCertFromFetch?.numero_consecutivo ||
     stateData?.taxCertificateNumber ||
     null;
-  const paymentMethod =
+  const rawPaymentMethod =
     fetchedRecord?.medio_pago ||
     stateData?.paymentMethod ||
-    'PSE';
+    'WOMPI';
+  const paymentMethod =
+    PAYMENT_METHOD_LABELS[rawPaymentMethod] || rawPaymentMethod;
+  const gatewayTransactionId =
+    fetchedRecord?.id_transaccion_pasarela ||
+    wompiTransactionId ||
+    null;
   const rawDate =
     certFromFetch?.fecha_emision ||
     fetchedRecord?.createdAt ||
@@ -132,24 +267,6 @@ const GraciasPage = () => {
 
   const firstName = fullName.split(' ')[0] || 'Donante';
   const formattedAmount = amount.toLocaleString('es-CO');
-
-  const handleSimulateGateway = async (targetWompiStatus) => {
-    if (!activeReference || isSimulating) return;
-    setSimError('');
-    setIsSimulating(true);
-    try {
-      const updated = await simulateWompiGatewayStatus(
-        activeReference,
-        targetWompiStatus,
-        'PSE'
-      );
-      setFetchedRecord(updated);
-    } catch (err) {
-      setSimError(err?.message || 'No se pudo simular el cambio de estado de Wompi.');
-    } finally {
-      setIsSimulating(false);
-    }
-  };
 
   const handleDownload = () => {
     if (!isApproved) return;
@@ -223,58 +340,6 @@ const GraciasPage = () => {
 
       <div className={styles.container}>
         <div className={styles.card}>
-          {/* SWITCH PROVISIONAL DE PASARELA WOMPI (Solo pruebas pre-credenciales) */}
-          {activeReference && (
-            <div className={styles.simulatorBanner} role="region" aria-label="Simulador provisional de Wompi">
-              <div className={styles.simulatorHeader}>
-                <span className={styles.simulatorBadge}>Switch Provisional Wompi (Pruebas)</span>
-                <span style={{ fontSize: '0.75rem', color: '#0369a1', fontWeight: 600 }}>
-                  Ref: {activeReference}
-                </span>
-              </div>
-              <p className={styles.simulatorDesc}>
-                La donación se creó en estado <strong>PENDIENTE</strong> esperando confirmación de Wompi.
-                Usa este switch provisional para simular la respuesta de Wompi y generar el comprobante real en la BD:
-              </p>
-              <div className={styles.simulatorSwitchRow}>
-                <span className={styles.simulatorSwitchLabel}>
-                  Estado en Wompi: {transactionStatus}
-                </span>
-                <div className={styles.simulatorBtns}>
-                  <button
-                    type="button"
-                    disabled={isSimulating}
-                    onClick={() => handleSimulateGateway('PENDING')}
-                    className={`${styles.simBtn} ${isPending ? styles.simBtnPendingActive : ''}`}
-                  >
-                    ⏳ Pending
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSimulating}
-                    onClick={() => handleSimulateGateway('APPROVED')}
-                    className={`${styles.simBtn} ${isApproved ? styles.simBtnApprovedActive : ''}`}
-                  >
-                    ✅ Approved
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSimulating}
-                    onClick={() => handleSimulateGateway('DECLINED')}
-                    className={`${styles.simBtn} ${isDeclined ? styles.simBtnDeclinedActive : ''}`}
-                  >
-                    ❌ Declined
-                  </button>
-                </div>
-              </div>
-              {simError && (
-                <p style={{ color: '#b91c1c', fontSize: '0.78rem', marginTop: '8px', fontWeight: 600 }}>
-                  {simError}
-                </p>
-              )}
-            </div>
-          )}
-
           {/* Ícono dinámico según estado de la transacción */}
           {isApproved && (
             <div className={styles.successCircle} aria-hidden="true">
@@ -294,16 +359,23 @@ const GraciasPage = () => {
 
           <h1 className={styles.title}>
             {isApproved && `Gracias, ${firstName}`}
-            {isPending && `Donación pendiente de pago`}
-            {isDeclined && `Transacción rechazada`}
+            {isPending &&
+              (isVerifying ? 'Verificando tu pago con Wompi...' : 'Donación en verificación')}
+            {isDeclined && 'Transacción no completada'}
           </h1>
           <p className={styles.subtitle}>
-            {isApproved && `Recibimos tu donación de $${formattedAmount}.`}
+            {isApproved && `Recibimos tu donación de $${formattedAmount} a través de Wompi.`}
             {isPending &&
-              `Tu intención de donación por $${formattedAmount} fue registrada y espera confirmación de la pasarela Wompi.`}
+              `Estamos confirmando con la pasarela Wompi el estado de tu aporte por $${formattedAmount}.`}
             {isDeclined &&
-              `La pasarela Wompi reportó el rechazo de la transferencia por $${formattedAmount}. No se generó ningún cobro.`}
+              `La pasarela Wompi reportó que la transacción por $${formattedAmount} fue rechazada o anulada. No se realizó ningún cobro.`}
           </p>
+
+          {syncError && (
+            <div className={styles.infoBanner} role="alert" style={{ marginBottom: '16px' }}>
+              {syncError}
+            </div>
+          )}
 
           {/* Comprobante de pago */}
           <div className={styles.receiptBox}>
@@ -318,13 +390,19 @@ const GraciasPage = () => {
               <div className={styles.receiptRow}>
                 <span className={styles.receiptLabel}>Número de comprobante</span>
                 <span className={styles.receiptValue}>
-                  {isApproved ? receiptNumber || 'Emitido' : 'Pendiente de aprobación Wompi'}
+                  {isApproved ? receiptNumber || 'Emitido' : 'Se emite al aprobarse el pago'}
                 </span>
               </div>
               <div className={styles.receiptRow}>
-                <span className={styles.receiptLabel}>Referencia Wompi</span>
+                <span className={styles.receiptLabel}>Referencia ASISCO</span>
                 <span className={styles.receiptValue}>{activeReference || '-'}</span>
               </div>
+              {gatewayTransactionId && (
+                <div className={styles.receiptRow}>
+                  <span className={styles.receiptLabel}>ID Transacción Wompi</span>
+                  <span className={styles.receiptValue}>{gatewayTransactionId}</span>
+                </div>
+              )}
               <div className={styles.receiptRow}>
                 <span className={styles.receiptLabel}>Fecha</span>
                 <span className={styles.receiptValue}>{formattedDate}</span>
@@ -401,23 +479,45 @@ const GraciasPage = () => {
           {/* Banner informativo naranja */}
           <div className={styles.infoBanner}>
             {isApproved
-              ? 'El comprobante confirma el pago. El documento para tu declaración de renta es el certificado de donación.'
+              ? 'El comprobante confirma el pago en Wompi. El documento oficial para tu declaración de renta es el certificado tributario firmado por el revisor fiscal.'
               : isPending
-                ? 'Cuando Wompi apruebe la transferencia (puedes simularlo arriba con el botón Approved), se generará tu comprobante descargable.'
-                : 'Puedes volver a intentar el pago desde el formulario de donación o cambiar el switch de prueba arriba.'}
+                ? 'Tu pago está siendo validado con Wompi. Si ya completaste la transferencia, pulsa "Actualizar estado del pago" para sincronizar tu comprobante.'
+                : 'Puedes intentar nuevamente el pago eligiendo otro medio en la pasarela de Wompi (PSE, Nequi, Tarjeta o Bancolombia).'}
           </div>
 
-          {/* Botón de descarga y link volver */}
-          <button
-            type="button"
-            onClick={handleDownload}
-            disabled={!isApproved}
-            className={styles.downloadBtn}
-          >
-            {isApproved
-              ? 'Descargar comprobante (PDF)'
-              : 'Comprobante disponible al aprobarse el pago'}
-          </button>
+          {/* Acciones según estado */}
+          {isPending && (
+            <button
+              type="button"
+              onClick={() => verifyWithBackend(false)}
+              disabled={isVerifying}
+              className={styles.downloadBtn}
+              style={{ marginBottom: '12px' }}
+            >
+              {isVerifying ? 'Consultando estado en Wompi...' : 'Actualizar estado del pago'}
+            </button>
+          )}
+
+          {isDeclined ? (
+            <Link
+              to="/donar"
+              className={styles.downloadBtn}
+              style={{ textDecoration: 'none', display: 'block' }}
+            >
+              Intentar nuevamente el pago
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={!isApproved}
+              className={styles.downloadBtn}
+            >
+              {isApproved
+                ? 'Descargar comprobante (PDF)'
+                : 'Comprobante disponible al aprobarse el pago'}
+            </button>
+          )}
 
           <Link to="/" className={styles.homeLink}>
             Volver al inicio

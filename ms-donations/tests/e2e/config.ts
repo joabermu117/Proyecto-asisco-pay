@@ -1,6 +1,7 @@
 /**
  * E2E Test Suite Configuration
  */
+import 'dotenv/config';
 
 export interface TestSuiteConfig {
   baseUrl: string;

@@ -15,7 +15,7 @@ import {
   cleanEmail,
   getDocumentFilter,
 } from '../../../utils/inputFilters.js';
-import { createDonation, buildWompiCheckoutUrl } from '../services/donationApi.js';
+import { redirectToWompiCheckout } from '../services/donationApi.js';
 
 /**
  * Página "Tus datos" (/donar/datos) — Paso 2 del flujo de donación.
@@ -125,12 +125,13 @@ const DatosPage = () => {
     setIsSubmitting(true);
 
     try {
-      const backendTipoDonacion =
-        initialData.donationType === 'monthly' ? 'RECURRENTE_PADRINO' : 'MONETARIA';
       const backendTipoPersona = formData.donorType === 'empresa' ? 'JURIDICA' : 'NATURAL';
       const backendTipoDoc = (formData.docType || 'cc').toUpperCase();
 
-      const payload = {
+      await redirectToWompiCheckout({
+        amount: numericAmount,
+        donationType: initialData.donationType,
+        wantsCertificate: Boolean(formData.wantsCert),
         donor: {
           tipo_persona: backendTipoPersona,
           tipo_documento: backendTipoDoc,
@@ -140,55 +141,10 @@ const DatosPage = () => {
           celular: formData.phone,
           ciudad: formData.city,
         },
-        tipo: backendTipoDonacion,
-        monto: numericAmount,
-        requiere_certificado: Boolean(formData.wantsCert),
-        habeas_data: true,
-        medio_pago: 'WOMPI',
-        ...(backendTipoDonacion === 'RECURRENTE_PADRINO'
-          ? { cuota_mensual: numericAmount, dia_cobro: new Date().getDate() }
-          : {}),
-      };
-
-      const result = await createDonation(payload);
-      const reference = result?.donation?.referencia || '';
-
-      // Si ya están activas las credenciales de producción/sandbox de Wompi, redirigir al Web Checkout real
-      if (import.meta.env.VITE_WOMPI_LIVE === 'true' && result?.checkout) {
-        const redirectUrl = `${window.location.origin}/donar/gracias?ref=${encodeURIComponent(reference)}`;
-        window.location.href = buildWompiCheckoutUrl(
-          { ...result.checkout, redirectUrl },
-          payload.donor
-        );
-        return;
-      }
-
-      navigate(`/donar/gracias${reference ? `?ref=${encodeURIComponent(reference)}` : ''}`, {
-        state: {
-          donationResult: result,
-          fullName: result?.donor?.nombre_razon_social || formData.fullName,
-          amount: Number(result?.donation?.monto ?? numericAmount),
-          donationType: typeLabel,
-          email: result?.donor?.correo || formData.email,
-          docType: result?.donor?.tipo_documento || backendTipoDoc,
-          docNumber: result?.donor?.numero_documento || formData.docNumber,
-          phone: result?.donor?.celular || formData.phone,
-          city: result?.donor?.ciudad || formData.city,
-          wantsCertificate: Boolean(result?.donation?.requiere_certificado ?? formData.wantsCert),
-          transactionStatus: result?.donation?.estado_transaccion || 'PENDIENTE',
-          receiptNumber: result?.certificate?.numero_consecutivo || null,
-          taxCertificateNumber: result?.taxCertificate?.numero_consecutivo || null,
-          reference,
-          checkout: result?.checkout || null,
-          issueDate: result?.donation?.createdAt || new Date().toISOString(),
-          paymentMethod: result?.donation?.medio_pago || 'WOMPI',
-          isReturningDonor: Boolean(result?.isReturningDonor),
-          previousDonationsCount: Number(result?.previousDonationsCount || 0),
-        },
       });
     } catch (err) {
       setServerError(
-        err?.message || 'No pudimos procesar tu donación en este momento. Verifica tus datos e intenta nuevamente.'
+        err?.message || 'No pudimos conectar con la pasarela de pagos en este momento. Intenta nuevamente.'
       );
     } finally {
       setIsSubmitting(false);

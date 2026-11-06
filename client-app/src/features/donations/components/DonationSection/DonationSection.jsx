@@ -1,17 +1,19 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styles from './DonationSection.module.css';
 import DonationForm from '../DonationForm/DonationForm.jsx';
 import DonationBenefits from '../DonationBenefits/DonationBenefits.jsx';
 import { useDonationForm } from '../../hooks/useDonationForm.js';
+import { redirectToWompiCheckout } from '../../services/donationApi.js';
 
 /**
  * Sección principal de donación en la landing.
  * Orquesta el formulario y el sidebar de beneficios,
- * proveyendo el estado y la validación Zod del hook useDonationForm.
+ * redirigiendo directamente al Web Checkout de Wompi al confirmar el monto.
  */
 const DonationSection = () => {
   const navigate = useNavigate();
+  const [isRedirecting, setIsRedirecting] = useState(false);
   const {
     donationType,
     selectedAmount,
@@ -37,15 +39,18 @@ const DonationSection = () => {
     handleSelectType(typeId);
   };
 
-  const handleDonate = () => {
+  const handleDonate = async () => {
     const validation = validateStep();
-    if (!validation.isValid) {
+    if (!validation.isValid || isRedirecting) {
       return;
     }
 
-    navigate('/donar/datos', {
-      state: validation.data,
-    });
+    setIsRedirecting(true);
+    try {
+      await redirectToWompiCheckout(validation.data);
+    } finally {
+      setIsRedirecting(false);
+    }
   };
 
   return (
@@ -66,6 +71,7 @@ const DonationSection = () => {
           onCustomAmountBlur={handleCustomAmountBlur}
           onToggleCertificate={handleToggleCertificate}
           onDonate={handleDonate}
+          isSubmitting={isRedirecting}
         />
         <DonationBenefits />
       </div>

@@ -19,6 +19,32 @@ donationRouter.get('/', (req, res, next) => donationController.listDonations(req
 donationRouter.post('/', (req, res, next) => donationController.createDonation(req, res, next));
 
 /**
+ * POST /api/donations/checkout-session
+ * Generates a signed Wompi checkout payload (reference + SHA-256 signature)
+ * without inserting any record in the database prior to payment approval.
+ */
+donationRouter.post('/checkout-session', (req, res, next) =>
+  donationController.createCheckoutSession(req, res, next)
+);
+
+/**
+ * POST /api/donations/wompi/sync
+ * Synchronizes a donation's transaction status directly with the Wompi API
+ * using transactionId (from Wompi redirect-url ?id=...) and/or internal reference.
+ */
+donationRouter.post('/wompi/sync', (req, res, next) =>
+  donationController.syncWompiTransaction(req, res, next)
+);
+
+/**
+ * GET /api/donations/wompi/transaction/:transactionId
+ * Verifies and retrieves the donation associated with a Wompi transaction ID.
+ */
+donationRouter.get('/wompi/transaction/:transactionId', (req, res, next) =>
+  donationController.getByWompiTransactionId(req, res, next)
+);
+
+/**
  * GET /api/donations/ref/:reference
  * Retrieves donation details by unique Wompi reference (spec path).
  */
