@@ -48,6 +48,7 @@ const DonationsDashboardPage = ({
   activeCategoryTab = 'monetarias',
   onChangeCategoryTab,
   donations = [],
+  messages = [],
   loading = false,
   onOpenRegisterModal,
   onOpenContactModal,
@@ -70,6 +71,44 @@ const DonationsDashboardPage = ({
   const inKindDonations = useMemo(() => {
     return donations.filter((d) => d.tipo === 'EN_ESPECIE');
   }, [donations]);
+
+  const volunteerServicesList = useMemo(() => {
+    const dbVolunteerEntries = (messages || [])
+      .filter((m) => String(m.asunto || '').toUpperCase().includes('[VOLUNTARIADO]'))
+      .map((m) => {
+        const donor = m.donante || {};
+        const name = donor.nombre_razon_social || 'Voluntario ASISCO';
+        const cleanSubject = String(m.asunto || '')
+          .replace(/^\[VOLUNTARIADO\]\s*/i, '')
+          .trim();
+        const parts = String(m.cuerpo || '').split('|').map((p) => p.trim());
+        const dispPart = parts.find((p) => p.toLowerCase().startsWith('disponibilidad:'));
+        const modPart = parts.find((p) => p.toLowerCase().startsWith('modalidad:'));
+        const availabilityText = dispPart
+          ? dispPart.replace(/^disponibilidad:\s*/i, '')
+          : 'Por coordinar';
+        const modalityText = modPart
+          ? modPart.replace(/^modalidad:\s*/i, '')
+          : '';
+
+        return {
+          id: m.id,
+          donante_id: m.donante_id || donor.id,
+          iniciales: getInitials(name),
+          profesional: name,
+          correo: donor.correo || '',
+          especialidad: cleanSubject || 'Voluntariado General',
+          disponibilidad: modalityText
+            ? `${availabilityText} (${modalityText})`
+            : availabilityText,
+          fecha: formatDate(m.createdAt),
+          estado: m.estado_envio === 'ENVIADO' ? 'activo' : 'pendiente',
+          estadoLabel: m.estado_envio === 'ENVIADO' ? 'Contactado' : 'Por asignar',
+        };
+      });
+
+    return [...dbVolunteerEntries, ...INITIAL_SERVICES_OFFERED];
+  }, [messages]);
 
   const filteredMonetary = useMemo(() => {
     return monetaryDonations.filter((item) => {
@@ -161,7 +200,7 @@ const DonationsDashboardPage = ({
         counts={{
           monetarias: monetaryDonations.length,
           especie: inKindDonations.length,
-          servicios: INITIAL_SERVICES_OFFERED.length,
+          servicios: volunteerServicesList.length,
         }}
       />
 
@@ -383,10 +422,9 @@ const DonationsDashboardPage = ({
           </div>
 
           <div className="asisco-flow-notice" role="note">
-            <strong>Flujo operativo en ajuste:</strong> Actualmente la coordinación logística de
-            donaciones en especie se realiza en contacto con la dirección de la fundación. Aquí
-            puedes registrar los bienes recibidos, actualizar su estado de entrega y expedir su
-            certificado tributario.
+            <strong>Recepción desde portal público y registro manual:</strong> Las donaciones
+            registradas desde el formulario de &ldquo;Donar Materiales&rdquo; (/donar-en-especie)
+            aparecen automáticamente aquí para coordinar su entrega y expedir su certificado.
           </div>
 
           <div
@@ -411,7 +449,7 @@ const DonationsDashboardPage = ({
                   <tr>
                     <td colSpan={6} className="asisco-donors-table__empty">
                       No hay donaciones en especie registradas. Usa el botón &ldquo;Registrar
-                      donación&rdquo; para añadir una.
+                      donación&rdquo; o el formulario público para añadir una.
                     </td>
                   </tr>
                 ) : (
@@ -520,16 +558,16 @@ const DonationsDashboardPage = ({
                 Servicios Profesionales y Voluntariado Ofrecido
               </h2>
               <p className="asisco-donors-card__subtitle">
-                {INITIAL_SERVICES_OFFERED.length} profesionales vinculados a los programas de
+                {volunteerServicesList.length} profesionales vinculados a los programas de
                 apoyo integral
               </p>
             </div>
           </div>
 
           <div className="asisco-flow-notice" role="note">
-            <strong>Módulo en definición:</strong> El mecanismo de postulación de voluntariado y
-            servicios profesionales (coordinación vía mensaje directo con la directora vs.
-            formulario especializado) se encuentra en definición.
+            <strong>Postulaciones activas:</strong> Las postulaciones enviadas desde el formulario
+            de &ldquo;Ofrecer Servicios Voluntarios&rdquo; (/voluntariado) se registran en
+            ms-donations y se listan aquí para coordinación directa.
           </div>
 
           <div
@@ -550,7 +588,7 @@ const DonationsDashboardPage = ({
                 </tr>
               </thead>
               <tbody>
-                {INITIAL_SERVICES_OFFERED.map((srv) => (
+                {volunteerServicesList.map((srv) => (
                   <tr key={srv.id}>
                     <th>
                       <div className="asisco-donors-table__donor-cell">
@@ -577,6 +615,8 @@ const DonationsDashboardPage = ({
                         size="sm"
                         onClick={() =>
                           onOpenContactModal({
+                            id: srv.donante_id,
+                            donante_id: srv.donante_id,
                             nombre: srv.profesional,
                             nombre_razon_social: srv.profesional,
                             correo: srv.correo,

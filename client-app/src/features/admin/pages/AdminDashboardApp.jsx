@@ -97,6 +97,7 @@ const AdminDashboardApp = () => {
               activeCategoryTab={donationCategoryTab}
               onChangeCategoryTab={handleChangeCategoryTab}
               donations={donations}
+              messages={messages}
               loading={isLoading}
               onOpenRegisterModal={() => setIsGlobalRegisterModalOpen(true)}
               onOpenContactModal={(donor) => setContactModalDonor(donor)}

@@ -6,6 +6,7 @@ import {
   BoxIcon,
   MonitorIcon,
 } from '../../../components/ui/Icons.jsx';
+import InKindDonationForm from '../components/InKindDonationForm/InKindDonationForm.jsx';
 
 const ACCEPTED_ITEMS = [
   {
@@ -37,8 +38,8 @@ const ACCEPTED_ITEMS = [
 const STEPS = [
   {
     n: '1',
-    title: 'Escríbenos o llámanos',
-    desc: 'Cuéntanos qué tienes disponible para donar. Te orientamos sobre lo que la fundación necesita en este momento.',
+    title: 'Registra tu donación en el formulario',
+    desc: 'Selecciona la categoría de materiales, describe el elemento, su estado y cantidad estimada.',
   },
   {
     n: '2',
@@ -54,10 +55,11 @@ const STEPS = [
 
 /**
  * Página "Donar en especie" (/donar-en-especie).
- * Explica qué acepta ASISCO, el proceso de entrega y el certificado.
+ * Integra el formulario interactivo <InKindDonationForm /> conectado a ms-donations
+ * junto con la guía informativa del proceso.
  */
 const DonarEnEspeciePage = () => (
-  <>
+  <main>
     {/* Hero */}
     <div className={s.pageHero}>
       <div className={s.pageHeroContainer}>
@@ -67,10 +69,15 @@ const DonarEnEspeciePage = () => (
           <span className={s.heroHighlight}>directo a quien la necesita.</span>
         </h1>
         <p className={s.heroDescription}>
-          Ropa, útiles, alimentos o equipos en buen estado — cada artículo mejora la calidad de
-          vida de las personas con síndrome de Down y sus familias en Manizales.
+          Juguetes didácticos, ropa, material terapéutico o alimentos — cada artículo mejora la
+          calidad de vida de las personas con síndrome de Down y sus familias en Manizales.
         </p>
       </div>
+    </div>
+
+    {/* Formulario interactivo de registro de materiales */}
+    <div id="formulario-especie">
+      <InKindDonationForm />
     </div>
 
     {/* Qué aceptamos */}
@@ -108,23 +115,7 @@ const DonarEnEspeciePage = () => (
         </div>
       </div>
     </div>
-
-    {/* CTA */}
-    <div className={s.ctaBanner}>
-      <div className={s.container}>
-        <h2 className={s.ctaBannerTitle}>¿Listo para donar en especie?</h2>
-        <p className={s.ctaBannerDesc}>
-          Escríbenos y coordinamos todo para recibir tu aporte.
-        </p>
-        <a
-          href="mailto:asisco.triunfos@gmail.com?subject=Donación en especie"
-          className={s.ctaBtn}
-        >
-          Escribir a la fundación →
-        </a>
-      </div>
-    </div>
-  </>
+  </main>
 );
 
 export default DonarEnEspeciePage;

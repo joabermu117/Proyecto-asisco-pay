@@ -350,3 +350,112 @@ export function buildWompiCheckoutUrl(checkout, donor) {
 
   return `${normalizedBase}?${params.toString()}`;
 }
+
+
+/**
+ * Crea o actualiza el perfil de un donante o voluntario en ms-donations (POST /api/donors).
+ */
+export async function upsertPublicDonor(donorPayload) {
+  return apiRequest('/donors', {
+    method: 'POST',
+    body: JSON.stringify(donorPayload),
+  });
+}
+
+/**
+ * Registra un mensaje o postulación en la bitácora de comunicaciones (POST /api/messages).
+ */
+export async function createPublicContributorMessage(messagePayload) {
+  return apiRequest('/messages', {
+    method: 'POST',
+    body: JSON.stringify(messagePayload),
+  });
+}
+
+/**
+ * Registra una donación de materiales / en especie (POST /api/donations con tipo EN_ESPECIE)
+ * y registra la notificación logística asociada en /api/messages.
+ */
+export async function registerInKindDonation({
+  donor,
+  descripcion_especie,
+  estado_entrega = 'PENDIENTE_RECEPCION',
+  requiere_certificado = true,
+  habeas_data = true,
+  categoriaLabel = 'Materiales',
+}) {
+  const result = await createDonation({
+    donor,
+    tipo: 'EN_ESPECIE',
+    descripcion_especie,
+    estado_entrega,
+    requiere_certificado: Boolean(requiere_certificado),
+    habeas_data: Boolean(habeas_data),
+  });
+
+  const donorId = result?.donor?.id || result?.donation?.donante_id;
+  const donationId = result?.donation?.id;
+  const reference = result?.donation?.referencia || '';
+
+  if (donorId) {
+    try {
+      await createPublicContributorMessage({
+        donante_id: donorId,
+        ...(donationId ? { donacion_id: donationId } : {}),
+        tipo_canal: 'EMAIL',
+        asunto: `[ESPECIE] Donación de ${categoriaLabel}${reference ? ` (${reference})` : ''}`,
+        cuerpo: descripcion_especie,
+        estado_envio: 'PENDIENTE',
+      });
+    } catch {
+      // No bloquear la confirmación si el registro secundario en bitácora falla
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Registra un ofrecimiento de servicios voluntarios en ms-donations:
+ * 1. Crea/actualiza el perfil en POST /api/donors
+ * 2. Registra la postulación estructurada en POST /api/messages
+ */
+export async function registerVolunteerService({
+  donor,
+  areaLabel,
+  profesion,
+  descripcion,
+  disponibilidad,
+  modalidadLabel,
+}) {
+  const savedDonor = await upsertPublicDonor(donor);
+  const donorId = savedDonor?.id;
+
+  const cuerpoDetalle = [
+    `Área: ${areaLabel}`,
+    `Profesión/Especialidad: ${profesion}`,
+    `Disponibilidad: ${disponibilidad}`,
+    `Modalidad: ${modalidadLabel}`,
+    `Detalle: ${descripcion}`,
+    `Contacto: ${donor.celular} · ${donor.correo} (${donor.ciudad})`,
+  ].join(' | ');
+
+  let savedMessage = null;
+  if (donorId) {
+    savedMessage = await createPublicContributorMessage({
+      donante_id: donorId,
+      tipo_canal: 'EMAIL',
+      asunto: `[VOLUNTARIADO] ${areaLabel} — ${profesion}`,
+      cuerpo: cuerpoDetalle,
+      estado_envio: 'PENDIENTE',
+    });
+  }
+
+  const reference = `VOL-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+
+  return {
+    donor: savedDonor,
+    message: savedMessage,
+    reference,
+  };
+}

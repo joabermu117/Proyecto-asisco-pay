@@ -208,3 +208,179 @@ export const adminRegisterDonationSchema = z
       }
     }
   });
+
+
+/**
+ * Esquema Zod para el formulario de Donación de Materiales / En Especie (/donar-en-especie).
+ * Sincronizado con el contrato de POST /api/donations (tipo: EN_ESPECIE) en ms-donations.
+ */
+export const inKindDonationSchema = z
+  .object({
+    category: z.enum(['juguetes', 'ropa', 'terapeutico', 'alimentos', 'otros'], {
+      error: 'Selecciona una categoría de materiales.',
+    }),
+    description: z
+      .string()
+      .trim()
+      .min(10, 'Describe los materiales con más detalle (mínimo 10 caracteres).')
+      .max(500, 'La descripción no puede superar los 500 caracteres.'),
+    itemCondition: z.enum(['Nuevo', 'Usado - Como nuevo', 'Usado - Buen estado'], {
+      error: 'Selecciona el estado del ítem.',
+    }),
+    estimatedQuantity: z
+      .string()
+      .trim()
+      .min(2, 'Indica la cantidad estimada (ej: 3 unidades, 1 bolsa).')
+      .max(80, 'Máximo 80 caracteres.'),
+    deliveryMethod: z.enum(['sede', 'recogida']),
+    donorType: z.enum(['natural', 'empresa']),
+    fullName: z
+      .string()
+      .trim()
+      .min(3, 'Debe contener al menos 3 caracteres.')
+      .max(150, 'No puede superar los 150 caracteres.'),
+    docType: z.enum(['cc', 'ce', 'nit', 'pp']),
+    docNumber: z
+      .string()
+      .trim()
+      .min(1, 'El número de documento es obligatorio.'),
+    phone: z
+      .string()
+      .trim()
+      .regex(
+        /^3\d{9}$/,
+        'Ingresa un número de celular colombiano válido de 10 dígitos (debe iniciar en 3).'
+      ),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(1, 'El correo electrónico es obligatorio.')
+      .email('Ingresa un correo electrónico válido (ej: andrea@ejemplo.com).'),
+    city: z
+      .string()
+      .trim()
+      .min(2, 'Ingresa una ciudad válida (mínimo 2 letras).')
+      .max(100, 'El nombre de la ciudad es demasiado largo.')
+      .regex(
+        /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/,
+        'La ciudad solo debe contener letras y espacios.'
+      ),
+    wantsCert: z.boolean(),
+    acceptedTerms: z.boolean().refine((val) => val === true, {
+      message:
+        'Debes aceptar la Política de Habeas Data (Ley 1581 de 2012) para registrar la donación.',
+    }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.donorType === 'natural') {
+      if (!/^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/.test(data.fullName)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['fullName'],
+          message: 'El nombre completo solo debe contener letras y espacios.',
+        });
+      } else if (data.fullName.trim().split(/\s+/).length < 2) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['fullName'],
+          message: 'Por favor ingresa tu nombre y al menos un apellido.',
+        });
+      }
+    } else if (data.donorType === 'empresa') {
+      if (!/^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑüÜ\s.,&-]+$/.test(data.fullName)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['fullName'],
+          message: 'La razón social contiene caracteres no permitidos.',
+        });
+      }
+    }
+
+    const rule = DOCUMENT_VALIDATION_RULES[data.docType] || DOCUMENT_VALIDATION_RULES.cc;
+    if (!rule.regex.test(data.docNumber)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['docNumber'],
+        message: rule.message,
+      });
+    }
+  });
+
+/**
+ * Esquema Zod para el formulario de Ofrecer Servicios Voluntarios (/voluntariado).
+ * Sincronizado con POST /api/donors y POST /api/messages en ms-donations.
+ */
+export const volunteerServiceSchema = z
+  .object({
+    serviceArea: z.enum(['salud', 'talleristas', 'profesionales', 'mantenimiento'], {
+      error: 'Selecciona un área de servicio.',
+    }),
+    profession: z
+      .string()
+      .trim()
+      .min(3, 'Indica tu profesión, oficio o especialidad (mínimo 3 caracteres).')
+      .max(120, 'Máximo 120 caracteres.'),
+    serviceDescription: z
+      .string()
+      .trim()
+      .min(10, 'Cuéntanos brevemente cómo deseas apoyar (mínimo 10 caracteres).')
+      .max(500, 'La descripción no puede superar los 500 caracteres.'),
+    availability: z.string().min(1, 'Selecciona tu disponibilidad de tiempo.'),
+    modality: z.enum(['presencial', 'virtual', 'hibrida'], {
+      error: 'Selecciona una modalidad de trabajo.',
+    }),
+    fullName: z
+      .string()
+      .trim()
+      .min(3, 'Debe contener al menos 3 caracteres.')
+      .max(150, 'No puede superar los 150 caracteres.')
+      .regex(
+        /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/,
+        'El nombre completo solo debe contener letras y espacios.'
+      )
+      .refine((val) => val.trim().split(/\s+/).length >= 2, {
+        message: 'Por favor ingresa tu nombre y al menos un apellido.',
+      }),
+    docType: z.enum(['cc', 'ce', 'nit', 'pp']),
+    docNumber: z
+      .string()
+      .trim()
+      .min(1, 'El número de documento es obligatorio.'),
+    phone: z
+      .string()
+      .trim()
+      .regex(
+        /^3\d{9}$/,
+        'Ingresa un número de celular colombiano válido de 10 dígitos (debe iniciar en 3).'
+      ),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(1, 'El correo electrónico es obligatorio.')
+      .email('Ingresa un correo electrónico válido (ej: andrea@ejemplo.com).'),
+    city: z
+      .string()
+      .trim()
+      .min(2, 'Ingresa una ciudad válida (mínimo 2 letras).')
+      .max(100, 'El nombre de la ciudad es demasiado largo.')
+      .regex(
+        /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/,
+        'La ciudad solo debe contener letras y espacios.'
+      ),
+    acceptedTerms: z.boolean().refine((val) => val === true, {
+      message:
+        'Debes aceptar la Política de Habeas Data (Ley 1581 de 2012) para enviar tu postulación.',
+    }),
+  })
+  .superRefine((data, ctx) => {
+    const rule = DOCUMENT_VALIDATION_RULES[data.docType] || DOCUMENT_VALIDATION_RULES.cc;
+    if (!rule.regex.test(data.docNumber)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['docNumber'],
+        message: rule.message,
+      });
+    }
+  });
