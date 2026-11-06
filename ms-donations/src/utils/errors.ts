@@ -83,3 +83,13 @@ export class ConflictError extends AppError {
     super(message, 409, 'CONFLICT', details);
   }
 }
+
+/**
+ * HTTP 403: Forbidden / Access Denied
+ */
+export class ForbiddenError extends AppError {
+  constructor(message = 'Forbidden', details?: ErrorDetail[] | undefined) {
+    super(message, 403, 'FORBIDDEN', details);
+  }
+}
+

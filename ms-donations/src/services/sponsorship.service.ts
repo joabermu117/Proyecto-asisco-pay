@@ -15,7 +15,9 @@ import { donationService, DonationService } from './donation.service.js';
 import {
   NotFoundError,
   BadRequestError,
+  ForbiddenError,
 } from '../utils/errors.js';
+import type { UpdateMySponsorshipDto } from '../dtos/auth.dto.js';
 
 export interface SponsorshipWithRelations extends Sponsorship {
   donante?: Donor | undefined;
@@ -204,6 +206,85 @@ export class SponsorshipService {
       orderBy: { createdAt: 'desc' },
     });
   }
+
+  /**
+   * Updates a sponsorship requested by the authenticated donor (Self-Service).
+   * Enforces strict ownership verification (HTTP 403 Forbidden on mismatch).
+   */
+  public async updateSelfServiceSponsorship(
+    id: string,
+    userId: string,
+    dto: UpdateMySponsorshipDto
+  ): Promise<SponsorshipWithRelations> {
+    const sponsorship = await this.db.sponsorship.findUnique({
+      where: { id },
+      include: {
+        donante: true,
+      },
+    });
+
+    if (!sponsorship) {
+      throw new NotFoundError(`Suscripción con ID '${id}' no encontrada`);
+    }
+
+    // STRICT OWNERSHIP CHECK
+    const isOwner =
+      sponsorship.usuario_id === userId ||
+      sponsorship.donante?.usuario_id === userId;
+
+    if (!isOwner) {
+      throw new ForbiddenError('No tiene autorización para modificar esta suscripción');
+    }
+
+    const data: Prisma.SponsorshipUpdateInput = {};
+
+    // Auto-link usuario_id if currently null
+    if (!sponsorship.usuario_id && userId) {
+      data.usuario_id = userId;
+    }
+
+    const targetMonto = dto.monto ?? dto.cuota_mensual;
+    if (targetMonto !== undefined) {
+      if (typeof targetMonto !== 'number' || isNaN(targetMonto) || targetMonto <= 0) {
+        throw new BadRequestError('cuota_mensual must be greater than 0');
+      }
+      data.cuota_mensual = targetMonto;
+    }
+
+    if (dto.dia_cobro !== undefined) {
+      if (
+        typeof dto.dia_cobro !== 'number' ||
+        !Number.isInteger(dto.dia_cobro) ||
+        dto.dia_cobro < 1 ||
+        dto.dia_cobro > 31
+      ) {
+        throw new BadRequestError('dia_cobro must be between 1 and 31');
+      }
+      data.dia_cobro = dto.dia_cobro;
+    }
+
+    if (dto.estado !== undefined) {
+      const estadoStr = String(dto.estado).trim().toUpperCase();
+      if (!['ACTIVA', 'PAUSADA', 'CANCELADA'].includes(estadoStr)) {
+        throw new BadRequestError('Estado de suscripción inválido');
+      }
+      data.estado = estadoStr as EstadoSuscripcion;
+      data.fecha_fin = estadoStr === 'CANCELADA' ? new Date() : null;
+    }
+
+    return this.db.sponsorship.update({
+      where: { id },
+      data,
+      include: {
+        donante: true,
+        donations: {
+          orderBy: { createdAt: 'desc' },
+          take: 12,
+        },
+      },
+    });
+  }
 }
 
 export const sponsorshipService = new SponsorshipService();
+

@@ -1,5 +1,6 @@
 // src/routes/index.ts
 import { Router } from 'express';
+import { authRouter } from './auth.routes.js';
 import { donationRouter } from './donation.routes.js';
 import { donorRouter } from './donor.routes.js';
 import { sponsorshipRouter } from './sponsorship.routes.js';
@@ -14,6 +15,7 @@ const apiRouter = Router();
 
 /**
  * Subsystem Mount Points under /api:
+ * - /api/auth                  -> authRouter
  * - /api/donations             -> donationRouter
  * - /api/donors                -> donorRouter
  * - /api/sponsorships          -> sponsorshipRouter
@@ -25,6 +27,7 @@ const apiRouter = Router();
  * - /api/impact-reports        -> impactReportRouter
  * - /api/evidences             -> evidenceRouter
  */
+apiRouter.use('/auth', authRouter);
 apiRouter.use('/donations', donationRouter);
 apiRouter.use('/donors', donorRouter);
 apiRouter.use('/sponsorships', sponsorshipRouter);
@@ -38,6 +41,7 @@ apiRouter.use('/evidences', evidenceRouter);
 
 export {
   apiRouter,
+  authRouter,
   donationRouter,
   donorRouter,
   sponsorshipRouter,
@@ -49,3 +53,4 @@ export {
   evidenceRouter,
 };
 export default apiRouter;
+

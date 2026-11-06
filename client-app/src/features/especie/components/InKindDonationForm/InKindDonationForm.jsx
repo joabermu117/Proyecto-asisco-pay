@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -26,6 +26,7 @@ import {
   onlyLettersAndSpaces,
 } from '../../../../utils/inputFilters.js';
 import f from '../../../../styles/contributionForms.module.css';
+import { useAuth } from '../../../auth/context/AuthContext.jsx';
 
 const MATERIAL_CATEGORIES = [
   {
@@ -37,7 +38,7 @@ const MATERIAL_CATEGORIES = [
   {
     id: 'ropa',
     title: 'Ropa y Calzado',
-    desc: 'Tallas para niños de 2 a 12 años',
+    desc: 'Para niños y adultos',
     Icon: ShirtIcon,
   },
   {
@@ -98,6 +99,8 @@ const InKindDonationForm = () => {
   const [serverError, setServerError] = useState('');
   const [submissionResult, setSubmissionResult] = useState(null);
 
+  const { isAuthenticated, donor, user } = useAuth();
+
   const {
     register,
     handleSubmit,
@@ -127,6 +130,49 @@ const InKindDonationForm = () => {
       acceptedTerms: false,
     },
   });
+
+  // Autocompletado si el usuario está autenticado
+  useEffect(() => {
+    if (isAuthenticated && (donor || user)) {
+      if (donor?.nombre_razon_social || user?.nombre) {
+        setValue('fullName', donor?.nombre_razon_social || user?.nombre || '', {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.tipo_documento) {
+        setValue('docType', donor.tipo_documento.toLowerCase(), {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.numero_documento) {
+        setValue('docNumber', donor.numero_documento, {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.correo || user?.email) {
+        setValue('email', donor?.correo || user?.email || '', {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.celular) {
+        setValue('phone', donor.celular, {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.ciudad) {
+        setValue('city', donor.ciudad, {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.tipo_persona) {
+        setValue(
+          'donorType',
+          donor.tipo_persona === 'JURIDICA' ? 'empresa' : 'natural',
+          { shouldValidate: true }
+        );
+      }
+    }
+  }, [isAuthenticated, donor, user, setValue]);
 
   const selectedCategory = watch('category');
   const deliveryMethod = watch('deliveryMethod');

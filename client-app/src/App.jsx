@@ -14,6 +14,9 @@ import DonarEnEspeciePage from './features/especie/pages/DonarEnEspeciePage.jsx'
 import VoluntariadoPage from './features/voluntariado/pages/VoluntariadoPage.jsx';
 import MisCertificadosPage from './features/certificates/pages/MisCertificadosPage.jsx';
 import ImpactoPage from './features/impacto/pages/ImpactoPage.jsx';
+import DonorAuthPage from './features/auth/pages/DonorAuthPage.jsx';
+import DonorPortalPage from './features/donor-portal/pages/DonorPortalPage.jsx';
+import { AuthProvider } from './features/auth/context/AuthContext.jsx';
 
 import './styles/variables.css';
 import './App.css';
@@ -49,6 +52,8 @@ const PublicLayout = () => (
       <Route path="/voluntariado" element={<VoluntariadoPage />} />
       <Route path="/mis-certificados" element={<MisCertificadosPage />} />
       <Route path="/impacto" element={<ImpactoPage />} />
+      <Route path="/iniciar-sesion" element={<DonorAuthPage />} />
+      <Route path="/mi-cuenta" element={<DonorPortalPage />} />
     </Routes>
     <Footer />
     <FloatingDonationButton />
@@ -57,11 +62,13 @@ const PublicLayout = () => (
 
 const App = () => (
   <BrowserRouter>
-    <ScrollToTop />
-    <Routes>
-      <Route path="/admin/*" element={<AdminDashboardApp />} />
-      <Route path="/*" element={<PublicLayout />} />
-    </Routes>
+    <AuthProvider>
+      <ScrollToTop />
+      <Routes>
+        <Route path="/admin/*" element={<AdminDashboardApp />} />
+        <Route path="/*" element={<PublicLayout />} />
+      </Routes>
+    </AuthProvider>
   </BrowserRouter>
 );
 

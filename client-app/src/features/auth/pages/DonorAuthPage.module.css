@@ -1,0 +1,400 @@
+/* client-app/src/features/auth/pages/DonorAuthPage.module.css */
+
+.pageContainer {
+  min-height: calc(100vh - 140px);
+  background-color: var(--bg-app);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 16px;
+}
+
+.authCard {
+  width: 100%;
+  max-width: 520px;
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-paper);
+  overflow: hidden;
+  transition: box-shadow 0.2s ease;
+}
+
+.cardHeader {
+  padding: 32px 32px 20px 32px;
+  text-align: center;
+  background: linear-gradient(180deg, var(--color-primary-subtle) 0%, var(--bg-surface) 100%);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.headerIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  margin-bottom: 16px;
+}
+
+.cardTitle {
+  font-family: var(--font-display, var(--font-sans));
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  margin-bottom: 8px;
+}
+
+.cardSubtitle {
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+/* --- Tabs --- */
+.tabsNav {
+  display: flex;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-muted);
+}
+
+.tabBtn {
+  flex: 1;
+  padding: 14px 16px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.tabBtn:hover {
+  color: var(--color-primary);
+  background-color: rgba(29, 99, 91, 0.04);
+}
+
+.tabBtnActive {
+  color: var(--color-primary);
+  background-color: var(--bg-surface);
+  border-bottom-color: var(--color-primary);
+  font-weight: 700;
+}
+
+/* --- Form Body --- */
+.cardBody {
+  padding: 32px;
+}
+
+.formGroup {
+  margin-bottom: 20px;
+}
+
+.label {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.inputWrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input {
+  width: 100%;
+  padding: 11px 14px;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(29, 99, 91, 0.15);
+}
+
+.inputError {
+  border-color: #d32f2f;
+}
+
+.inputError:focus {
+  box-shadow: 0 0 0 3px rgba(211, 47, 47, 0.15);
+}
+
+.togglePassBtn {
+  position: absolute;
+  right: 12px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.togglePassBtn:hover {
+  color: var(--text-primary);
+}
+
+.fieldError {
+  margin-top: 5px;
+  font-size: 0.82rem;
+  color: #d32f2f;
+  font-weight: 500;
+}
+
+.select {
+  width: 100%;
+  padding: 11px 14px;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(29, 99, 91, 0.15);
+}
+
+/* --- Inline 2-column grid --- */
+.gridRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* --- Buttons --- */
+.submitBtn {
+  width: 100%;
+  padding: 13px 24px;
+  background-color: var(--color-primary);
+  color: var(--text-on-primary);
+  font-size: 1rem;
+  font-weight: 700;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(29, 99, 91, 0.2);
+  transition: background-color 0.2s ease, transform 0.1s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.submitBtn:hover:not(:disabled) {
+  background-color: var(--color-primary-hover);
+  transform: translateY(-1px);
+}
+
+.submitBtn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.secondaryBtn {
+  width: 100%;
+  padding: 11px 20px;
+  background-color: transparent;
+  color: var(--color-primary);
+  font-size: 0.95rem;
+  font-weight: 600;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin-top: 10px;
+}
+
+.secondaryBtn:hover {
+  background-color: var(--color-primary-light);
+}
+
+/* --- Alert Messages --- */
+.alertError {
+  background-color: #fde8e8;
+  border-left: 4px solid #d32f2f;
+  color: #9b1c1c;
+  padding: 12px 14px;
+  border-radius: 4px;
+  font-size: 0.88rem;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.alertSuccess {
+  background-color: #def7ec;
+  border-left: 4px solid #0e9f6e;
+  color: #03543f;
+  padding: 12px 14px;
+  border-radius: 4px;
+  font-size: 0.88rem;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.alertInfo {
+  background-color: var(--color-primary-light);
+  border-left: 4px solid var(--color-primary);
+  color: var(--color-primary-active);
+  padding: 12px 14px;
+  border-radius: 4px;
+  font-size: 0.88rem;
+  margin-bottom: 20px;
+}
+
+/* --- Donor lookup found banner --- */
+.foundCard {
+  background-color: var(--color-primary-subtle);
+  border: 1px solid var(--color-primary-light);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 24px;
+}
+
+.foundHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.foundName {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-primary-active);
+}
+
+.foundBadge {
+  background-color: var(--color-primary);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.foundDetail {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+/* --- Password strength indicators --- */
+.passRules {
+  background-color: var(--bg-muted);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-top: 8px;
+}
+
+.passRulesTitle {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.ruleItem {
+  font-size: 0.78rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+  color: var(--text-muted);
+}
+
+.ruleValid {
+  color: #0e9f6e;
+  font-weight: 600;
+}
+
+/* --- Terms checkbox --- */
+.checkboxGroup {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  margin-bottom: 24px;
+}
+
+.checkbox {
+  margin-top: 3px;
+  cursor: pointer;
+  accent-color: var(--color-primary);
+}
+
+.checkboxLabel {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.link {
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* --- Footer helper --- */
+.cardFooter {
+  padding: 20px 32px 28px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-muted);
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.footerLink {
+  color: var(--color-primary);
+  font-weight: 600;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+  margin-left: 4px;
+}
+
+@media (max-width: 640px) {
+  .pageContainer {
+    padding: 20px 12px;
+  }
+  .cardBody {
+    padding: 24px 18px;
+  }
+  .cardHeader {
+    padding: 24px 18px 16px;
+  }
+  .gridRow {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}

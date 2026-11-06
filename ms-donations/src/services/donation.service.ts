@@ -45,6 +45,9 @@ export interface DonationWithRelations extends Donation {
   taxCertificate?: DonationCertificate | null | undefined;
   iniciativa?: FundraisingInitiative | null | undefined;
   suscripcion?: Sponsorship | null | undefined;
+  isReturningDonor?: boolean | undefined;
+  previousDonationsCount?: number | undefined;
+  hasSecurityAccount?: boolean | undefined;
 }
 
 export interface UpsertDonorWithHistoryResult {
@@ -221,11 +224,29 @@ export class DonationService {
         (c) => c.tipo_certificado === TipoCertificado.CERTIFICADO_TRIBUTARIO
       ) ?? null;
 
+    let previousDonationsCount = 0;
+    if (donation.donante_id) {
+      previousDonationsCount = await this.db.donation.count({
+        where: {
+          donante_id: donation.donante_id,
+          id: { not: donation.id },
+        },
+      });
+    }
+
+    const isReturningDonor = previousDonationsCount > 0;
+    const hasSecurityAccount = Boolean(
+      donation.donante?.usuario_id || donation.usuario_id
+    );
+
     return {
       ...donation,
       donor: donation.donante,
       ...(receiptCert ? { certificate: receiptCert } : {}),
       ...(taxCert ? { taxCertificate: taxCert } : {}),
+      previousDonationsCount,
+      isReturningDonor,
+      hasSecurityAccount,
     };
   }
 
@@ -917,6 +938,9 @@ export class DonationService {
       donante: transientDonor,
       donor: transientDonor,
       certificates: [],
+      previousDonationsCount: 0,
+      isReturningDonor: false,
+      hasSecurityAccount: false,
     };
   }
 

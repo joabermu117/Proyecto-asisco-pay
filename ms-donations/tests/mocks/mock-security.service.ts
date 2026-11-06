@@ -1,0 +1,572 @@
+/**
+/**
+ * Mock Security Service & In-Memory Adapter for ms-security
+ *
+ * Implements deterministic in-memory user store and authentication logic matching
+ * the ms-security microservice contract (POST /api/auth/registro, POST /api/auth/login,
+ * GET /api/auth/perfil, PATCH /api/auth/cambiar-contrasena).
+ *
+ * Provides:
+ * 1. MockSecurityService: Class for direct programmatic manipulation and verification
+ * 2. installSecurityMockFetch(): Global fetch interceptor for transparent offline execution
+ * 3. restoreSecurityMockFetch(): Cleans up the global fetch interceptor
+ */
+
+export interface SecurityUserRecord {
+  id: string;
+  nombre: string;
+  email: string;
+  passwordHash: string;
+  rol: 'DONANTE' | 'ADMINISTRADOR' | 'COLABORADOR' | string;
+  documento?: string;
+  tipo_documento?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SecurityRegisterInput {
+  nombre: string;
+  email: string;
+  password: string;
+  rol?: string;
+  documento?: string;
+  tipo_documento?: string;
+}
+
+export interface SecurityLoginInput {
+  email?: string;
+  identificador?: string;
+  password?: string;
+}
+
+export interface SecurityChangePasswordInput {
+  contrasenaActual?: string;
+  passwordActual?: string;
+  nuevaContrasena?: string;
+  nuevaPassword?: string;
+}
+
+export interface SecurityAuthResponse {
+  token: string;
+  usuario: {
+    id: string;
+    nombre: string;
+    email: string;
+    rol: string;
+    documento?: string;
+    tipo_documento?: string;
+  };
+}
+
+export interface SecurityProfileResponse {
+  usuario: {
+    id: string;
+    nombre: string;
+    email: string;
+    rol: string;
+    documento?: string;
+    tipo_documento?: string;
+  };
+}
+
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]).{8,}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export class MockSecurityService {
+  private users: Map<string, SecurityUserRecord> = new Map(); // id -> user
+  private emailIndex: Map<string, string> = new Map(); // lowercase email -> id
+  private tokens: Map<string, string> = new Map(); // token -> userId
+  private idCounter = 1000;
+
+  constructor() {
+    this.seedDefaultUsers();
+  }
+
+  /**
+   * Resets all in-memory users and active tokens
+   */
+  public reset(): void {
+    this.users.clear();
+    this.emailIndex.clear();
+    this.tokens.clear();
+    this.idCounter = 1000;
+    this.seedDefaultUsers();
+  }
+
+  /**
+   * Populates default test fixtures
+   */
+  private seedDefaultUsers(): void {
+    this.seedUser({
+      id: 'sec-usr-default-01',
+      nombre: 'Donante Recurrente Test',
+      email: 'donante.recurrente@test.com',
+      password: 'Password123!',
+      rol: 'DONANTE',
+      documento: '1098765432',
+      tipo_documento: 'CC',
+    });
+
+    this.seedUser({
+      id: 'sec-usr-padrino-01',
+      nombre: 'Padrino Activo Test',
+      email: 'padrino.activo@test.com',
+      password: 'Password123!',
+      rol: 'DONANTE',
+      documento: '1098765433',
+      tipo_documento: 'CC',
+    });
+  }
+
+  /**
+   * Seed a specific user into the mock database
+   */
+  public seedUser(input: {
+    id?: string | undefined;
+    nombre: string;
+    email: string;
+    password: string;
+    rol?: string | undefined;
+    documento?: string | undefined;
+    tipo_documento?: string | undefined;
+  }): { user: SecurityUserRecord; token: string } {
+    const id = input.id || `sec-usr-${++this.idCounter}`;
+    const user: SecurityUserRecord = {
+      id,
+      nombre: input.nombre,
+      email: input.email.toLowerCase(),
+      passwordHash: this.hashPassword(input.password),
+      rol: input.rol || 'DONANTE',
+      ...(input.documento ? { documento: input.documento } : {}),
+      ...(input.tipo_documento ? { tipo_documento: input.tipo_documento } : {}),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    this.users.set(id, user);
+    this.emailIndex.set(user.email, id);
+
+    const token = this.generateToken(id);
+    this.tokens.set(token, id);
+
+    return { user, token };
+  }
+
+  /**
+   * POST /api/auth/registro
+   */
+  public async register(payload: SecurityRegisterInput): Promise<{
+    status: number;
+    body: SecurityAuthResponse | { error: { code: string; message: string } };
+  }> {
+    const email = (payload.email || '').trim().toLowerCase();
+    const password = payload.password || '';
+    const nombre = (payload.nombre || '').trim();
+
+    if (!nombre) {
+      return {
+        status: 400,
+        body: { error: { code: 'VALIDATION_ERROR', message: 'El nombre es obligatorio' } },
+      };
+    }
+
+    if (!EMAIL_REGEX.test(email)) {
+      return {
+        status: 400,
+        body: { error: { code: 'INVALID_EMAIL', message: 'El correo electrónico no es válido' } },
+      };
+    }
+
+    if (!PASSWORD_REGEX.test(password)) {
+      return {
+        status: 400,
+        body: {
+          error: {
+            code: 'WEAK_PASSWORD',
+            message:
+              'La contraseña debe tener al menos 8 caracteres e incluir mayúsculas, minúsculas, números y un carácter especial',
+          },
+        },
+      };
+    }
+
+    if (this.emailIndex.has(email)) {
+      return {
+        status: 409,
+        body: {
+          error: {
+            code: 'EMAIL_ALREADY_EXISTS',
+            message: 'El correo electrónico ya se encuentra registrado',
+          },
+        },
+      };
+    }
+
+    const { user, token } = this.seedUser({
+      nombre,
+      email,
+      password,
+      rol: payload.rol || 'DONANTE',
+      ...(payload.documento ? { documento: payload.documento } : {}),
+      ...(payload.tipo_documento ? { tipo_documento: payload.tipo_documento } : {}),
+    });
+
+    return {
+      status: 201,
+      body: {
+        token,
+        usuario: {
+          id: user.id,
+          nombre: user.nombre,
+          email: user.email,
+          rol: user.rol,
+          ...(user.documento ? { documento: user.documento } : {}),
+          ...(user.tipo_documento ? { tipo_documento: user.tipo_documento } : {}),
+        },
+      },
+    };
+  }
+
+  /**
+   * POST /api/auth/login
+   */
+  public async login(payload: SecurityLoginInput): Promise<{
+    status: number;
+    body: SecurityAuthResponse | { error: { code: string; message: string } };
+  }> {
+    const email = (payload.email || payload.identificador || '').trim().toLowerCase();
+    const password = payload.password || '';
+
+    if (!email || !password) {
+      return {
+        status: 400,
+        body: {
+          error: {
+            code: 'MISSING_CREDENTIALS',
+            message: 'El correo electrónico y la contraseña son requeridos',
+          },
+        },
+      };
+    }
+
+    const userId = this.emailIndex.get(email);
+    if (!userId) {
+      return {
+        status: 401,
+        body: {
+          error: {
+            code: 'INVALID_CREDENTIALS',
+            message: 'Credenciales inválidas',
+          },
+        },
+      };
+    }
+
+    const user = this.users.get(userId);
+    if (!user || user.passwordHash !== this.hashPassword(password)) {
+      return {
+        status: 401,
+        body: {
+          error: {
+            code: 'INVALID_CREDENTIALS',
+            message: 'Credenciales inválidas',
+          },
+        },
+      };
+    }
+
+    const token = this.generateToken(user.id);
+    this.tokens.set(token, user.id);
+
+    return {
+      status: 200,
+      body: {
+        token,
+        usuario: {
+          id: user.id,
+          nombre: user.nombre,
+          email: user.email,
+          rol: user.rol,
+          ...(user.documento ? { documento: user.documento } : {}),
+          ...(user.tipo_documento ? { tipo_documento: user.tipo_documento } : {}),
+        },
+      },
+    };
+  }
+
+  /**
+   * GET /api/auth/perfil
+   */
+  public async getProfile(authHeader?: string | null): Promise<{
+    status: number;
+    body: SecurityProfileResponse | { error: { code: string; message: string } };
+  }> {
+    const token = this.extractBearerToken(authHeader);
+    if (!token) {
+      return {
+        status: 401,
+        body: {
+          error: {
+            code: 'UNAUTHORIZED',
+            message: 'Token de autenticación no proporcionado o inválido',
+          },
+        },
+      };
+    }
+
+    const userId = this.tokens.get(token);
+    if (!userId) {
+      return {
+        status: 401,
+        body: {
+          error: {
+            code: 'INVALID_TOKEN',
+            message: 'Token expirado o inválido',
+          },
+        },
+      };
+    }
+
+    const user = this.users.get(userId);
+    if (!user) {
+      return {
+        status: 401,
+        body: {
+          error: {
+            code: 'USER_NOT_FOUND',
+            message: 'Usuario no encontrado',
+          },
+        },
+      };
+    }
+
+    return {
+      status: 200,
+      body: {
+        usuario: {
+          id: user.id,
+          nombre: user.nombre,
+          email: user.email,
+          rol: user.rol,
+          ...(user.documento ? { documento: user.documento } : {}),
+          ...(user.tipo_documento ? { tipo_documento: user.tipo_documento } : {}),
+        },
+      },
+    };
+  }
+
+  /**
+   * PATCH /api/auth/cambiar-contrasena
+   */
+  public async changePassword(
+    authHeader: string | null | undefined,
+    payload: SecurityChangePasswordInput
+  ): Promise<{
+    status: number;
+    body: { success: boolean; message: string } | { error: { code: string; message: string } };
+  }> {
+    const token = this.extractBearerToken(authHeader);
+    if (!token) {
+      return {
+        status: 401,
+        body: {
+          error: {
+            code: 'UNAUTHORIZED',
+            message: 'Token de autenticación no proporcionado',
+          },
+        },
+      };
+    }
+
+    const userId = this.tokens.get(token);
+    if (!userId) {
+      return {
+        status: 401,
+        body: {
+          error: {
+            code: 'INVALID_TOKEN',
+            message: 'Token expirado o inválido',
+          },
+        },
+      };
+    }
+
+    const user = this.users.get(userId);
+    if (!user) {
+      return {
+        status: 404,
+        body: {
+          error: {
+            code: 'USER_NOT_FOUND',
+            message: 'Usuario no encontrado',
+          },
+        },
+      };
+    }
+
+    const currentPass = payload.contrasenaActual || payload.passwordActual || '';
+    const newPass = payload.nuevaContrasena || payload.nuevaPassword || '';
+
+    if (user.passwordHash !== this.hashPassword(currentPass)) {
+      return {
+        status: 401,
+        body: {
+          error: {
+            code: 'WRONG_CURRENT_PASSWORD',
+            message: 'La contraseña actual no es correcta',
+          },
+        },
+      };
+    }
+
+    if (!PASSWORD_REGEX.test(newPass)) {
+      return {
+        status: 400,
+        body: {
+          error: {
+            code: 'WEAK_PASSWORD',
+            message:
+              'La nueva contraseña debe tener al menos 8 caracteres e incluir mayúsculas, minúsculas, números y un carácter especial',
+          },
+        },
+      };
+    }
+
+    if (currentPass === newPass) {
+      return {
+        status: 400,
+        body: {
+          error: {
+            code: 'SAME_PASSWORD',
+            message: 'La nueva contraseña no puede ser idéntica a la anterior',
+          },
+        },
+      };
+    }
+
+    user.passwordHash = this.hashPassword(newPass);
+    user.updatedAt = new Date().toISOString();
+
+    return {
+      status: 200,
+      body: {
+        success: true,
+        message: 'Contraseña actualizada exitosamente',
+      },
+    };
+  }
+
+  public getUserByEmail(email: string): SecurityUserRecord | undefined {
+    const id = this.emailIndex.get(email.toLowerCase());
+    return id ? this.users.get(id) : undefined;
+  }
+
+  public getUserById(id: string): SecurityUserRecord | undefined {
+    return this.users.get(id);
+  }
+
+  private extractBearerToken(authHeader?: string | null): string | null {
+    if (!authHeader) return null;
+    const parts = authHeader.trim().split(' ');
+    if (parts.length === 2 && parts[0]?.toLowerCase() === 'bearer') {
+      return parts[1] || null;
+    }
+    return authHeader.trim();
+  }
+
+  private generateToken(userId: string): string {
+    const rand = Math.random().toString(36).substring(2, 10);
+    return `sec_jwt_${userId}_${rand}_${Date.now()}`;
+  }
+
+  private hashPassword(password: string): string {
+    // Deterministic in-memory simulated hash
+    let hash = 0;
+    for (let i = 0; i < password.length; i++) {
+      hash = (hash << 5) - hash + password.charCodeAt(i);
+      hash |= 0;
+    }
+    return `h_${hash}_${password.length}`;
+  }
+}
+
+// Global singleton instance for testing
+export const mockSecurityService = new MockSecurityService();
+
+/**
+ * Global fetch interceptor to redirect all calls targeting ms-security
+ * to the in-memory mock service.
+ */
+let originalFetch: typeof globalThis.fetch | null = null;
+
+export function installSecurityMockFetch(baseUrlPattern: string = 'proyecto-asiscoup-g1.onrender.com'): void {
+  if (originalFetch !== null) {
+    return; // Already installed
+  }
+
+  originalFetch = globalThis.fetch;
+
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+    if (urlStr.includes(baseUrlPattern) || urlStr.includes('api/auth/')) {
+      const method = (init?.method || 'GET').toUpperCase();
+      const headers = new Headers(init?.headers);
+      const authHeader = headers.get('Authorization') || headers.get('authorization');
+
+      let parsedBody: any = null;
+      if (init?.body) {
+        try {
+          parsedBody = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
+        } catch {
+          parsedBody = {};
+        }
+      }
+
+      // Route dispatch
+      if (urlStr.includes('/registro') && method === 'POST') {
+        const result = await mockSecurityService.register(parsedBody || {});
+        return new Response(JSON.stringify(result.body), {
+          status: result.status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (urlStr.includes('/login') && method === 'POST') {
+        const result = await mockSecurityService.login(parsedBody || {});
+        return new Response(JSON.stringify(result.body), {
+          status: result.status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (urlStr.includes('/perfil') && method === 'GET') {
+        const result = await mockSecurityService.getProfile(authHeader);
+        return new Response(JSON.stringify(result.body), {
+          status: result.status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (urlStr.includes('/cambiar-contrasena') && method === 'PATCH') {
+        const result = await mockSecurityService.changePassword(authHeader, parsedBody || {});
+        return new Response(JSON.stringify(result.body), {
+          status: result.status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    if (originalFetch) {
+      return originalFetch(input, init);
+    }
+    throw new Error(`Fetch not intercepted and no original fetch found for: ${urlStr}`);
+  };
+}
+
+export function restoreSecurityMockFetch(): void {
+  if (originalFetch !== null) {
+    globalThis.fetch = originalFetch;
+    originalFetch = null;
+  }
+}

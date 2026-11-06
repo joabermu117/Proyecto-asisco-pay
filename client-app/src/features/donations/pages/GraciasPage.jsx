@@ -12,6 +12,7 @@ import {
   syncWompiTransaction,
 } from '../services/donationApi.js';
 import { downloadDonationReceiptPdf } from '../utils/receiptPdfGenerator.js';
+import { useAuth } from '../../auth/context/AuthContext.jsx';
 
 const PAYMENT_METHOD_LABELS = {
   CARD: 'Tarjeta de crédito / débito (Wompi)',
@@ -68,6 +69,7 @@ function loadSavedDonationSnapshot() {
  *   de desplegar públicamente el webhook (/api/webhooks/wompi).
  */
 const GraciasPage = () => {
+  const { isAuthenticated } = useAuth();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { urlReference, wompiTransactionId } = parseGatewayParams(searchParams);
@@ -79,9 +81,8 @@ const GraciasPage = () => {
   const [isVerifying, setIsVerifying] = useState(Boolean(wompiTransactionId || urlReference || stateData?.reference));
   const [syncError, setSyncError] = useState('');
   const [showReturningModal, setShowReturningModal] = useState(
-    Boolean(stateData?.isReturningDonor)
+    Boolean(!isAuthenticated && (stateData?.isReturningDonor || stateData?.donationType === 'monthly'))
   );
-  const [loginPromptNotice, setLoginPromptNotice] = useState(false);
 
   const activeReference =
     fetchedRecord?.referencia ||
@@ -268,6 +269,28 @@ const GraciasPage = () => {
   const firstName = fullName.split(' ')[0] || 'Donante';
   const formattedAmount = amount.toLocaleString('es-CO');
 
+  const isRecurring =
+    donationType === 'Padrino mensual' ||
+    fetchedRecord?.tipo === 'RECURRENTE_PADRINO' ||
+    stateData?.donationType === 'monthly';
+
+  const isReturning = Boolean(
+    fetchedRecord?.isReturningDonor ||
+    stateData?.isReturningDonor ||
+    (fetchedRecord?.previousDonationsCount && fetchedRecord.previousDonationsCount > 0)
+  );
+
+  const hasSecurityAccount = Boolean(
+    fetchedRecord?.hasSecurityAccount || stateData?.hasSecurityAccount
+  );
+
+  // Activar modal si el donante no tiene sesión activa y es recurrente o donante frecuente
+  useEffect(() => {
+    if (!isAuthenticated && (isReturning || isRecurring)) {
+      setShowReturningModal(true);
+    }
+  }, [isAuthenticated, isReturning, isRecurring]);
+
   const handleDownload = () => {
     if (!isApproved) return;
     downloadDonationReceiptPdf({
@@ -290,8 +313,8 @@ const GraciasPage = () => {
 
   return (
     <main className={styles.page}>
-      {/* Modal / Popup para Donantes Recurrentes */}
-      {showReturningModal && (
+      {/* Modal / Popup Proactivo para Donantes Recurrentes o Plan Padrino */}
+      {showReturningModal && !isAuthenticated && (
         <div
           className={styles.modalOverlay}
           role="dialog"
@@ -303,29 +326,38 @@ const GraciasPage = () => {
               <HeartIcon size={26} strokeWidth={2.2} />
             </div>
             <h2 id="returning-donor-title" className={styles.modalTitle}>
-              ¡Qué alegría tenerte de nuevo, {firstName}!
+              {hasSecurityAccount
+                ? `¡Qué alegría tenerte de nuevo, ${firstName}!`
+                : `¡Activa tu cuenta de Donante ASISCO, ${firstName}!`}
             </h2>
             <p className={styles.modalText}>
-              Detectamos que no es la primera vez que haces una donación en ASISCO. Te invitamos a{' '}
-              <strong>iniciar sesión</strong> para poder ver tus donaciones históricas, acceder a
-              tus certificados tributarios y conocer el impacto de tus aportes.
+              {hasSecurityAccount
+                ? 'Detectamos que ya tienes una cuenta en ASISCO. Inicia sesión para vincular esta donación a tu historial y consultar tus certificados tributarios.'
+                : isRecurring
+                ? 'Como suscriptor del Plan Padrino, activa tu cuenta con contraseña para autogestionar tu cuota mensual, consultar tus recibos y descargar certificados oficiales.'
+                : 'Detectamos que eres un donante frecuente en ASISCO. Activa tu cuenta en segundos para consultar tu historial y acceder a tus certificados tributarios.'}
             </p>
 
-            {loginPromptNotice && (
-              <div className={styles.infoBanner} style={{ marginBottom: '16px' }}>
-                El módulo de autenticación de usuarios (ms-security) estará habilitado próximamente.
-                Por ahora puedes continuar con tu donación y descargar tu comprobante.
-              </div>
-            )}
-
             <div className={styles.modalActions}>
-              <button
-                type="button"
-                className={styles.modalPrimaryBtn}
-                onClick={() => setLoginPromptNotice(true)}
-              >
-                Iniciar sesión en mi cuenta
-              </button>
+              {hasSecurityAccount ? (
+                <Link
+                  to={`/iniciar-sesion?email=${encodeURIComponent(email)}`}
+                  className={styles.modalPrimaryBtn}
+                >
+                  Iniciar sesión en mi cuenta
+                </Link>
+              ) : (
+                <Link
+                  to={`/iniciar-sesion?mode=activate&doc=${encodeURIComponent(
+                    docNumber
+                  )}&docType=${encodeURIComponent(docType)}&email=${encodeURIComponent(
+                    email
+                  )}&ref=${encodeURIComponent(activeReference)}`}
+                  className={styles.modalPrimaryBtn}
+                >
+                  Activar mi cuenta de donante
+                </Link>
+              )}
               <button
                 type="button"
                 className={styles.modalSecondaryBtn}

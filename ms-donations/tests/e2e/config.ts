@@ -11,6 +11,7 @@ export interface TestSuiteConfig {
   requestTimeoutMs: number;
   dryRun: boolean;
   targetTier: number | null;
+  suiteFilter?: 'all' | 'auth' | 'core';
   verbose: boolean;
 }
 
@@ -18,17 +19,23 @@ export function parseCliArgs(): {
   dryRun: boolean;
   targetTier: number | null;
   baseUrl?: string;
+  suiteFilter?: 'all' | 'auth' | 'core';
   verbose: boolean;
 } {
   const args = process.argv.slice(2);
-  let dryRun = false;
+  let dryRun = process.env['DRY_RUN'] === 'true' || process.env['E2E_OFFLINE'] === 'true';
   let targetTier: number | null = null;
   let baseUrl: string | undefined = undefined;
+  let suiteFilter: 'all' | 'auth' | 'core' | undefined = undefined;
   let verbose = false;
 
   for (const arg of args) {
-    if (arg === '--dry-run' || arg === '-d') {
+    if (arg === '--dry-run' || arg === '-d' || arg === '--mock') {
       dryRun = true;
+    } else if (arg === '--auth' || arg === '--suite=auth') {
+      suiteFilter = 'auth';
+    } else if (arg === '--suite=core') {
+      suiteFilter = 'core';
     } else if (arg.startsWith('--tier=')) {
       const parsed = parseInt(arg.split('=')[1] ?? '', 10);
       if (!isNaN(parsed) && parsed >= 1 && parsed <= 4) {
@@ -44,6 +51,7 @@ export function parseCliArgs(): {
   return {
     dryRun,
     targetTier,
+    ...(suiteFilter ? { suiteFilter } : {}),
     ...(baseUrl ? { baseUrl } : {}),
     verbose,
   };
@@ -76,6 +84,7 @@ export function loadConfig(): TestSuiteConfig {
     requestTimeoutMs,
     dryRun: cliArgs.dryRun,
     targetTier: cliArgs.targetTier,
+    ...(cliArgs.suiteFilter ? { suiteFilter: cliArgs.suiteFilter } : {}),
     verbose: cliArgs.verbose,
   };
 }

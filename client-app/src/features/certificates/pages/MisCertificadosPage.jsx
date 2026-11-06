@@ -1,14 +1,19 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import s from '../../../styles/pageShared.module.css';
 import styles from './MisCertificadosPage.module.css';
-import { ShieldIcon } from '../../../components/ui/Icons.jsx';
+import { ShieldIcon, CertificateIcon, CheckCircleIcon } from '../../../components/ui/Icons.jsx';
+import { useAuth } from '../../auth/context/AuthContext.jsx';
 
 /**
  * Página "Mis certificados" (/mis-certificados).
- * Requiere autenticación para consultar donaciones históricas y certificados tributarios.
+ * Integrada con AuthContext: si el usuario está autenticado, permite ir directamente a /mi-cuenta?tab=certificados
+ * o redirige automáticamente; si es anónimo, invita a iniciar sesión o activar su cuenta.
  */
 const MisCertificadosPage = () => {
+  const { isAuthenticated, donor, user, isLoading } = useAuth();
+  const displayName = donor?.nombre_razon_social || user?.nombre || 'Donante';
+
   return (
     <>
       {/* Hero */}
@@ -23,40 +28,77 @@ const MisCertificadosPage = () => {
         </div>
       </div>
 
-      {/* Aviso de inicio de sesión requerido para usuarios anónimos */}
       <div className={s.section}>
         <div className={s.container}>
-          <div className={styles.searchCard}>
-            <div className={styles.searchHeader}>
-              <div className={styles.shieldIcon}>
-                <ShieldIcon size={20} strokeWidth={1.8} />
+          {isAuthenticated ? (
+            <div className={styles.searchCard}>
+              <div className={styles.searchHeader}>
+                <div className={styles.shieldIcon} style={{ backgroundColor: 'var(--color-primary-light)' }}>
+                  <CertificateIcon size={20} strokeWidth={1.8} />
+                </div>
+                <div>
+                  <h2 className={styles.searchTitle}>¡Bienvenido, {displayName}!</h2>
+                  <p className={styles.searchSubtitle}>
+                    Tienes una sesión activa. Todos tus certificados tributarios oficiales y comprobantes
+                    de pago están centralizados en tu portal de Donante.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className={styles.searchTitle}>Inicia sesión para consultar tus certificados</h2>
-                <p className={styles.searchSubtitle}>
-                  Por seguridad y protección de tus datos personales, el historial de donaciones y
-                  la descarga de certificados tributarios están disponibles únicamente para usuarios
-                  que han iniciado sesión.
-                </p>
-              </div>
-            </div>
 
-            <div className={styles.results}>
-              <p className={styles.noResultsHint}>
-                Recuerda que al realizar una donación sin iniciar sesión puedes descargar tu{' '}
-                <strong>comprobante de pago inmediato</strong> directamente al finalizar el proceso,
-                y recibirás tu certificado tributario firmado en tu correo electrónico registrado.
-              </p>
-              <div className={styles.actionsRow}>
-                <Link to="/donar" className={styles.searchBtn}>
-                  Hacer una donación
-                </Link>
-                <Link to="/" className={styles.resetBtn}>
-                  Volver al inicio
-                </Link>
+              <div className={styles.results}>
+                <p className={styles.noResultsHint}>
+                  Accede a la pestaña de certificados en Mi Cuenta para consultar el consecutivo,
+                  estado de firma por el revisor fiscal y descargar los archivos PDF.
+                </p>
+                <div className={styles.actionsRow}>
+                  <Link to="/mi-cuenta?tab=certificados" className={styles.searchBtn}>
+                    Ver mis certificados en Mi Cuenta
+                  </Link>
+                  <Link to="/" className={styles.resetBtn}>
+                    Volver al inicio
+                  </Link>
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className={styles.searchCard}>
+              <div className={styles.searchHeader}>
+                <div className={styles.shieldIcon}>
+                  <ShieldIcon size={20} strokeWidth={1.8} />
+                </div>
+                <div>
+                  <h2 className={styles.searchTitle}>Inicia sesión para consultar tus certificados</h2>
+                  <p className={styles.searchSubtitle}>
+                    Por seguridad y protección de tus datos personales, el historial de donaciones y
+                    la descarga de certificados tributarios están disponibles únicamente para usuarios
+                    que han iniciado sesión.
+                  </p>
+                </div>
+              </div>
+
+              <div className={styles.results}>
+                <p className={styles.noResultsHint}>
+                  Si ya realizaste aportes previos o perteneces al Plan Padrino, puedes activar tu cuenta
+                  en segundos eligiendo tu contraseña para acceder a todos tus certificados emitidos.
+                </p>
+                <div className={styles.actionsRow}>
+                  <Link to="/iniciar-sesion" className={styles.searchBtn}>
+                    Iniciar sesión
+                  </Link>
+                  <Link
+                    to="/iniciar-sesion?mode=activate"
+                    className={styles.resetBtn}
+                    style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
+                  >
+                    Activar mi cuenta
+                  </Link>
+                  <Link to="/donar" className={styles.resetBtn}>
+                    Hacer una donación
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </>

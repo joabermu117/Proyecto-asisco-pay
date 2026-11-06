@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -23,6 +23,7 @@ import {
   onlyLettersAndSpaces,
 } from '../../../../utils/inputFilters.js';
 import f from '../../../../styles/contributionForms.module.css';
+import { useAuth } from '../../../auth/context/AuthContext.jsx';
 
 const SERVICE_AREAS = [
   {
@@ -88,6 +89,8 @@ const VolunteerServiceForm = () => {
   const [serverError, setServerError] = useState('');
   const [submissionResult, setSubmissionResult] = useState(null);
 
+  const { isAuthenticated, donor, user } = useAuth();
+
   const {
     register,
     handleSubmit,
@@ -115,6 +118,42 @@ const VolunteerServiceForm = () => {
       acceptedTerms: false,
     },
   });
+
+  // Autocompletado si el usuario está autenticado
+  useEffect(() => {
+    if (isAuthenticated && (donor || user)) {
+      if (donor?.nombre_razon_social || user?.nombre) {
+        setValue('fullName', donor?.nombre_razon_social || user?.nombre || '', {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.tipo_documento) {
+        setValue('docType', donor.tipo_documento.toLowerCase(), {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.numero_documento) {
+        setValue('docNumber', donor.numero_documento, {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.correo || user?.email) {
+        setValue('email', donor?.correo || user?.email || '', {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.celular) {
+        setValue('phone', donor.celular, {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.ciudad) {
+        setValue('city', donor.ciudad, {
+          shouldValidate: true,
+        });
+      }
+    }
+  }, [isAuthenticated, donor, user, setValue]);
 
   const selectedArea = watch('serviceArea');
   const selectedModality = watch('modality');

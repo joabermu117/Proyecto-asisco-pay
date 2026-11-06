@@ -159,7 +159,14 @@ export class DonationController {
           })
         : await this.service.getDonationByReference(reference.trim());
 
-      res.status(200).json(createSuccessResponse(donation));
+      const responsePayload = {
+        ...donation,
+        previousDonationsCount: donation.previousDonationsCount ?? 0,
+        isReturningDonor: donation.isReturningDonor ?? false,
+        hasSecurityAccount: donation.hasSecurityAccount ?? false,
+      };
+
+      res.status(200).json(createSuccessResponse(responsePayload));
     } catch (err) {
       next(err);
     }

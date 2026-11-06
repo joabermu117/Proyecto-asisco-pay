@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import styles from './Navbar.module.css';
 import logoAsisco from '../../assets/logo-asiscoup.png';
+import { useAuth } from '../../features/auth/context/AuthContext.jsx';
 
 /**
  * Links de navegación principal hacia las diferentes vistas.
@@ -14,9 +15,13 @@ const NAV_LINKS = [
 
 /**
  * Barra de navegación principal de ASISCO.
- * Contiene el logo real (imagen), links de navegación interactivos y el botón de inicio de sesión.
+ * Contiene el logo real (imagen), links de navegación interactivos y el botón de inicio de sesión o menú de usuario.
  */
 const Navbar = () => {
+  const { isAuthenticated, user, donor, logout } = useAuth();
+  const displayName = donor?.nombre_razon_social || user?.nombre || 'Mi Perfil';
+  const firstName = displayName.split(' ')[0] || displayName;
+
   return (
     <header className={styles.navbar} role="banner">
       <div className={styles.container}>
@@ -43,15 +48,40 @@ const Navbar = () => {
           </ul>
         </nav>
 
-        {/* Botón Iniciar sesión */}
-        <button
-          type="button"
-          className={styles.loginButton}
-          id="navbar-iniciar-sesion"
-          aria-label="Iniciar sesión"
-        >
-          Iniciar sesión
-        </button>
+        {/* Estado de Sesión */}
+        {isAuthenticated ? (
+          <div className={styles.userMenu}>
+            <div className={styles.userBadge} title={user?.email || displayName}>
+              {firstName}
+            </div>
+            <Link
+              to="/mi-cuenta"
+              className={styles.accountButton}
+              id="navbar-mi-cuenta"
+              aria-label="Ir a Mi Cuenta"
+            >
+              Mi Cuenta
+            </Link>
+            <button
+              type="button"
+              className={styles.logoutButton}
+              id="navbar-cerrar-sesion"
+              aria-label="Cerrar sesión"
+              onClick={logout}
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        ) : (
+          <Link
+            to="/iniciar-sesion"
+            className={styles.loginButton}
+            id="navbar-iniciar-sesion"
+            aria-label="Iniciar sesión"
+          >
+            Iniciar sesión
+          </Link>
+        )}
       </div>
     </header>
   );

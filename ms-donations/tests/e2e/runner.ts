@@ -6,6 +6,8 @@
  *
  * Options:
  *   --tier=<1|2|3|4>    Run only tests for the specified tier
+ *   --suite=<all|auth|core> Run specific test suite (default: all)
+ *   --auth              Shortcut for --suite=auth
  *   --dry-run, -d       Verify test definitions and mock contracts without network requests
  *   --url=<baseUrl>     Target specific API base URL (default: http://localhost:3000)
  *   --verbose, -v       Enable detailed diagnostic output
@@ -16,15 +18,29 @@ import { tier1Tests } from './tier1-features.test.js';
 import { tier2Tests } from './tier2-boundaries.test.js';
 import { tier3Tests } from './tier3-combinations.test.js';
 import { tier4Tests } from './tier4-scenarios.test.js';
+import {
+  authSecurityTier1Tests,
+  authSecurityTier2Tests,
+  authSecurityTier3Tests,
+  authSecurityTier4Tests,
+  authSecurityAllTests,
+} from './auth_security.e2e.js';
 
 const allTests: TestCase[] = [
   ...tier1Tests,
+  ...authSecurityTier1Tests,
   ...tier2Tests,
+  ...authSecurityTier2Tests,
   ...tier3Tests,
+  ...authSecurityTier3Tests,
   ...tier4Tests,
+  ...authSecurityTier4Tests,
 ];
 
 async function checkServerHealth(baseUrl: string): Promise<boolean> {
+  if (process.env['DRY_RUN'] === 'true' || process.env['E2E_OFFLINE'] === 'true') {
+    return false;
+  }
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 2000);
@@ -48,8 +64,9 @@ async function main(): Promise<void> {
   console.log('============================================================');
   console.log(`Target URL:     ${config.baseUrl}`);
   console.log(`Dry-Run Mode:   ${config.dryRun ? 'ENABLED' : 'DISABLED'}`);
+  console.log(`Suite Filter:   ${config.suiteFilter ? config.suiteFilter.toUpperCase() : 'ALL (Core + Auth/Security)'}`);
   console.log(`Filter Tier:    ${config.targetTier ? `Tier ${config.targetTier}` : 'ALL (Tiers 1-4)'}`);
-  console.log(`Total Loaded:   ${allTests.length} tests`);
+  console.log(`Total Loaded:   ${allTests.length} tests (${authSecurityAllTests.length} Auth & Security)`);
   console.log('------------------------------------------------------------\n');
 
   let activeDryRun = config.dryRun;
@@ -66,9 +83,21 @@ async function main(): Promise<void> {
     }
   }
 
+  let candidateTests = allTests;
+  if (config.suiteFilter === 'auth') {
+    candidateTests = authSecurityAllTests;
+  } else if (config.suiteFilter === 'core') {
+    candidateTests = [
+      ...tier1Tests,
+      ...tier2Tests,
+      ...tier3Tests,
+      ...tier4Tests,
+    ];
+  }
+
   const selectedTests = config.targetTier
-    ? allTests.filter((t) => t.tier === config.targetTier)
-    : allTests;
+    ? candidateTests.filter((t) => t.tier === config.targetTier)
+    : candidateTests;
 
   const ctx: TestContext = {
     baseUrl: config.baseUrl,

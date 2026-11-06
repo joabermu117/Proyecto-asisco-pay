@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,6 +16,7 @@ import {
   getDocumentFilter,
 } from '../../../utils/inputFilters.js';
 import { redirectToWompiCheckout } from '../services/donationApi.js';
+import { useAuth } from '../../auth/context/AuthContext.jsx';
 
 /**
  * Página "Tus datos" (/donar/datos) — Paso 2 del flujo de donación.
@@ -23,6 +24,7 @@ import { redirectToWompiCheckout } from '../services/donationApi.js';
  * para impedir que el usuario ingrese puntos, espacios o formatos inválidos.
  */
 const DatosPage = () => {
+  const { isAuthenticated, donor, user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -61,6 +63,49 @@ const DatosPage = () => {
       acceptedTerms: Boolean(draft.acceptedTerms),
     },
   });
+
+  // Autocompletado si el usuario está autenticado
+  useEffect(() => {
+    if (isAuthenticated && (donor || user)) {
+      if (donor?.nombre_razon_social || user?.nombre) {
+        setValue('fullName', donor?.nombre_razon_social || user?.nombre || '', {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.tipo_documento) {
+        setValue('docType', donor.tipo_documento.toLowerCase(), {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.numero_documento) {
+        setValue('docNumber', donor.numero_documento, {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.correo || user?.email) {
+        setValue('email', donor?.correo || user?.email || '', {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.celular) {
+        setValue('phone', donor.celular, {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.ciudad) {
+        setValue('city', donor.ciudad, {
+          shouldValidate: true,
+        });
+      }
+      if (donor?.tipo_persona) {
+        setValue(
+          'donorType',
+          donor.tipo_persona === 'JURIDICA' ? 'empresa' : 'natural',
+          { shouldValidate: true }
+        );
+      }
+    }
+  }, [isAuthenticated, donor, user, setValue]);
 
   const donorType = watch('donorType');
   const docType = watch('docType');
