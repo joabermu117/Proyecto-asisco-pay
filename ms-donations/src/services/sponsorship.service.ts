@@ -151,6 +151,50 @@ export class SponsorshipService {
   }
 
   /**
+   * Updates sponsorship fields (cuota_mensual, dia_cobro, estado).
+   */
+  public async updateSponsorship(
+    id: string,
+    dto: {
+      cuota_mensual?: number | undefined;
+      dia_cobro?: number | undefined;
+      estado?: EstadoSuscripcion | undefined;
+    }
+  ): Promise<SponsorshipWithRelations> {
+    await this.getSponsorshipById(id);
+
+    const data: Prisma.SponsorshipUpdateInput = {};
+    if (dto.cuota_mensual !== undefined) {
+      if (dto.cuota_mensual <= 0) {
+        throw new BadRequestError('cuota_mensual must be greater than 0');
+      }
+      data.cuota_mensual = dto.cuota_mensual;
+    }
+    if (dto.dia_cobro !== undefined) {
+      if (dto.dia_cobro < 1 || dto.dia_cobro > 31) {
+        throw new BadRequestError('dia_cobro must be between 1 and 31');
+      }
+      data.dia_cobro = dto.dia_cobro;
+    }
+    if (dto.estado !== undefined) {
+      data.estado = dto.estado;
+      data.fecha_fin = dto.estado === EstadoSuscripcion.CANCELADA ? new Date() : null;
+    }
+
+    return this.db.sponsorship.update({
+      where: { id },
+      data,
+      include: {
+        donante: true,
+        donations: {
+          orderBy: { createdAt: 'desc' },
+          take: 12,
+        },
+      },
+    });
+  }
+
+  /**
    * Lists all active sponsorships for recurring billing execution.
    */
   public async listActiveSponsorships(): Promise<SponsorshipWithRelations[]> {

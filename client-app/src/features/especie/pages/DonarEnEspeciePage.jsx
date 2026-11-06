@@ -1,37 +1,11 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
 import s from '../../../styles/pageShared.module.css';
-
-/* ---- Íconos ---- */
-const ShirtIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.57a1 1 0 0 0 .99.86H6v10c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V10h2.15a1 1 0 0 0 .99-.86l.58-3.57a2 2 0 0 0-1.34-2.23z" />
-  </svg>
-);
-const BookIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-  </svg>
-);
-const BoxIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-    <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-    <line x1="12" y1="22.08" x2="12" y2="12" />
-  </svg>
-);
-const MonitorIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
-    <line x1="8" y1="21" x2="16" y2="21" />
-    <line x1="12" y1="17" x2="12" y2="21" />
-  </svg>
-);
+import {
+  ShirtIcon,
+  BookIcon,
+  BoxIcon,
+  MonitorIcon,
+} from '../../../components/ui/Icons.jsx';
 
 const ACCEPTED_ITEMS = [
   {
@@ -107,7 +81,7 @@ const DonarEnEspeciePage = () => (
           {ACCEPTED_ITEMS.map(({ id, Icon, title, desc }) => (
             <article key={id} className={s.card}>
               <div className={s.cardIconWrapper} aria-hidden="true">
-                <Icon />
+                <Icon size={24} strokeWidth={1.8} />
               </div>
               <h3 className={s.cardTitle}>{title}</h3>
               <p className={s.cardDesc}>{desc}</p>
@@ -143,7 +117,7 @@ const DonarEnEspeciePage = () => (
           Escríbenos y coordinamos todo para recibir tu aporte.
         </p>
         <a
-          href={`mailto:asisco.triunfos@gmail.com?subject=Donación en especie`}
+          href="mailto:asisco.triunfos@gmail.com?subject=Donación en especie"
           className={s.ctaBtn}
         >
           Escribir a la fundación →

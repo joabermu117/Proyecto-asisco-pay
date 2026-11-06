@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import styles from './HeroSection.module.css';
-import fotoAsisco from '../../../../assets/foto-asisco.jfif';
+import imagenHero from '../../../../assets/imagen-hero.jpg';
 
 /**
  * Sección hero de la landing page.
@@ -53,7 +53,7 @@ const HeroSection = () => {
 
         <div className={styles.imageCard}>
           <img
-            src={fotoAsisco}
+            src={imagenHero}
             alt="Participantes de ASISCO durante una actividad al aire libre"
           />
         </div>

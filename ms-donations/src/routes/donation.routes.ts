@@ -58,5 +58,29 @@ donationRouter.patch('/:id/delivery-status', (req, res, next) =>
   donationController.updateDeliveryStatus(req, res, next)
 );
 
+/**
+ * PUT /api/donations/:id
+ * Updates a donation record by ID.
+ */
+donationRouter.put('/:id', (req, res, next) =>
+  donationController.updateDonation(req, res, next)
+);
+
+/**
+ * PATCH /api/donations/:id
+ * Partially updates a donation record by ID.
+ */
+donationRouter.patch('/:id', (req, res, next) =>
+  donationController.updateDonation(req, res, next)
+);
+
+/**
+ * DELETE /api/donations/:id
+ * Deletes a donation record by ID.
+ */
+donationRouter.delete('/:id', (req, res, next) =>
+  donationController.deleteDonation(req, res, next)
+);
+
 export { donationRouter };
 export default donationRouter;

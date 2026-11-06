@@ -1,13 +1,6 @@
 import React from 'react';
 import styles from './DonationStepper.module.css';
-
-/** Ícono de check para pasos completados */
-const CheckIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-);
+import { CheckIcon } from '../ui/Icons.jsx';
 
 /**
  * Indicador de pasos del flujo de donación.
@@ -25,7 +18,7 @@ const DonationStepper = ({ currentStep = 1 }) => {
     <nav className={styles.stepper} aria-label="Pasos de donación">
       {STEPS.map((step, index) => {
         const isCompleted = step.id < currentStep;
-        const isActive    = step.id === currentStep;
+        const isActive = step.id === currentStep;
 
         return (
           <React.Fragment key={step.id}>
@@ -34,7 +27,7 @@ const DonationStepper = ({ currentStep = 1 }) => {
               aria-current={isActive ? 'step' : undefined}
             >
               <span className={styles.circle}>
-                {isCompleted ? <CheckIcon /> : step.id}
+                {isCompleted ? <CheckIcon size={14} strokeWidth={3} /> : step.id}
               </span>
               <span className={styles.label}>{step.label}</span>
             </div>

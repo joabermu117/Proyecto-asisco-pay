@@ -1,0 +1,92 @@
+.asisco-donors-dir-page {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.asisco-donors-dir-page__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.asisco-donors-dir-page__title {
+  font-size: 1.9rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.asisco-donors-dir-page__subtitle {
+  font-size: 0.94rem;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+.asisco-donors-dir-page__kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+
+.asisco-donor-history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+
+.asisco-donor-history__summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.asisco-donor-history__stat {
+  background-color: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.asisco-donor-history__stat-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.asisco-donor-history__stat-value {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.asisco-donor-history__section-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+@media (max-width: 1100px) {
+  .asisco-donors-dir-page__kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .asisco-donor-history__summary {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .asisco-donors-dir-page__kpis {
+    grid-template-columns: 1fr;
+  }
+}

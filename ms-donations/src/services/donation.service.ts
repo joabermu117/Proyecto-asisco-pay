@@ -647,6 +647,109 @@ export class DonationService {
 
     return this.getDonationByReference(reference);
   }
+
+  /**
+   * Updates an existing donation record (amount, description, transaction status, delivery status, certificate flag).
+   * If status transitions to APROBADA or ENTREGADA, ensures certificates exist when requested.
+   */
+  public async updateDonation(
+    id: string,
+    dto: {
+      monto?: number | null | undefined;
+      descripcion_especie?: string | null | undefined;
+      estado_transaccion?: EstadoTransaccion | undefined;
+      estado_entrega?: EstadoEntrega | null | undefined;
+      requiere_certificado?: boolean | undefined;
+      medio_pago?: string | null | undefined;
+    }
+  ): Promise<DonationWithRelations> {
+    const existing = await this.getDonationById(id);
+
+    const data: Prisma.DonationUpdateInput = {};
+    if (dto.monto !== undefined) data.monto = dto.monto;
+    if (dto.descripcion_especie !== undefined) data.descripcion_especie = dto.descripcion_especie;
+    if (dto.estado_transaccion !== undefined) data.estado_transaccion = dto.estado_transaccion;
+    if (dto.estado_entrega !== undefined) data.estado_entrega = dto.estado_entrega;
+    if (dto.requiere_certificado !== undefined) data.requiere_certificado = dto.requiere_certificado;
+    if (dto.medio_pago !== undefined) data.medio_pago = dto.medio_pago;
+
+    const updated = await this.db.donation.update({
+      where: { id },
+      data,
+      include: {
+        donante: true,
+        iniciativa: true,
+        suscripcion: true,
+        certificates: {
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    const isApprovedOrDelivered =
+      updated.estado_transaccion === EstadoTransaccion.APROBADA ||
+      updated.estado_transaccion === EstadoTransaccion.ENTREGADA;
+
+    if (isApprovedOrDelivered) {
+      const existingCerts = updated.certificates ?? [];
+      const hasReceipt = existingCerts.some(
+        (c) => c.tipo_certificado === TipoCertificado.COMPROBANTE_PAGO
+      );
+      if (!hasReceipt && updated.tipo !== TipoDonacion.EN_ESPECIE) {
+        const certNumber = `CERT-${Date.now()}-${updated.referencia.slice(-6).toUpperCase()}`;
+        await this.db.donationCertificate.create({
+          data: {
+            donacion_id: updated.id,
+            donante_id: updated.donante_id,
+            tipo_certificado: TipoCertificado.COMPROBANTE_PAGO,
+            numero_consecutivo: certNumber,
+            url_archivo: null,
+            firmado_por_contador: false,
+            fecha_emision: new Date(),
+          },
+        });
+      }
+
+      const hasTaxCert = existingCerts.some(
+        (c) => c.tipo_certificado === TipoCertificado.CERTIFICADO_TRIBUTARIO
+      );
+      if (updated.requiere_certificado && !hasTaxCert) {
+        const taxCertNumber = `TRIB-${Date.now()}-${updated.referencia.slice(-6).toUpperCase()}`;
+        await this.db.donationCertificate.create({
+          data: {
+            donacion_id: updated.id,
+            donante_id: updated.donante_id,
+            tipo_certificado: TipoCertificado.CERTIFICADO_TRIBUTARIO,
+            numero_consecutivo: taxCertNumber,
+            url_archivo: null,
+            firmado_por_contador: false,
+            fecha_emision: new Date(),
+          },
+        });
+      }
+    }
+
+    return this.getDonationById(existing.id);
+  }
+
+  /**
+   * Deletes a donation record by ID along with its dependent certificates and messages.
+   */
+  public async deleteDonation(id: string): Promise<Donation> {
+    await this.getDonationById(id);
+
+    await this.db.donationCertificate.deleteMany({
+      where: { donacion_id: id },
+    });
+
+    await this.db.contributorMessage.deleteMany({
+      where: { donacion_id: id },
+    });
+
+    return this.db.donation.delete({
+      where: { id },
+    });
+  }
 }
 
 export const donationService = new DonationService();

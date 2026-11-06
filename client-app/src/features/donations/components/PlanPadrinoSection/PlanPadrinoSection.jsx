@@ -2,25 +2,8 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import styles from './PlanPadrinoSection.module.css';
 import { PLAN_PADRINO_BENEFITS } from '../../constants/donationOptions.js';
-import fotoPadrinos from '../../../../assets/padrinos.jpg';
-
-/** Ícono de check blanco sobre fondo verde */
-const CheckIcon = () => (
-  <span className={styles.checkIcon} aria-hidden="true">
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="white"
-      strokeWidth="3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
-  </span>
-);
+import { CheckIcon } from '../../../../components/ui/Icons.jsx';
+import imagenPadrino from '../../../../assets/imagen-padrino.jpg';
 
 /**
  * Sección que presenta el Plan Padrino (donación mensual recurrente).
@@ -61,7 +44,9 @@ const PlanPadrinoSection = () => {
           <ul className={styles.benefitsList} role="list">
             {PLAN_PADRINO_BENEFITS.map((benefit, index) => (
               <li key={index} className={styles.benefitItem}>
-                <CheckIcon />
+                <span className={styles.checkIcon} aria-hidden="true">
+                  <CheckIcon size={12} stroke="white" strokeWidth={3} />
+                </span>
                 <span className={styles.benefitText}>{benefit}</span>
               </li>
             ))}
@@ -79,7 +64,7 @@ const PlanPadrinoSection = () => {
 
         <div className={styles.imageCard}>
           <img
-            src={fotoPadrinos}
+            src={imagenPadrino}
             alt="Participantes de ASISCO reunidos durante una actividad al aire libre"
           />
         </div>

@@ -140,34 +140,71 @@ export const donorStepSchema = z
 
 /**
  * Esquema Zod para el modal administrativo de registro manual de donación.
+ * Alineado con el contrato real de POST /api/donations (MONETARIA, RECURRENTE_PADRINO, EN_ESPECIE).
  */
-export const adminRegisterDonationSchema = z.object({
-  nombre: z
-    .string()
-    .trim()
-    .min(3, 'Ingresa el nombre completo o razón social (mínimo 3 caracteres).')
-    .max(150, 'Máximo 150 caracteres.')
-    .regex(
-      /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑüÜ\s.,&-]+$/,
-      'Contiene caracteres no válidos.'
-    ),
-  correo: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .email('Ingresa un correo electrónico válido.'),
-  documento: z
-    .string()
-    .trim()
-    .regex(
-      /^\d{6,10}(-\d)?$/,
-      'Ingresa entre 6 y 10 dígitos sin puntos (opcional guion de NIT).'
-    ),
-  monto: z.coerce
-    .number({
-      error: 'Ingresa un monto numérico válido.',
-    })
-    .int('El monto debe ser un número entero.')
-    .min(MIN_DONATION_AMOUNT, `El monto mínimo es $${MIN_DONATION_AMOUNT.toLocaleString('es-CO')}.`),
-  tipo: z.enum(['padrino', 'bono', 'unica']),
-});
+export const adminRegisterDonationSchema = z
+  .object({
+    tipoPersona: z.enum(['NATURAL', 'JURIDICA']),
+    tipoDocumento: z.enum(['CC', 'NIT', 'CE', 'PP']),
+    nombre: z
+      .string()
+      .trim()
+      .min(3, 'Ingresa el nombre completo o razón social (mínimo 3 caracteres).')
+      .max(150, 'Máximo 150 caracteres.')
+      .regex(
+        /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑüÜ\s.,&-]+$/,
+        'Contiene caracteres no válidos.'
+      ),
+    correo: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email('Ingresa un correo electrónico válido.'),
+    documento: z
+      .string()
+      .trim()
+      .min(4, 'Ingresa un número de documento válido.')
+      .max(20, 'Máximo 20 caracteres.')
+      .regex(
+        /^[A-Za-z0-9-]+$/,
+        'Ingresa el documento sin puntos ni espacios.'
+      ),
+    celular: z
+      .string()
+      .trim()
+      .regex(
+        /^\d{7,15}$/,
+        'Ingresa un número de contacto válido (7 a 15 dígitos).'
+      ),
+    ciudad: z
+      .string()
+      .trim()
+      .min(2, 'Ingresa la ciudad del donante.')
+      .max(100, 'Máximo 100 caracteres.'),
+    tipo: z.enum(['MONETARIA', 'RECURRENTE_PADRINO', 'EN_ESPECIE']),
+    monto: z.string().optional(),
+    descripcionEspecie: z.string().optional(),
+    medioPago: z.string().optional(),
+    requiereCertificado: z.boolean().default(true),
+  })
+  .superRefine((data, ctx) => {
+    if (data.tipo === 'EN_ESPECIE') {
+      const desc = (data.descripcionEspecie || '').trim();
+      if (desc.length < 5) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['descripcionEspecie'],
+          message: 'Describe los bienes donados (mínimo 5 caracteres).',
+        });
+      }
+    } else {
+      const numMonto = Number(data.monto || 0);
+      if (!Number.isInteger(numMonto) || numMonto < MIN_DONATION_AMOUNT) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['monto'],
+          message: `El monto mínimo es $${MIN_DONATION_AMOUNT.toLocaleString('es-CO')} COP.`,
+        });
+      }
+    }
+  });
