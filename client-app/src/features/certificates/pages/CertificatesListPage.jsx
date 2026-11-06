@@ -9,25 +9,51 @@ import { CERTIFICATE_FILTER_TABS } from '../data/certificatesMock.js';
 import './CertificatesListPage.css';
 
 const CertificatesListPage = ({
-  certificates,
+  certificates = [],
+  isLoading = false,
   onSelectCertificateToIssue,
+  onSignCertificate,
+  onDeleteCertificate,
   onNewCertificate,
   onGenerateAnnualPadrinos,
 }) => {
   const [activeFilter, setActiveFilter] = useState('todos');
   const [searchQuery, setSearchQuery] = useState('');
 
+  const kpis = useMemo(() => {
+    const porEmitir = certificates.filter(
+      (c) => c.estado === 'por-emitir'
+    ).length;
+    const enFirma = certificates.filter((c) => c.estado === 'en-firma').length;
+    const expedidos = certificates.filter((c) => c.estado === 'enviado').length;
+    const withConsecutivo = certificates.find(
+      (c) => c.numero || c.consecutivo_anual
+    );
+    const ultimoConsecutivo =
+      withConsecutivo?.numero ||
+      withConsecutivo?.consecutivo_anual ||
+      `00${certificates.length}-${new Date().getFullYear()}`;
+
+    return { porEmitir, enFirma, expedidos, ultimoConsecutivo };
+  }, [certificates]);
+
   const filteredCertificates = useMemo(() => {
     return certificates.filter((cert) => {
-      const matchesTab = activeFilter === 'todos' || cert.estado === activeFilter;
+      const matchesTab =
+        activeFilter === 'todos' || cert.estado === activeFilter;
       const query = searchQuery.trim().toLowerCase();
       if (!query) return matchesTab;
 
+      const donante = (cert.donante || '').toLowerCase();
+      const docMasked = (cert.documentoMasked || '').toLowerCase();
+      const docCompleto = (cert.documentoCompleto || '').toLowerCase();
+      const numero = (cert.numero || cert.consecutivo_anual || '').toLowerCase();
+
       const matchesSearch =
-        cert.donante.toLowerCase().includes(query) ||
-        cert.documentoMasked.toLowerCase().includes(query) ||
-        cert.documentoCompleto.toLowerCase().includes(query) ||
-        (cert.numero && cert.numero.toLowerCase().includes(query));
+        donante.includes(query) ||
+        docMasked.includes(query) ||
+        docCompleto.includes(query) ||
+        numero.includes(query);
 
       return matchesTab && matchesSearch;
     });
@@ -40,7 +66,8 @@ const CertificatesListPage = ({
         <div className="asisco-certs-page__title-group">
           <h1 className="asisco-certs-page__title">Certificados de donación</h1>
           <p className="asisco-certs-page__subtitle">
-            Los expide el revisor fiscal según la Ley 1819 de 2016.
+            Los expide el revisor fiscal según la Ley 1819 de 2016
+            (DonationCertificate).
           </p>
         </div>
 
@@ -62,12 +89,31 @@ const CertificatesListPage = ({
         </div>
       </header>
 
-      {/* Tarjetas de métricas KPI */}
-      <section className="asisco-certs-page__kpis" aria-label="Resumen de certificados">
-        <KpiCard value="5" label="Por emitir" tone="amber" />
-        <KpiCard value="2" label="En firma del revisor fiscal" tone="primary" />
-        <KpiCard value="12" label="Expedidos en 2026" tone="default" />
-        <KpiCard value="012-2026" label="Último consecutivo" tone="default" />
+      {/* Tarjetas de métricas KPI dinámicas */}
+      <section
+        className="asisco-certs-page__kpis"
+        aria-label="Resumen de certificados"
+      >
+        <KpiCard
+          value={String(kpis.porEmitir)}
+          label="Por emitir"
+          tone="amber"
+        />
+        <KpiCard
+          value={String(kpis.enFirma)}
+          label="En firma del revisor fiscal"
+          tone="primary"
+        />
+        <KpiCard
+          value={String(kpis.expedidos)}
+          label={`Expedidos en ${new Date().getFullYear()}`}
+          tone="teal"
+        />
+        <KpiCard
+          value={kpis.ultimoConsecutivo}
+          label="Último consecutivo"
+          tone="default"
+        />
       </section>
 
       {/* Barra de filtros y búsqueda */}
@@ -80,7 +126,7 @@ const CertificatesListPage = ({
         <SearchInput
           value={searchQuery}
           onChange={setSearchQuery}
-          placeholder="Buscar donante o documento"
+          placeholder="Buscar donante, documento o consecutivo..."
         />
       </section>
 
@@ -88,7 +134,10 @@ const CertificatesListPage = ({
       <section className="asisco-certs-page__table-section">
         <CertificatesTable
           certificates={filteredCertificates}
+          isLoading={isLoading}
           onActionClick={onSelectCertificateToIssue}
+          onSignCertificate={onSignCertificate}
+          onDeleteCertificate={onDeleteCertificate}
         />
       </section>
     </div>

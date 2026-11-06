@@ -1,0 +1,274 @@
+.asisco-messages-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.asisco-messages-page__header {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .asisco-messages-page__header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.asisco-messages-page__header-actions {
+  display: flex;
+  gap: 0.65rem;
+}
+
+.asisco-messages-page__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--color-border, #e2e8f0);
+  padding-bottom: 0.75rem;
+}
+
+.asisco-messages-page__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius-md, 0.5rem);
+  border: 1px solid var(--color-border, #e2e8f0);
+  background-color: var(--color-surface, #ffffff);
+  color: var(--color-text-secondary, #475569);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.asisco-messages-page__tab:hover {
+  border-color: var(--color-primary, #094c79);
+  color: var(--color-primary, #094c79);
+}
+
+.asisco-messages-page__tab.is-active {
+  background-color: var(--color-primary, #094c79);
+  border-color: var(--color-primary, #094c79);
+  color: #ffffff;
+}
+
+.asisco-messages-page__tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.asisco-messages-page__kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(1, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 640px) {
+  .asisco-messages-page__kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1100px) {
+  .asisco-messages-page__kpi-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.asisco-messages-page__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.asisco-messages-page__subject-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  max-width: 340px;
+}
+
+.asisco-messages-page__subject {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text-primary, #0f172a);
+}
+
+.asisco-messages-page__snippet {
+  font-size: 0.76rem;
+  color: var(--color-text-muted, #64748b);
+}
+
+/* Bull Board Panel */
+.asisco-bullboard-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.asisco-bullboard-panel__banner {
+  background-color: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: var(--radius-xl, 1rem);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.asisco-bullboard-panel__badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--color-primary, #094c79);
+  background-color: rgba(9, 76, 121, 0.08);
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  margin-bottom: 0.5rem;
+}
+
+.asisco-bullboard-panel__title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--color-text-primary, #0f172a);
+  margin: 0 0 0.4rem 0;
+}
+
+.asisco-bullboard-panel__desc {
+  font-size: 0.86rem;
+  color: var(--color-text-secondary, #475569);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.asisco-bullboard-panel__url-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.asisco-bullboard-panel__url-row .asisco-modal__input {
+  flex: 1;
+  min-width: 240px;
+}
+
+.asisco-bullboard-panel__ext-link {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--color-primary, #094c79);
+  text-decoration: none;
+}
+
+.asisco-bullboard-panel__ext-link:hover {
+  text-decoration: underline;
+}
+
+.asisco-bullboard-panel__queues-grid {
+  display: grid;
+  grid-template-columns: repeat(1, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 900px) {
+  .asisco-bullboard-panel__queues-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.asisco-bullboard-queue-card {
+  background-color: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: var(--radius-lg, 0.75rem);
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.asisco-bullboard-queue-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.asisco-bullboard-queue-card__name {
+  font-family: monospace;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--color-primary, #094c79);
+}
+
+.asisco-bullboard-queue-card__desc {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary, #475569);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.asisco-bullboard-queue-card__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--color-border, #e2e8f0);
+  font-size: 0.75rem;
+  color: var(--color-text-muted, #64748b);
+}
+
+.asisco-bullboard-panel__iframe-wrap {
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: var(--radius-xl, 1rem);
+  overflow: hidden;
+  background-color: #ffffff;
+  height: 560px;
+}
+
+.asisco-bullboard-panel__iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+/* Message detail modal */
+.asisco-message-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.asisco-message-detail__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.asisco-message-detail__date {
+  font-size: 0.78rem;
+  color: var(--color-text-muted, #64748b);
+}
+
+.asisco-message-detail__body {
+  white-space: pre-wrap;
+  background-color: var(--color-background, #f8fafc);
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: var(--radius-md, 0.5rem);
+  padding: 1rem;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--color-text-primary, #0f172a);
+}

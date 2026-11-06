@@ -1,6 +1,16 @@
 .asisco-cert-table-wrapper {
   width: 100%;
   overflow-x: auto;
+  container-type: inline-size;
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+}
+
+.asisco-cert-table-wrapper:focus-visible {
+  outline: 2px solid var(--color-primary, #094c79);
+  outline-offset: 2px;
 }
 
 .asisco-cert-table {
@@ -10,18 +20,21 @@
 }
 
 .asisco-cert-table thead th {
-  padding: 10px 20px 14px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--bg-surface);
+  padding: 12px 20px 14px;
   font-size: 0.76rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .asisco-cert-table tbody {
   background-color: var(--bg-surface);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-xs);
 }
 
 .asisco-cert-table tbody tr {
@@ -38,16 +51,25 @@
   background-color: var(--bg-row-hover);
 }
 
-.asisco-cert-table tbody td {
-  padding: 18px 20px;
+.asisco-cert-table tbody td,
+.asisco-cert-table tbody th {
+  padding: 16px 20px;
   font-size: 0.92rem;
   color: var(--text-primary);
   vertical-align: middle;
+  font-weight: 400;
+}
+
+.asisco-cert-table tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: inherit;
 }
 
 .asisco-cert-table__num {
   color: var(--text-primary);
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
   width: 120px;
 }
@@ -77,7 +99,7 @@
 }
 
 .asisco-cert-table__value {
-  font-weight: 500;
+  font-weight: 600;
   min-width: 140px;
 }
 
@@ -90,8 +112,15 @@
 }
 
 .asisco-cert-table__action {
-  width: 95px;
+  min-width: 160px;
   text-align: left;
+}
+
+.asisco-cert-table__action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
 }
 
 .asisco-cert-table__empty {

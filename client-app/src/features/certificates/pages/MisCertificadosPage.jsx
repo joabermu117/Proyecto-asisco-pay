@@ -2,13 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import s from '../../../styles/pageShared.module.css';
 import styles from './MisCertificadosPage.module.css';
-
-const ShieldIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-  </svg>
-);
+import { ShieldIcon } from '../../../components/ui/Icons.jsx';
 
 /**
  * Página "Mis certificados" (/mis-certificados).
@@ -35,7 +29,7 @@ const MisCertificadosPage = () => {
           <div className={styles.searchCard}>
             <div className={styles.searchHeader}>
               <div className={styles.shieldIcon}>
-                <ShieldIcon />
+                <ShieldIcon size={20} strokeWidth={1.8} />
               </div>
               <div>
                 <h2 className={styles.searchTitle}>Inicia sesión para consultar tus certificados</h2>
@@ -53,11 +47,11 @@ const MisCertificadosPage = () => {
                 <strong>comprobante de pago inmediato</strong> directamente al finalizar el proceso,
                 y recibirás tu certificado tributario firmado en tu correo electrónico registrado.
               </p>
-              <div style={{ marginTop: '20px', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                <Link to="/donar" className={styles.searchBtn} style={{ textDecoration: 'none' }}>
+              <div className={styles.actionsRow}>
+                <Link to="/donar" className={styles.searchBtn}>
                   Hacer una donación
                 </Link>
-                <Link to="/" className={styles.resetBtn} style={{ textDecoration: 'none' }}>
+                <Link to="/" className={styles.resetBtn}>
                   Volver al inicio
                 </Link>
               </div>

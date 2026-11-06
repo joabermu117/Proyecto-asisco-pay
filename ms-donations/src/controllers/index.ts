@@ -6,6 +6,11 @@ export {
 } from './donation.controller.js';
 
 export {
+  DonorController,
+  donorController,
+} from './donor.controller.js';
+
+export {
   SponsorshipController,
   sponsorshipController,
 } from './sponsorship.controller.js';

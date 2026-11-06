@@ -31,6 +31,17 @@ export {
 } from './donation.service.js';
 
 export type {
+  DonorWithHistory,
+  DonorFilterDTO,
+  UpdateDonorDTO,
+} from './donor.service.js';
+
+export {
+  DonorService,
+  donorService,
+} from './donor.service.js';
+
+export type {
   SponsorshipWithRelations,
 } from './sponsorship.service.js';
 

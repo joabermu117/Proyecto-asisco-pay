@@ -214,11 +214,121 @@ export class DonationController {
     }
   };
 
+  /**
+   * PUT / PATCH /api/donations/:id
+   * Updates an existing donation record.
+   */
+  public updateDonation = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Donation ID parameter is required');
+      }
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const dto: {
+        monto?: number | null | undefined;
+        descripcion_especie?: string | null | undefined;
+        estado_transaccion?: EstadoTransaccion | undefined;
+        estado_entrega?: EstadoEntrega | null | undefined;
+        requiere_certificado?: boolean | undefined;
+        medio_pago?: string | null | undefined;
+      } = {};
+
+      if (body['monto'] !== undefined) {
+        if (body['monto'] === null) {
+          dto.monto = null;
+        } else {
+          const num = Number(body['monto']);
+          if (isNaN(num) || num < 0) {
+            throw new BadRequestError('monto must be a valid non-negative number');
+          }
+          dto.monto = num;
+        }
+      }
+
+      if (body['descripcion_especie'] !== undefined) {
+        dto.descripcion_especie =
+          typeof body['descripcion_especie'] === 'string'
+            ? body['descripcion_especie'].trim()
+            : null;
+      }
+
+      if (typeof body['estado_transaccion'] === 'string') {
+        const upperTx = body['estado_transaccion'].trim().toUpperCase();
+        if (!Object.values(EstadoTransaccion).includes(upperTx as EstadoTransaccion)) {
+          throw new BadRequestError(
+            `estado_transaccion must be one of: ${Object.values(EstadoTransaccion).join(', ')}`
+          );
+        }
+        dto.estado_transaccion = upperTx as EstadoTransaccion;
+      }
+
+      if (body['estado_entrega'] !== undefined) {
+        if (body['estado_entrega'] === null) {
+          dto.estado_entrega = null;
+        } else if (typeof body['estado_entrega'] === 'string') {
+          const upperDel = body['estado_entrega'].trim().toUpperCase();
+          if (!Object.values(EstadoEntrega).includes(upperDel as EstadoEntrega)) {
+            throw new BadRequestError(
+              `estado_entrega must be one of: ${Object.values(EstadoEntrega).join(', ')}`
+            );
+          }
+          dto.estado_entrega = upperDel as EstadoEntrega;
+        }
+      }
+
+      if (typeof body['requiere_certificado'] === 'boolean') {
+        dto.requiere_certificado = body['requiere_certificado'];
+      }
+
+      if (body['medio_pago'] !== undefined) {
+        dto.medio_pago =
+          typeof body['medio_pago'] === 'string' && body['medio_pago'].trim()
+            ? body['medio_pago'].trim()
+            : null;
+      }
+
+      const updated = await this.service.updateDonation(id.trim(), dto);
+      res.status(200).json(createSuccessResponse(updated));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * DELETE /api/donations/:id
+   * Deletes a donation by ID.
+   */
+  public deleteDonation = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Donation ID parameter is required');
+      }
+
+      const deleted = await this.service.deleteDonation(id.trim());
+      res.status(200).json(createSuccessResponse(deleted));
+    } catch (err) {
+      next(err);
+    }
+  };
+
   // Aliases for spec conformance
   public list = this.listDonations;
   public create = this.createDonation;
   public getByReference = this.getDonationByReference;
   public getById = this.getDonationById;
+  public update = this.updateDonation;
+  public delete = this.deleteDonation;
 }
 
 export const donationController = new DonationController();

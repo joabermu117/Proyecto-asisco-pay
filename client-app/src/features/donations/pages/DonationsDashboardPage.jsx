@@ -1,65 +1,138 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Badge from '../../../components/ui/Badge.jsx';
 import Button from '../../../components/ui/Button.jsx';
-import KpiCard from '../../../components/ui/KpiCard.jsx';
+import SearchInput from '../../../components/ui/SearchInput.jsx';
 import {
   CertificateIcon,
-  DollarIcon,
-  HeartIcon,
+  ChatBubbleIcon,
+  ChevronDownIcon,
   LockIcon,
   PlusIcon,
-  TargetIcon,
-  UsersIcon,
 } from '../../../components/ui/Icons.jsx';
 import DonationCategoryTabs from '../components/DonationCategoryTabs.jsx';
-import AnnualGoalProgress from '../components/AnnualGoalProgress.jsx';
-import DonorsTable from '../components/DonorsTable.jsx';
-import {
-  ContactDonorModal,
-  RegisterDonationModal,
-} from '../components/DonorActionModals.jsx';
-import {
-  ANNUAL_GOAL_DATA,
-  DONATIONS_KPIS,
-  INITIAL_INKIND_DONATIONS,
-  INITIAL_SERVICES_OFFERED,
-} from '../data/donationsMock.js';
+import { INITIAL_SERVICES_OFFERED } from '../data/donationsMock.js';
 import './DonationsDashboardPage.css';
+import '../components/DonorsTable.css';
 
-const KPI_ICONS = {
-  dollar: <DollarIcon size={20} />,
-  users: <UsersIcon size={20} />,
-  heart: <HeartIcon size={20} />,
-  target: <TargetIcon size={20} />,
+const DELIVERY_STATUS_OPTIONS = [
+  { value: 'PENDIENTE_ENTREGA', label: 'Pendiente de entrega' },
+  { value: 'PENDIENTE_RECEPCION', label: 'Pendiente de recepción' },
+  { value: 'RECIBIDO', label: 'Recibido en sede' },
+  { value: 'VERIFICADO', label: 'Verificado' },
+  { value: 'ENTREGADO_COMUNIDAD', label: 'Entregado a comunidad' },
+  { value: 'CANCELADO', label: 'Cancelado' },
+];
+
+const getInitials = (name = '') => {
+  const words = String(name).trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return String(name).slice(0, 2).toUpperCase() || 'AS';
+};
+
+const formatCop = (val) => `$ ${Number(val || 0).toLocaleString('es-CO')}`;
+
+const formatDate = (dateStr) => {
+  if (!dateStr) return '—';
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return String(dateStr);
+  return d.toLocaleDateString('es-CO', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 };
 
 const DonationsDashboardPage = ({
   activeCategoryTab = 'monetarias',
   onChangeCategoryTab,
-  donors,
-  onAddDonor,
+  donations = [],
+  loading = false,
+  onOpenRegisterModal,
+  onOpenContactModal,
   onNavigateToCertificates,
   onIssueCertificateFromDonor,
-  onNotify,
-  initialDonorTypeFilter = 'todos',
+  onApproveDonation,
+  onUpdateInKindDelivery,
+  onDeleteDonation,
 }) => {
-  const [selectedDonorForMessage, setSelectedDonorForMessage] = useState(null);
-  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('todos');
+  const [statusFilter, setStatusFilter] = useState('todos');
+
+  const monetaryDonations = useMemo(() => {
+    return donations.filter(
+      (d) => d.tipo === 'MONETARIA' || d.tipo === 'RECURRENTE_PADRINO'
+    );
+  }, [donations]);
+
+  const inKindDonations = useMemo(() => {
+    return donations.filter((d) => d.tipo === 'EN_ESPECIE');
+  }, [donations]);
+
+  const filteredMonetary = useMemo(() => {
+    return monetaryDonations.filter((item) => {
+      const matchesType = typeFilter === 'todos' || item.tipo === typeFilter;
+      const matchesStatus =
+        statusFilter === 'todos' || item.estado_transaccion === statusFilter;
+      const q = search.trim().toLowerCase();
+      if (!q) return matchesType && matchesStatus;
+
+      const donorName = (item.donante?.nombre_razon_social || '').toLowerCase();
+      const donorEmail = (item.donante?.correo || '').toLowerCase();
+      const donorDoc = (item.donante?.numero_documento || '').toLowerCase();
+      const ref = (item.referencia || '').toLowerCase();
+
+      return (
+        matchesType &&
+        matchesStatus &&
+        (donorName.includes(q) ||
+          donorEmail.includes(q) ||
+          donorDoc.includes(q) ||
+          ref.includes(q))
+      );
+    });
+  }, [monetaryDonations, search, typeFilter, statusFilter]);
+
+  const totalFilteredAmount = useMemo(() => {
+    return filteredMonetary
+      .filter((d) => d.estado_transaccion === 'APROBADA')
+      .reduce((acc, item) => acc + Number(item.monto || 0), 0);
+  }, [filteredMonetary]);
+
+  const renderTransactionBadge = (status) => {
+    if (status === 'APROBADA' || status === 'ENTREGADA') {
+      return (
+        <Badge variant="activo" showDot>
+          Aprobada
+        </Badge>
+      );
+    }
+    if (status === 'RECHAZADA' || status === 'ANULADA') {
+      return <Badge variant="neutral">{status === 'ANULADA' ? 'Anulada' : 'Rechazada'}</Badge>;
+    }
+    return (
+      <Badge variant="pendiente" showDot>
+        Pendiente
+      </Badge>
+    );
+  };
 
   return (
     <div className="asisco-donations-page">
-      {/* Encabezado administrativo con llamados a la acción */}
+      {/* Encabezado administrativo */}
       <header className="asisco-donations-page__header">
         <div className="asisco-donations-page__title-group">
           <div className="asisco-donations-page__badge-row">
             <span className="asisco-donations-page__private-pill">
               <LockIcon size={13} />
-              <span>Panel Privado</span>
+              <span>Gestión Transaccional</span>
             </span>
           </div>
-          <h1 className="asisco-donations-page__title">Dashboard Administrativo</h1>
+          <h1 className="asisco-donations-page__title">Donaciones y Aportes</h1>
           <p className="asisco-donations-page__subtitle">
-            Asociación de Interés Social Comunitario · Actualizado 25 de octubre de 2026
+            Control centralizado de donaciones monetarias, aportes en especie y ofrecimientos de voluntariado
           </p>
         </div>
 
@@ -74,136 +147,397 @@ const DonationsDashboardPage = ({
           <Button
             variant="primary"
             icon={<PlusIcon size={17} />}
-            onClick={() => setIsRegisterModalOpen(true)}
+            onClick={onOpenRegisterModal}
           >
             Registrar donación
           </Button>
         </div>
       </header>
 
-      {/* Pestañas de categorías (Donaciones Monetarias, En Especie, Servicios Ofrecidos) */}
+      {/* Pestañas de categorías */}
       <DonationCategoryTabs
         activeTab={activeCategoryTab}
         onChangeTab={onChangeCategoryTab}
+        counts={{
+          monetarias: monetaryDonations.length,
+          especie: inKindDonations.length,
+          servicios: INITIAL_SERVICES_OFFERED.length,
+        }}
       />
 
-      {/* Indicadores clave (KPIs) */}
-      <section
-        className="asisco-donations-page__kpis"
-        aria-label="Indicadores de impacto y recaudación"
-      >
-        {DONATIONS_KPIS.map((kpi) => (
-          <KpiCard
-            key={kpi.id}
-            value={kpi.value}
-            label={kpi.label}
-            sublabel={kpi.sublabel}
-            tone={kpi.tone}
-            icon={KPI_ICONS[kpi.iconType]}
-          />
-        ))}
-      </section>
-
-      {/* Barra de Progreso Meta Anual */}
-      <AnnualGoalProgress goalData={ANNUAL_GOAL_DATA} />
-
-      {/* Contenido dinámico según la pestaña activa */}
+      {/* Pestaña 1: Donaciones Monetarias y Recurrentes */}
       {activeCategoryTab === 'monetarias' && (
-        <DonorsTable
-          key={initialDonorTypeFilter}
-          donors={donors}
-          initialTypeFilter={initialDonorTypeFilter}
-          onMessageDonor={(donor) => setSelectedDonorForMessage(donor)}
-          onIssueCertificateForDonor={onIssueCertificateFromDonor}
-        />
-      )}
-
-      {activeCategoryTab === 'especie' && (
-        <section className="asisco-donors-card" aria-label="Donaciones en Especie">
+        <section className="asisco-donors-card" aria-labelledby="monetary-donations-heading">
           <div className="asisco-donors-card__header">
             <div className="asisco-donors-card__title-block">
-              <h2 className="asisco-donors-card__title">Donaciones en Especie Registradas</h2>
+              <h2 id="monetary-donations-heading" className="asisco-donors-card__title">
+                Transacciones Monetarias y Plan Padrino
+              </h2>
               <p className="asisco-donors-card__subtitle">
-                2 donaciones en especie · Avalúo total: $ 10.500.000
+                {filteredMonetary.length} transacciones · Total aprobado en vista:{' '}
+                {formatCop(totalFilteredAmount)}
               </p>
             </div>
+
+            <div className="asisco-donors-card__controls">
+              <SearchInput
+                value={search}
+                onChange={setSearch}
+                placeholder="Buscar donante, doc o ref..."
+              />
+
+              <div className="asisco-donors-card__select-wrap">
+                <select
+                  aria-label="Filtrar por modalidad de donación"
+                  className="asisco-donors-card__select"
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
+                >
+                  <option value="todos">Todas las modalidades</option>
+                  <option value="MONETARIA">Donación Única</option>
+                  <option value="RECURRENTE_PADRINO">Plan Padrino</option>
+                </select>
+                <span className="asisco-donors-card__select-icon" aria-hidden="true">
+                  <ChevronDownIcon size={15} />
+                </span>
+              </div>
+
+              <div className="asisco-donors-card__select-wrap">
+                <select
+                  aria-label="Filtrar por estado de transacción"
+                  className="asisco-donors-card__select"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="todos">Todos los estados</option>
+                  <option value="APROBADA">Aprobada</option>
+                  <option value="PENDIENTE">Pendiente</option>
+                  <option value="RECHAZADA">Rechazada</option>
+                </select>
+                <span className="asisco-donors-card__select-icon" aria-hidden="true">
+                  <ChevronDownIcon size={15} />
+                </span>
+              </div>
+            </div>
           </div>
-          <div className="asisco-donors-table-wrapper">
+
+          <div
+            className="asisco-donors-table-wrapper"
+            tabIndex={0}
+            role="region"
+            aria-labelledby="monetary-donations-heading"
+          >
             <table className="asisco-donors-table">
               <thead>
                 <tr>
                   <th>DONANTE</th>
-                  <th>BIENES RECIBIDOS</th>
-                  <th>AVALÚO COMERCIAL</th>
+                  <th>REFERENCIA / MEDIO</th>
+                  <th>MONTO</th>
+                  <th>MODALIDAD</th>
                   <th>FECHA</th>
                   <th>ESTADO</th>
                   <th>ACCIÓN</th>
                 </tr>
               </thead>
               <tbody>
-                {INITIAL_INKIND_DONATIONS.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <div className="asisco-donors-table__donor-cell">
-                        <div className="asisco-donors-table__avatar">
-                          {item.iniciales}
-                        </div>
-                        <div className="asisco-donors-table__donor-info">
-                          <span className="asisco-donors-table__name">{item.donante}</span>
-                          <span className="asisco-donors-table__email">{item.documento}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <strong>{item.bienes}</strong>
-                    </td>
-                    <td>
-                      <span className="asisco-donors-table__amount">{item.avaluo}</span>
-                    </td>
-                    <td className="asisco-donors-table__date">{item.fecha}</td>
-                    <td>
-                      <Badge variant={item.estado}>{item.estadoLabel}</Badge>
-                    </td>
-                    <td>
-                      <Button
-                        variant="link"
-                        size="sm"
-                        onClick={() =>
-                          onIssueCertificateFromDonor({
-                            nombre: item.donante,
-                            documento: '900.418.112-4',
-                            tipoDocumento: 'NIT',
-                            monto: item.avaluoNumerico,
-                            fecha: item.fecha,
-                            esEspecie: true,
-                            descripcionBienes: item.bienes,
-                          })
-                        }
-                      >
-                        Emitir certificado
-                      </Button>
+                {loading ? (
+                  <tr>
+                    <td colSpan={7} className="asisco-donors-table__empty">
+                      Consultando transacciones en la base de datos...
                     </td>
                   </tr>
-                ))}
+                ) : filteredMonetary.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="asisco-donors-table__empty">
+                      No se encontraron donaciones monetarias para los filtros seleccionados.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredMonetary.map((item) => {
+                    const donor = item.donante || {};
+                    const donorName = donor.nombre_razon_social || 'Donante ASISCO';
+                    return (
+                      <tr key={item.id}>
+                        <th>
+                          <div className="asisco-donors-table__donor-cell">
+                            <div className="asisco-donors-table__avatar" aria-hidden="true">
+                              {getInitials(donorName)}
+                            </div>
+                            <div className="asisco-donors-table__donor-info">
+                              <span className="asisco-donors-table__name">{donorName}</span>
+                              <span className="asisco-donors-table__email">
+                                {donor.tipo_documento || 'CC'} {donor.numero_documento || ''} ·{' '}
+                                {donor.correo || ''}
+                              </span>
+                            </div>
+                          </div>
+                        </th>
+                        <td>
+                          <div className="asisco-donors-table__donor-info">
+                            <span className="asisco-donors-table__ref">{item.referencia}</span>
+                            <span className="asisco-donors-table__email">
+                              {item.medio_pago || 'WOMPI'}
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="asisco-donors-table__amount-cell">
+                            <span className="asisco-donors-table__amount">
+                              {formatCop(item.monto)}
+                            </span>
+                            {item.tipo === 'RECURRENTE_PADRINO' && (
+                              <span className="asisco-donors-table__freq">/mes</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <Badge
+                            variant={item.tipo === 'RECURRENTE_PADRINO' ? 'padrino' : 'unica'}
+                          >
+                            {item.tipo === 'RECURRENTE_PADRINO' ? 'Plan Padrino' : 'Única'}
+                          </Badge>
+                        </td>
+                        <td className="asisco-donors-table__date">
+                          {formatDate(item.createdAt)}
+                        </td>
+                        <td>{renderTransactionBadge(item.estado_transaccion)}</td>
+                        <td>
+                          <div className="asisco-donors-table__actions">
+                            {item.estado_transaccion === 'PENDIENTE' && onApproveDonation && (
+                              <Button
+                                variant="subtle"
+                                size="sm"
+                                onClick={() => onApproveDonation(item)}
+                              >
+                                Aprobar
+                              </Button>
+                            )}
+                            <Button
+                              variant="subtle"
+                              size="sm"
+                              icon={<ChatBubbleIcon size={14} />}
+                              onClick={() =>
+                                onOpenContactModal({
+                                  id: donor.id || item.donante_id,
+                                  donante_id: donor.id || item.donante_id,
+                                  donacion_id: item.id,
+                                  nombre_razon_social: donorName,
+                                  correo: donor.correo,
+                                  estado: item.estado_transaccion,
+                                })
+                              }
+                            >
+                              Mensaje
+                            </Button>
+                            <Button
+                              variant="link"
+                              size="sm"
+                              onClick={() =>
+                                onIssueCertificateFromDonor({
+                                  donacion_id: item.id,
+                                  donante_id: donor.id || item.donante_id,
+                                  nombre: donorName,
+                                  documento: donor.numero_documento || '',
+                                  tipoDocumento: donor.tipo_documento || 'CC',
+                                  monto: Number(item.monto || 0),
+                                  fecha: formatDate(item.createdAt),
+                                  esEspecie: false,
+                                })
+                              }
+                            >
+                              Certificar
+                            </Button>
+                            {onDeleteDonation && (
+                              <Button
+                                variant="link"
+                                size="sm"
+                                onClick={() => onDeleteDonation(item.id)}
+                              >
+                                Eliminar
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
         </section>
       )}
 
-      {activeCategoryTab === 'servicios' && (
-        <section className="asisco-donors-card" aria-label="Servicios y Voluntariado">
+      {/* Pestaña 2: Donaciones en Especie */}
+      {activeCategoryTab === 'especie' && (
+        <section className="asisco-donors-card" aria-labelledby="inkind-donations-heading">
           <div className="asisco-donors-card__header">
             <div className="asisco-donors-card__title-block">
-              <h2 className="asisco-donors-card__title">
-                Servicios Profesionales y Voluntariado Ofrecido
+              <h2 id="inkind-donations-heading" className="asisco-donors-card__title">
+                Donaciones en Especie Registradas
               </h2>
               <p className="asisco-donors-card__subtitle">
-                2 profesionales vinculados a los programas de apoyo integral
+                {inKindDonations.length} donaciones en especie registradas en base de datos
               </p>
             </div>
           </div>
-          <div className="asisco-donors-table-wrapper">
+
+          <div className="asisco-flow-notice" role="note">
+            <strong>Flujo operativo en ajuste:</strong> Actualmente la coordinación logística de
+            donaciones en especie se realiza en contacto con la dirección de la fundación. Aquí
+            puedes registrar los bienes recibidos, actualizar su estado de entrega y expedir su
+            certificado tributario.
+          </div>
+
+          <div
+            className="asisco-donors-table-wrapper"
+            tabIndex={0}
+            role="region"
+            aria-labelledby="inkind-donations-heading"
+          >
+            <table className="asisco-donors-table">
+              <thead>
+                <tr>
+                  <th>DONANTE</th>
+                  <th>BIENES DESCRITOS</th>
+                  <th>REFERENCIA</th>
+                  <th>FECHA</th>
+                  <th>ESTADO DE ENTREGA</th>
+                  <th>ACCIÓN</th>
+                </tr>
+              </thead>
+              <tbody>
+                {inKindDonations.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="asisco-donors-table__empty">
+                      No hay donaciones en especie registradas. Usa el botón &ldquo;Registrar
+                      donación&rdquo; para añadir una.
+                    </td>
+                  </tr>
+                ) : (
+                  inKindDonations.map((item) => {
+                    const donor = item.donante || {};
+                    const donorName = donor.nombre_razon_social || 'Donante en Especie';
+                    return (
+                      <tr key={item.id}>
+                        <th>
+                          <div className="asisco-donors-table__donor-cell">
+                            <div className="asisco-donors-table__avatar">
+                              {getInitials(donorName)}
+                            </div>
+                            <div className="asisco-donors-table__donor-info">
+                              <span className="asisco-donors-table__name">{donorName}</span>
+                              <span className="asisco-donors-table__email">
+                                {donor.tipo_documento || 'NIT'} {donor.numero_documento || ''} ·{' '}
+                                {donor.correo || ''}
+                              </span>
+                            </div>
+                          </div>
+                        </th>
+                        <td>
+                          <strong>{item.descripcion_especie || 'Bienes donados'}</strong>
+                        </td>
+                        <td className="asisco-donors-table__ref">{item.referencia}</td>
+                        <td className="asisco-donors-table__date">
+                          {formatDate(item.createdAt)}
+                        </td>
+                        <td>
+                          <div className="asisco-donors-card__select-wrap">
+                            <select
+                              aria-label={`Estado de entrega para ${donorName}`}
+                              className="asisco-donors-card__select"
+                              value={item.estado_entrega || 'PENDIENTE_RECEPCION'}
+                              onChange={(e) =>
+                                onUpdateInKindDelivery?.(item.id, e.target.value)
+                              }
+                            >
+                              {DELIVERY_STATUS_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                            <span className="asisco-donors-card__select-icon" aria-hidden="true">
+                              <ChevronDownIcon size={14} />
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="asisco-donors-table__actions">
+                            <Button
+                              variant="subtle"
+                              size="sm"
+                              icon={<ChatBubbleIcon size={14} />}
+                              onClick={() =>
+                                onOpenContactModal({
+                                  id: donor.id || item.donante_id,
+                                  donante_id: donor.id || item.donante_id,
+                                  donacion_id: item.id,
+                                  nombre_razon_social: donorName,
+                                  correo: donor.correo,
+                                })
+                              }
+                            >
+                              Mensaje
+                            </Button>
+                            <Button
+                              variant="link"
+                              size="sm"
+                              onClick={() =>
+                                onIssueCertificateFromDonor({
+                                  donacion_id: item.id,
+                                  donante_id: donor.id || item.donante_id,
+                                  nombre: donorName,
+                                  documento: donor.numero_documento || '',
+                                  tipoDocumento: donor.tipo_documento || 'NIT',
+                                  monto: Number(item.monto || 1000000),
+                                  fecha: formatDate(item.createdAt),
+                                  esEspecie: true,
+                                  descripcionBienes: item.descripcion_especie || '',
+                                })
+                              }
+                            >
+                              Certificar
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Pestaña 3: Voluntariado y Servicios */}
+      {activeCategoryTab === 'servicios' && (
+        <section className="asisco-donors-card" aria-labelledby="volunteer-services-heading">
+          <div className="asisco-donors-card__header">
+            <div className="asisco-donors-card__title-block">
+              <h2 id="volunteer-services-heading" className="asisco-donors-card__title">
+                Servicios Profesionales y Voluntariado Ofrecido
+              </h2>
+              <p className="asisco-donors-card__subtitle">
+                {INITIAL_SERVICES_OFFERED.length} profesionales vinculados a los programas de
+                apoyo integral
+              </p>
+            </div>
+          </div>
+
+          <div className="asisco-flow-notice" role="note">
+            <strong>Módulo en definición:</strong> El mecanismo de postulación de voluntariado y
+            servicios profesionales (coordinación vía mensaje directo con la directora vs.
+            formulario especializado) se encuentra en definición.
+          </div>
+
+          <div
+            className="asisco-donors-table-wrapper"
+            tabIndex={0}
+            role="region"
+            aria-labelledby="volunteer-services-heading"
+          >
             <table className="asisco-donors-table">
               <thead>
                 <tr>
@@ -218,22 +552,18 @@ const DonationsDashboardPage = ({
               <tbody>
                 {INITIAL_SERVICES_OFFERED.map((srv) => (
                   <tr key={srv.id}>
-                    <td>
+                    <th>
                       <div className="asisco-donors-table__donor-cell">
                         <div className="asisco-donors-table__avatar">{srv.iniciales}</div>
                         <div className="asisco-donors-table__donor-info">
-                          <span className="asisco-donors-table__name">
-                            {srv.profesional}
-                          </span>
+                          <span className="asisco-donors-table__name">{srv.profesional}</span>
                           <span className="asisco-donors-table__email">{srv.correo}</span>
                         </div>
                       </div>
-                    </td>
+                    </th>
                     <td>{srv.especialidad}</td>
                     <td>
-                      <span className="asisco-donors-table__amount">
-                        {srv.disponibilidad}
-                      </span>
+                      <span className="asisco-donors-table__amount">{srv.disponibilidad}</span>
                     </td>
                     <td className="asisco-donors-table__date">{srv.fecha}</td>
                     <td>
@@ -246,10 +576,10 @@ const DonationsDashboardPage = ({
                         variant="subtle"
                         size="sm"
                         onClick={() =>
-                          setSelectedDonorForMessage({
+                          onOpenContactModal({
                             nombre: srv.profesional,
+                            nombre_razon_social: srv.profesional,
                             correo: srv.correo,
-                            montoFormateado: srv.disponibilidad,
                             estado: srv.estado,
                           })
                         }
@@ -263,30 +593,6 @@ const DonationsDashboardPage = ({
             </table>
           </div>
         </section>
-      )}
-
-      {/* Modal de contacto a donante */}
-      {selectedDonorForMessage && (
-        <ContactDonorModal
-          donor={selectedDonorForMessage}
-          onClose={() => setSelectedDonorForMessage(null)}
-          onSend={({ donor }) => {
-            setSelectedDonorForMessage(null);
-            onNotify(`Mensaje enviado correctamente a ${donor.nombre} (${donor.correo}).`);
-          }}
-        />
-      )}
-
-      {/* Modal para registrar nueva donación */}
-      {isRegisterModalOpen && (
-        <RegisterDonationModal
-          onClose={() => setIsRegisterModalOpen(false)}
-          onRegister={(newDonor) => {
-            onAddDonor(newDonor);
-            setIsRegisterModalOpen(false);
-            onNotify(`Donación de ${newDonor.nombre} registrada exitosamente.`);
-          }}
-        />
       )}
     </div>
   );

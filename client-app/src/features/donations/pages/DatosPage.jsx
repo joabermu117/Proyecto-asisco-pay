@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import styles from './DatosPage.module.css';
 import DonationStepper from '../../../components/DonationStepper/DonationStepper.jsx';
 import FormField from '../../../components/ui/FormField.jsx';
+import { CheckIcon, LockIcon } from '../../../components/ui/Icons.jsx';
 import { DOCUMENT_TYPES } from '../constants/donationOptions.js';
 import { donorStepSchema } from '../schemas/donationSchemas.js';
 import {
@@ -15,23 +16,6 @@ import {
   getDocumentFilter,
 } from '../../../utils/inputFilters.js';
 import { createDonation, buildWompiCheckoutUrl } from '../services/donationApi.js';
-
-/** Ícono de candado */
-const LockIcon = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-  </svg>
-);
-
-/** Ícono de check blanco */
-const CheckIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white"
-    strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-);
 
 /**
  * Página "Tus datos" (/donar/datos) — Paso 2 del flujo de donación.
@@ -80,7 +64,6 @@ const DatosPage = () => {
 
   const donorType = watch('donorType');
   const docType = watch('docType');
-  const wantsCert = watch('wantsCert');
   const acceptedTerms = watch('acceptedTerms');
 
   // Estados de petición al backend
@@ -413,7 +396,7 @@ const DatosPage = () => {
                   }`}
                   aria-hidden="true"
                 >
-                  {acceptedTerms && <CheckIcon />}
+                  {acceptedTerms && <CheckIcon size={14} stroke="white" strokeWidth={3} />}
                 </span>
                 <span className={styles.termsText}>
                   Autorizo el tratamiento de mis datos para gestionar la donación y expedir el
@@ -450,7 +433,7 @@ const DatosPage = () => {
 
             {/* Nota de seguridad */}
             <p className={styles.lockNote}>
-              <LockIcon />
+              <LockIcon size={13} />
               Serás redirigido a la pasarela de pagos (PSE, tarjeta o Nequi). ASISCO no guarda los
               datos de tu tarjeta.
             </p>

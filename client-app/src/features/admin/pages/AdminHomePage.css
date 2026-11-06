@@ -1,0 +1,174 @@
+.asisco-admin-home {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.asisco-admin-home__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.asisco-admin-home__title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.asisco-admin-home__badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.asisco-admin-home__private-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.asisco-admin-home__title {
+  font-size: 1.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.asisco-admin-home__subtitle {
+  font-size: 0.94rem;
+  color: var(--text-secondary);
+}
+
+.asisco-admin-home__cta-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.asisco-admin-home__kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+
+.asisco-admin-home__bottom-grid {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.asisco-admin-home__card {
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-sm);
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.asisco-admin-home__card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.asisco-admin-home__card-title {
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.asisco-admin-home__card-subtitle {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.asisco-admin-home__tasks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.asisco-admin-home__task-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+}
+
+.asisco-admin-home__task-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.asisco-admin-home__task-icon--primary {
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.asisco-admin-home__task-icon--amber {
+  background-color: var(--color-amber-light);
+  color: var(--color-amber-dark);
+}
+
+.asisco-admin-home__task-icon--purple {
+  background-color: #f3e8ff;
+  color: #6b21a8;
+}
+
+.asisco-admin-home__task-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.asisco-admin-home__task-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.asisco-admin-home__task-desc {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+@media (max-width: 1180px) {
+  .asisco-admin-home__kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .asisco-admin-home__bottom-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .asisco-admin-home__kpis {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,35 +1,51 @@
 const DEFAULT_API_BASE = import.meta.env.VITE_API_URL || '/api';
 const FALLBACK_API_BASE = 'http://localhost:3000/api';
 
-async function requestWithFallback(path, options = {}) {
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(options.headers || {}),
-  };
-
+/**
+ * Ejecuta una petición HTTP contra el backend de donaciones.
+ * Utiliza por defecto el proxy configurado en Vite (/api) o VITE_API_URL en producción.
+ * Solo recurre al fallback directo (localhost:3000) si el servidor estático responde
+ * con el HTML de la SPA (200 OK text/html, p. ej. en vite preview sin proxy) o si falla la red local,
+ * evitando duplicar peticiones cuando el backend devuelve errores HTTP legítimos (4xx/5xx).
+ */
+async function apiRequest(path, options = {}) {
   const fetchConfig = {
     ...options,
-    headers,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
   };
 
   let response;
   try {
     response = await fetch(`${DEFAULT_API_BASE}${path}`, fetchConfig);
     const contentType = response.headers.get('content-type') || '';
-    if (!contentType.includes('application/json') && DEFAULT_API_BASE === '/api') {
+
+    // Solo hacer fallback si la ruta relativa devolvió el index.html de la SPA (200 OK pero text/html)
+    if (
+      DEFAULT_API_BASE === '/api' &&
+      response.ok &&
+      contentType.includes('text/html')
+    ) {
       response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
     }
-  } catch {
-    response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
+  } catch (networkErr) {
+    if (DEFAULT_API_BASE === '/api') {
+      response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
+    } else {
+      throw networkErr;
+    }
   }
 
   const json = await response.json().catch(() => null);
 
   if (!response.ok || (json && json.success === false)) {
     const details = json?.error?.details;
-    const detailMsg = Array.isArray(details) && details.length > 0
-      ? details.map((d) => d.message).join('. ')
-      : null;
+    const detailMsg =
+      Array.isArray(details) && details.length > 0
+        ? details.map((d) => d.message).join('. ')
+        : null;
     const message =
       detailMsg ||
       json?.error?.message ||
@@ -49,7 +65,7 @@ async function requestWithFallback(path, options = {}) {
  * La donación inicia siempre en estado PENDIENTE y retorna el payload firmado (SHA-256) para Wompi Checkout.
  */
 export async function createDonation(payload) {
-  return requestWithFallback('/donations', {
+  return apiRequest('/donations', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
@@ -59,7 +75,7 @@ export async function createDonation(payload) {
  * Consulta los detalles de una donación junto con su donante y certificados por referencia.
  */
 export async function getDonationByReference(reference) {
-  return requestWithFallback(`/donations/ref/${encodeURIComponent(reference)}`, {
+  return apiRequest(`/donations/ref/${encodeURIComponent(reference)}`, {
     method: 'GET',
   });
 }
@@ -70,7 +86,7 @@ export async function getDonationByReference(reference) {
  * Al pasar a APPROVED ejecuta el flujo real de webhook y genera COMPROBANTE_PAGO + CERTIFICADO_TRIBUTARIO.
  */
 export async function simulateWompiGatewayStatus(reference, status, paymentMethodType = 'PSE') {
-  return requestWithFallback(`/donations/ref/${encodeURIComponent(reference)}/simulate-wompi`, {
+  return apiRequest(`/donations/ref/${encodeURIComponent(reference)}/simulate-wompi`, {
     method: 'POST',
     body: JSON.stringify({
       status,

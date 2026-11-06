@@ -139,6 +139,60 @@ export class SponsorshipController {
   };
 
   /**
+   * Updates sponsorship fields (cuota_mensual, dia_cobro, estado).
+   */
+  public updateSponsorship = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Sponsorship ID parameter is required');
+      }
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const dto: {
+        cuota_mensual?: number | undefined;
+        dia_cobro?: number | undefined;
+        estado?: EstadoSuscripcion | undefined;
+      } = {};
+
+      if (body['cuota_mensual'] !== undefined) {
+        const num = Number(body['cuota_mensual']);
+        if (isNaN(num) || num <= 0) {
+          throw new BadRequestError('cuota_mensual must be a positive number');
+        }
+        dto.cuota_mensual = num;
+      }
+
+      if (body['dia_cobro'] !== undefined) {
+        const day = Number(body['dia_cobro']);
+        if (!Number.isInteger(day) || day < 1 || day > 31) {
+          throw new BadRequestError('dia_cobro must be an integer between 1 and 31');
+        }
+        dto.dia_cobro = day;
+      }
+
+      if (typeof body['estado'] === 'string') {
+        const upperEstado = body['estado'].trim().toUpperCase();
+        if (!Object.values(EstadoSuscripcion).includes(upperEstado as EstadoSuscripcion)) {
+          throw new BadRequestError(
+            `estado must be one of: ${Object.values(EstadoSuscripcion).join(', ')}`
+          );
+        }
+        dto.estado = upperEstado as EstadoSuscripcion;
+      }
+
+      const updated = await this.service.updateSponsorship(id.trim(), dto);
+      res.status(200).json(createSuccessResponse(updated));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
    * Lists all active sponsorships for batch/recurring billing processing.
    */
   public listActiveSponsorships = async (

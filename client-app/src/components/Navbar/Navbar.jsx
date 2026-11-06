@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import styles from './Navbar.module.css';
-import logoAsisco from '../../assets/logo-asisco.png';
+import logoAsisco from '../../assets/logo-asiscoup.png';
 
 /**
  * Links de navegación principal hacia las diferentes vistas.

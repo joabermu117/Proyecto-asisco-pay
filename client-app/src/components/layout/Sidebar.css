@@ -76,6 +76,34 @@
 .asisco-sidebar__footer {
   margin-top: auto;
   padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.asisco-sidebar__config-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background-color 0.16s ease, color 0.16s ease;
+  text-align: left;
+}
+
+.asisco-sidebar__config-btn:hover:not(.asisco-sidebar__config-btn--active) {
+  background-color: var(--bg-muted);
+  color: var(--text-primary);
+}
+
+.asisco-sidebar__config-btn--active {
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  font-weight: 700;
 }
 
 .asisco-sidebar__org-card {

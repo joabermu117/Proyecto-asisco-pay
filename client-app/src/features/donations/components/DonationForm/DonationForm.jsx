@@ -2,12 +2,27 @@ import React from 'react';
 import styles from './DonationForm.module.css';
 import { DONATION_TYPES, DONATION_AMOUNTS } from '../../constants/donationOptions.js';
 import { MIN_DONATION_AMOUNT } from '../../schemas/donationSchemas.js';
+import { CheckIcon, LockIcon } from '../../../../components/ui/Icons.jsx';
 
 /**
- * Formulario interactivo de donación (Paso 1).
+ * Formulario interactivo de donación (Paso 1) reutilizado tanto en el Home (/) como en /donar.
  * Recibe el estado y los handlers desde el hook useDonationForm.
+ *
+ * @param {object}   props
+ * @param {string}   [props.title]                - Título del encabezado de la tarjeta
+ * @param {string}   [props.subtitle]             - Subtítulo opcional del encabezado
+ * @param {string}   [props.ctaLabel]             - Texto personalizado del botón principal
+ * @param {number}   [props.columns]              - Columnas en la grilla de montos (4 en Home, 2 en /donar)
+ * @param {boolean}  [props.showSecurityNote]     - Muestra la nota de seguridad al pie del formulario
+ * @param {string}   [props.idPrefix]             - Prefijo para IDs de accesibilidad
  */
 const DonationForm = ({
+  title = 'Haz tu donación hoy',
+  subtitle = 'Pago seguro en la pasarela y certificado de donación firmado por el revisor fiscal.',
+  ctaLabel,
+  columns = 4,
+  showSecurityNote = false,
+  idPrefix = 'donation-form',
   donationType,
   selectedAmount,
   isCustomAmount,
@@ -24,15 +39,22 @@ const DonationForm = ({
   onDonate,
 }) => {
   const hasError = Boolean(amountError);
+  const customInputId = `${idPrefix}-custom-amount`;
+  const customHintId = `${idPrefix}-custom-hint`;
+  const customErrorId = `${idPrefix}-custom-error`;
+  const checkboxId = `${idPrefix}-wants-certificate`;
+
+  const gridClassName =
+    columns === 2
+      ? `${styles.amountGrid} ${styles.amountGridTwoCols}`
+      : styles.amountGrid;
 
   return (
     <div className={styles.card} role="form" aria-label="Formulario de donación">
       {/* Encabezado */}
       <div className={styles.cardHeader}>
-        <h2 className={styles.cardTitle}>Haz tu donación hoy</h2>
-        <p className={styles.cardSubtitle}>
-          Pago seguro en la pasarela y certificado de donación firmado por el revisor fiscal.
-        </p>
+        <h2 className={styles.cardTitle}>{title}</h2>
+        {subtitle && <p className={styles.cardSubtitle}>{subtitle}</p>}
       </div>
 
       {/* Tabs de tipo de donación */}
@@ -42,7 +64,7 @@ const DonationForm = ({
             key={type.id}
             role="tab"
             aria-selected={donationType === type.id}
-            id={`tab-${type.id}`}
+            id={`${idPrefix}-tab-${type.id}`}
             className={`${styles.tab} ${donationType === type.id ? styles.tabActive : ''}`}
             onClick={() => onSelectType(type.id)}
             type="button"
@@ -53,7 +75,7 @@ const DonationForm = ({
       </div>
 
       {/* Botones de monto predefinido */}
-      <div className={styles.amountGrid} role="group" aria-label="Selecciona un monto">
+      <div className={gridClassName} role="group" aria-label="Selecciona un monto">
         {DONATION_AMOUNTS.map((amount) => (
           <button
             key={amount}
@@ -80,7 +102,7 @@ const DonationForm = ({
       {/* Input de monto personalizado — visible solo cuando se elige "Otro valor" */}
       {isCustomAmount && (
         <div className={styles.customFieldBlock}>
-          <span id="custom-amount-hint" className={styles.customHint}>
+          <span id={customHintId} className={styles.customHint}>
             Monto mínimo: ${MIN_DONATION_AMOUNT.toLocaleString('es-CO')} COP (solo números, sin puntos)
           </span>
           <div
@@ -90,7 +112,7 @@ const DonationForm = ({
           >
             <span className={styles.currencyPrefix}>$</span>
             <input
-              id="custom-amount-input"
+              id={customInputId}
               type="text"
               inputMode="numeric"
               className={styles.customInput}
@@ -101,12 +123,12 @@ const DonationForm = ({
               autoFocus
               aria-label="Monto personalizado de donación"
               aria-invalid={hasError ? 'true' : 'false'}
-              aria-describedby={hasError ? 'custom-amount-hint custom-amount-error' : 'custom-amount-hint'}
-              aria-errormessage={hasError ? 'custom-amount-error' : undefined}
+              aria-describedby={hasError ? `${customHintId} ${customErrorId}` : customHintId}
+              aria-errormessage={hasError ? customErrorId : undefined}
             />
           </div>
           {hasError && (
-            <div id="custom-amount-error" className={styles.amountError} role="alert" aria-live="polite">
+            <div id={customErrorId} className={styles.amountError} role="alert" aria-live="polite">
               <span className={styles.amountErrorIcon} aria-hidden="true">!</span>
               <span>{amountError}</span>
             </div>
@@ -115,14 +137,20 @@ const DonationForm = ({
       )}
 
       {/* Checkbox certificado de renta */}
-      <label className={styles.checkboxLabel} htmlFor="wants-certificate">
+      <label className={styles.checkboxLabel} htmlFor={checkboxId}>
         <input
-          id="wants-certificate"
+          id={checkboxId}
           type="checkbox"
           className={styles.checkboxInput}
           checked={wantsCertificate}
           onChange={onToggleCertificate}
         />
+        <span
+          className={`${styles.checkboxBox} ${wantsCertificate ? styles.checkboxBoxChecked : ''}`}
+          aria-hidden="true"
+        >
+          {wantsCertificate && <CheckIcon size={14} stroke="white" strokeWidth={3} />}
+        </span>
         <span className={styles.checkboxText}>
           Quiero certificado de donación para mi declaración de renta.
         </span>
@@ -130,13 +158,23 @@ const DonationForm = ({
 
       {/* Botón CTA */}
       <button
-        id="btn-donar"
+        id={`${idPrefix}-submit`}
         className={styles.donateBtn}
         onClick={onDonate}
         type="button"
       >
-        Donar ${formattedDisplayAmount}
+        {ctaLabel || `Donar $${formattedDisplayAmount}`}
       </button>
+
+      {/* Nota de seguridad opcional */}
+      {showSecurityNote && (
+        <p className={styles.securityNote}>
+          <LockIcon size={13} />
+          <span>
+            Pagas en la pasarela (PSE, tarjeta o Nequi). La fundación no ve ni guarda los datos de tu tarjeta.
+          </span>
+        </p>
+      )}
     </div>
   );
 };

@@ -2,10 +2,17 @@ import React from 'react';
 import Sidebar from './Sidebar.jsx';
 import './AdminLayout.css';
 
-const AdminLayout = ({ activeNav, onSelectNav, notification, onDismissNotification, children }) => {
+const AdminLayout = ({
+  activeNav,
+  onSelectNav,
+  badges,
+  notification,
+  onDismissNotification,
+  children,
+}) => {
   return (
     <div className="asisco-admin-layout">
-      <Sidebar activeItem={activeNav} onSelectItem={onSelectNav} />
+      <Sidebar activeItem={activeNav} onSelectItem={onSelectNav} badges={badges} />
       <div className="asisco-admin-layout__content-wrapper">
         {notification && (
           <div className="asisco-toast" role="status" aria-live="polite">

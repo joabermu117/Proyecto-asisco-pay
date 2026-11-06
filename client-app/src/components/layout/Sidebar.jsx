@@ -3,28 +3,41 @@ import AsiscoLogo from '../ui/AsiscoLogo.jsx';
 import {
   HomeIcon,
   DollarIcon,
-  GiftIcon,
   UsersIcon,
   HeartIcon,
+  ChatBubbleIcon,
   CertificateIcon,
   SettingsIcon,
 } from '../ui/Icons.jsx';
 import './Sidebar.css';
 
 export const SIDEBAR_ITEMS = [
-  { id: 'inicio', label: 'Inicio', icon: HomeIcon },
-  { id: 'donaciones', label: 'Donaciones', icon: DollarIcon },
-  { id: 'especie', label: 'En especie', icon: GiftIcon, badge: 2 },
-  { id: 'voluntariado', label: 'Voluntariado', icon: UsersIcon, badge: 2 },
-  { id: 'padrinos', label: 'Padrinos', icon: HeartIcon },
-  { id: 'certificados', label: 'Certificados', icon: CertificateIcon },
-  { id: 'configuracion', label: 'Configuración', icon: SettingsIcon },
+  { id: 'inicio', path: '/admin/inicio', label: 'Inicio', icon: HomeIcon },
+  { id: 'donaciones', path: '/admin/donaciones', label: 'Donaciones', icon: DollarIcon },
+  { id: 'donantes', path: '/admin/donantes', label: 'Donantes', icon: UsersIcon },
+  { id: 'padrinos', path: '/admin/padrinos', label: 'Padrinos', icon: HeartIcon },
+  { id: 'mensajes', path: '/admin/mensajes', label: 'Mensajes', icon: ChatBubbleIcon },
+  { id: 'certificados', path: '/admin/certificados', label: 'Certificados', icon: CertificateIcon },
 ];
 
-const Sidebar = ({ activeItem, onSelectItem }) => {
+const Sidebar = ({ activeItem, onSelectItem, badges = {} }) => {
+  const isConfigActive = activeItem === 'configuracion';
+
   return (
     <aside className="asisco-sidebar" aria-label="Menú administrativo principal">
-      <div className="asisco-sidebar__brand" onClick={() => onSelectItem('donaciones')}>
+      <div
+        className="asisco-sidebar__brand"
+        onClick={() => onSelectItem('inicio')}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelectItem('inicio');
+          }
+        }}
+        aria-label="Ir al inicio del panel administrativo"
+      >
         <AsiscoLogo size="md" />
       </div>
 
@@ -33,6 +46,7 @@ const Sidebar = ({ activeItem, onSelectItem }) => {
           {SIDEBAR_ITEMS.map((item) => {
             const IconComponent = item.icon;
             const isActive = activeItem === item.id;
+            const badgeCount = badges[item.id];
             return (
               <li key={item.id} className="asisco-sidebar__item">
                 <button
@@ -47,8 +61,8 @@ const Sidebar = ({ activeItem, onSelectItem }) => {
                     <IconComponent size={20} />
                   </span>
                   <span className="asisco-sidebar__label">{item.label}</span>
-                  {item.badge && (
-                    <span className="asisco-sidebar__badge">{item.badge}</span>
+                  {badgeCount > 0 && (
+                    <span className="asisco-sidebar__badge">{badgeCount}</span>
                   )}
                 </button>
               </li>
@@ -58,9 +72,24 @@ const Sidebar = ({ activeItem, onSelectItem }) => {
       </nav>
 
       <div className="asisco-sidebar__footer">
+        <button
+          type="button"
+          className={`asisco-sidebar__config-btn ${
+            isConfigActive ? 'asisco-sidebar__config-btn--active' : ''
+          }`}
+          onClick={() => onSelectItem('configuracion')}
+          aria-current={isConfigActive ? 'page' : undefined}
+        >
+          <span className="asisco-sidebar__icon">
+            <SettingsIcon size={18} />
+          </span>
+          <span className="asisco-sidebar__label">Configuración</span>
+        </button>
+
         <div className="asisco-sidebar__org-card">
           <span className="asisco-sidebar__org-tag">ESAL · Ley 1819</span>
           <p className="asisco-sidebar__org-name">ASISCO Manizales</p>
+          <p className="asisco-sidebar__org-nit">NIT 900.257.746-4</p>
         </div>
       </div>
     </aside>
