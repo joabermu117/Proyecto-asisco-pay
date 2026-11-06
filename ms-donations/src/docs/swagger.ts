@@ -6,7 +6,8 @@ import swaggerJSDoc from "swagger-jsdoc";
 const carpetaActual = path.dirname(fileURLToPath(import.meta.url));
 
 // Se cambian las "\\" por "/" para que el patrón funcione en Windows
-const ruta = (relativa: string) => path.resolve(carpetaActual, relativa).replace(/\\/g, "/");
+const ruta = (relativa: string) =>
+  path.resolve(carpetaActual, relativa).replace(/\\/g, "/");
 
 const options = {
   definition: {
@@ -28,7 +29,11 @@ const options = {
           required: ["id", "correo", "aceptaTerminosCondiciones", "estado"],
           properties: {
             id: { type: "string", format: "uuid" },
-            correo: { type: "string", format: "email", example: "usuario@correo.com" },
+            correo: {
+              type: "string",
+              format: "email",
+              example: "usuario@correo.com",
+            },
             aceptaTerminosCondiciones: { type: "boolean", example: true },
             estado: { type: "string", nullable: true, example: "activo" },
           },
@@ -43,20 +48,32 @@ const options = {
       responses: {
         OrigenNoAutorizado: {
           description: "Origen del frontend no autorizado",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/Error" },
+            },
+          },
         },
         DemasiadosIntentos: {
           description: "Más de 20 intentos por IP en 15 minutos",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/Error" },
+            },
+          },
         },
         NoDisponible: {
           description: "Servicio no disponible",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/Error" },
+            },
+          },
         },
       },
     },
   },
-  apis: [ruta("../rutas/*.{ts,js}"), ruta("../app.{ts,js}")],
+  apis: [ruta("../routes/*.{ts,js}"), ruta("../app.{ts,js}")],
 };
 
 export const swaggerSpec = swaggerJSDoc(options);
