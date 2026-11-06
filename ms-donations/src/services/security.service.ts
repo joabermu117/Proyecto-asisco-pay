@@ -20,13 +20,34 @@ export interface SecurityUser {
 
 export type SecurityUserProfile = SecurityUser;
 
+/**
+ * Helper to split a full name into `nombres` and `apellidos` matching ms-security constraints:
+ * - "Carlos Mario Mendoza" -> nombres: "Carlos Mario", apellidos: "Mendoza"
+ * - "Acme" -> nombres: "Acme", apellidos: "ASISCO" (minLength 1 required by ms-security)
+ */
+export function splitFullName(fullName: string): { nombres: string; apellidos: string } {
+  const parts = (fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return { nombres: 'Donante', apellidos: 'ASISCO' };
+  }
+  if (parts.length === 1) {
+    return { nombres: parts[0]!, apellidos: 'ASISCO' };
+  }
+  return {
+    nombres: parts.slice(0, -1).join(' '),
+    apellidos: parts[parts.length - 1]!,
+  };
+}
+
 export interface RegisterUserPayload {
   nombre: string;
   email: string;
   password: string;
   rol?: string | undefined;
   documento?: string | undefined;
+  numero_documento?: string | undefined;
   tipo_documento?: string | undefined;
+  [key: string]: unknown;
 }
 
 export interface LoginUserPayload {
@@ -104,13 +125,22 @@ export class SecurityService {
    * POST /api/auth/registro
    */
   public async registerUser(payload: RegisterUserPayload): Promise<SecurityAuthResponse> {
+    const { nombres, apellidos } = splitFullName(payload.nombre);
+    const docNum = (
+      payload.documento ||
+      payload.numero_documento ||
+      (payload as Record<string, unknown>)['numero_identificacion'] ||
+      ''
+    ).toString().trim();
+
     const requestBody = {
-      nombre: payload.nombre.trim(),
-      email: payload.email.trim().toLowerCase(),
-      password: payload.password,
-      rol: payload.rol?.trim() || 'DONANTE',
-      ...(payload.documento ? { documento: payload.documento.trim() } : {}),
+      nombres,
+      apellidos,
+      numero_identificacion: docNum,
       ...(payload.tipo_documento ? { tipo_documento: payload.tipo_documento.trim() } : {}),
+      correo_usuario: payload.email.trim().toLowerCase(),
+      contraseña_usuario: payload.password,
+      rol: payload.rol?.trim() || 'DONANTE',
     };
 
     const { status, data } = await this.makeRequest<any>('/api/auth/registro', {
@@ -120,7 +150,49 @@ export class SecurityService {
     });
 
     if (status >= 200 && status < 300) {
-      return this.parseAuthResponse(data);
+      // If ms-security returns token directly (e.g. custom mock proxy), use it
+      if (data && typeof data === 'object' && (data.token || data.data?.token)) {
+        return this.parseAuthResponse(data);
+      }
+
+      // Live ms-security's /registro returns HTTP 201 without a JWT token.
+      // Automatically chain an immediate call to loginUser to acquire the session JWT token and user profile.
+      const secUser = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+      const loginRes = await this.loginUser({
+        email: payload.email,
+        password: payload.password,
+      });
+
+      const resolvedId = String(
+        secUser['id_usuario'] ?? secUser['id'] ?? loginRes.usuario.id
+      );
+      const resolvedEmail = String(
+        secUser['correo_usuario'] ?? secUser['email'] ?? loginRes.usuario.email
+      );
+      const secNombres = secUser['nombres'] ? String(secUser['nombres']).trim() : '';
+      const secApellidos = secUser['apellidos'] ? String(secUser['apellidos']).trim() : '';
+      const resolvedNombre = (secNombres || secApellidos)
+        ? `${secNombres} ${secApellidos}`.trim()
+        : String(secUser['nombre'] ?? loginRes.usuario.nombre ?? payload.nombre.trim());
+      const resolvedRol = String(secUser['rol'] ?? loginRes.usuario.rol ?? 'DONANTE');
+      const resolvedDoc = secUser['numero_identificacion']
+        ? String(secUser['numero_identificacion'])
+        : (secUser['documento'] ? String(secUser['documento']) : (loginRes.usuario.documento || docNum || undefined));
+      const resolvedTipoDoc = secUser['tipo_documento']
+        ? String(secUser['tipo_documento'])
+        : (loginRes.usuario.tipo_documento || payload.tipo_documento || undefined);
+
+      return {
+        token: loginRes.token,
+        usuario: {
+          id: resolvedId,
+          email: resolvedEmail,
+          nombre: resolvedNombre,
+          rol: resolvedRol,
+          ...(resolvedDoc ? { documento: resolvedDoc } : {}),
+          ...(resolvedTipoDoc ? { tipo_documento: resolvedTipoDoc } : {}),
+        },
+      };
     }
 
     const message = this.extractErrorMessage(data);
@@ -147,8 +219,8 @@ export class SecurityService {
    */
   public async loginUser(payload: LoginUserPayload): Promise<SecurityAuthResponse> {
     const requestBody = {
-      email: payload.email.trim().toLowerCase(),
-      password: payload.password,
+      correo_usuario: payload.email.trim().toLowerCase(),
+      contraseña_usuario: payload.password,
     };
 
     const { status, data } = await this.makeRequest<any>('/api/auth/login', {
@@ -209,6 +281,13 @@ export class SecurityService {
   }
 
   /**
+   * Alias for getUserProfile in Spanish
+   */
+  public async obtenerPerfil(token: string): Promise<SecurityUser> {
+    return this.getUserProfile(token);
+  }
+
+  /**
    * Proxies password update to ms-security using user's Bearer token.
    * PATCH /api/auth/cambiar-contrasena
    */
@@ -222,8 +301,8 @@ export class SecurityService {
     }
 
     const requestBody = {
-      contrasenaActual: payload.contrasenaActual,
-      nuevaContrasena: payload.nuevaContrasena,
+      contraseña_actual: payload.contrasenaActual,
+      nueva_contraseña: payload.nuevaContrasena,
     };
 
     const { status, data } = await this.makeRequest<any>('/api/auth/cambiar-contrasena', {
@@ -239,8 +318,8 @@ export class SecurityService {
       return {
         success: true,
         message:
-          data && typeof data === 'object' && typeof data.message === 'string'
-            ? data.message
+          data && typeof data === 'object' && typeof (data.mensaje || data.message) === 'string'
+            ? (data.mensaje || data.message)
             : 'Contraseña actualizada exitosamente',
       };
     }
@@ -355,31 +434,54 @@ export class SecurityService {
     }
     const rawUser =
       data.usuario ?? data.user ?? data.data?.usuario ?? data.data?.user ?? data;
-    if (!rawUser || typeof rawUser !== 'object' || !rawUser.id) {
+    if (!rawUser || typeof rawUser !== 'object' || (!rawUser.id && rawUser.id_usuario === undefined)) {
       throw new AppError('ms-security no devolvió el perfil de usuario esperado', 502);
     }
     return this.formatUserProfile(rawUser);
   }
 
   private formatUserProfile(raw: any): SecurityUser {
+    const id = raw.id_usuario !== undefined ? String(raw.id_usuario) : String(raw.id ?? '');
+    const nombres = raw.nombres
+      ? `${raw.nombres} ${raw.apellidos ?? ''}`.trim()
+      : String(raw.nombre ?? '');
+    const email = String(raw.correo_usuario ?? raw.email ?? '');
+
+    let rol = 'DONANTE';
+    if (Array.isArray(raw.roles) && raw.roles.length > 0) {
+      const first = raw.roles[0];
+      rol = typeof first === 'object' && first !== null ? (first.nombre_rol || 'DONANTE') : String(first);
+    } else if (raw.rol) {
+      rol = String(raw.rol);
+    }
+
+    const documento = raw.numero_identificacion
+      ? String(raw.numero_identificacion)
+      : (raw.documento ? String(raw.documento) : undefined);
+    const tipo_documento = raw.tipo_documento ? String(raw.tipo_documento) : undefined;
+
     return {
-      id: String(raw.id),
-      nombre: String(raw.nombre ?? ''),
-      email: String(raw.email ?? ''),
-      rol: String(raw.rol ?? 'DONANTE'),
-      documento: raw.documento ? String(raw.documento) : undefined,
-      tipo_documento: raw.tipo_documento ? String(raw.tipo_documento) : undefined,
+      id,
+      nombre: nombres,
+      email,
+      rol,
+      ...(documento ? { documento } : {}),
+      ...(tipo_documento ? { tipo_documento } : {}),
     };
   }
 
   private extractErrorMessage(data: any): string | null {
     if (!data || typeof data !== 'object') return null;
-    if (typeof data.message === 'string') return data.message;
     if (typeof data.error === 'string') return data.error;
-    if (data.error && typeof data.error.message === 'string') return data.error.message;
+    if (typeof data.message === 'string') return data.message;
+    if (typeof data.mensaje === 'string') return data.mensaje;
+    if (data.error && typeof data.error === 'object') {
+      if (typeof data.error.message === 'string') return data.error.message;
+      if (typeof data.error.mensaje === 'string') return data.error.mensaje;
+    }
     if (Array.isArray(data.errors) && data.errors.length > 0) {
       const first = data.errors[0];
-      return typeof first === 'string' ? first : first?.message || null;
+      return typeof first === 'string' ? first : first?.message || first?.mensaje || null;
     }
     return null;
   }

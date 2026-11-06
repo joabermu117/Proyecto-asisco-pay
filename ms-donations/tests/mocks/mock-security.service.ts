@@ -25,48 +25,94 @@ export interface SecurityUserRecord {
 }
 
 export interface SecurityRegisterInput {
-  nombre: string;
-  email: string;
-  password: string;
+  // Real ms-security contract fields
+  nombres?: string;
+  apellidos?: string;
+  numero_identificacion?: string;
+  correo_usuario?: string;
+  contraseña_usuario?: string;
+  // Legacy / ms-donations fields
+  nombre?: string;
+  email?: string;
+  password?: string;
   rol?: string;
   documento?: string;
   tipo_documento?: string;
+  [key: string]: unknown;
 }
 
 export interface SecurityLoginInput {
+  // Real ms-security contract fields
+  correo_usuario?: string;
+  contraseña_usuario?: string;
+  // Legacy / ms-donations fields
   email?: string;
   identificador?: string;
   password?: string;
+  [key: string]: unknown;
 }
 
 export interface SecurityChangePasswordInput {
+  // Real ms-security contract fields
+  contraseña_actual?: string;
+  nueva_contraseña?: string;
+  // Legacy / ms-donations fields
   contrasenaActual?: string;
   passwordActual?: string;
   nuevaContrasena?: string;
   nuevaPassword?: string;
+  [key: string]: unknown;
 }
 
 export interface SecurityAuthResponse {
   token: string;
+  id_usuario?: number;
+  correo_usuario?: string;
+  nombres?: string;
+  apellidos?: string;
+  numero_identificacion?: string;
+  rol?: string;
+  creado_en?: string;
   usuario: {
     id: string;
+    id_usuario?: number;
     nombre: string;
+    nombres?: string;
+    apellidos?: string;
     email: string;
+    correo_usuario?: string;
     rol: string;
+    roles?: string[];
     documento?: string;
+    numero_identificacion?: string;
     tipo_documento?: string;
+    [key: string]: unknown;
   };
+  [key: string]: unknown;
 }
 
 export interface SecurityProfileResponse {
-  usuario: {
+  id_usuario?: number;
+  correo_usuario?: string;
+  nombres?: string;
+  apellidos?: string;
+  tipo_documento?: string;
+  numero_identificacion?: string;
+  roles?: Array<{ id_rol: number; nombre_rol: string }>;
+  usuario?: {
     id: string;
+    id_usuario?: number;
     nombre: string;
     email: string;
+    correo_usuario?: string;
     rol: string;
+    roles?: string[];
     documento?: string;
+    numero_identificacion?: string;
     tipo_documento?: string;
+    [key: string]: unknown;
   };
+  [key: string]: unknown;
 }
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]).{8,}$/;
@@ -159,11 +205,23 @@ export class MockSecurityService {
     status: number;
     body: SecurityAuthResponse | { error: { code: string; message: string } };
   }> {
-    const email = (payload.email || '').trim().toLowerCase();
-    const password = payload.password || '';
-    const nombre = (payload.nombre || '').trim();
+    const email = (payload.correo_usuario || payload.email || '').trim().toLowerCase();
+    const password = payload.contraseña_usuario || payload.password || '';
+    let nombres = (payload.nombres || '').trim();
+    let apellidos = (payload.apellidos || '').trim();
+    let nombre = (payload.nombre || '').trim();
+    const docNum = (payload.numero_identificacion || payload.documento || '').toString().trim();
 
-    if (!nombre) {
+    if (!nombres && nombre) {
+      const parts = nombre.split(/\s+/).filter(Boolean);
+      nombres = parts.length > 1 ? parts.slice(0, -1).join(' ') : (parts[0] || 'Donante');
+      apellidos = parts.length > 1 ? parts[parts.length - 1]! : 'ASISCO';
+    }
+    if (!nombre && (nombres || apellidos)) {
+      nombre = `${nombres} ${apellidos}`.trim();
+    }
+
+    if (!nombre && !nombres) {
       return {
         status: 400,
         body: { error: { code: 'VALIDATION_ERROR', message: 'El nombre es obligatorio' } },
@@ -207,20 +265,34 @@ export class MockSecurityService {
       email,
       password,
       rol: payload.rol || 'DONANTE',
-      ...(payload.documento ? { documento: payload.documento } : {}),
-      ...(payload.tipo_documento ? { tipo_documento: payload.tipo_documento } : {}),
+      ...(docNum ? { documento: docNum } : {}),
+      ...(payload.tipo_documento ? { tipo_documento: String(payload.tipo_documento) } : {}),
     });
+
+    const numericId = parseInt(user.id.replace(/\D/g, ''), 10) || 1001;
 
     return {
       status: 201,
       body: {
         token,
+        id_usuario: numericId,
+        correo_usuario: user.email,
+        nombres: nombres || user.nombre,
+        apellidos: apellidos || 'ASISCO',
+        numero_identificacion: docNum || '1098765432',
+        rol: user.rol,
+        creado_en: user.createdAt,
         usuario: {
           id: user.id,
+          id_usuario: numericId,
           nombre: user.nombre,
+          nombres: nombres || user.nombre,
+          apellidos: apellidos || 'ASISCO',
           email: user.email,
+          correo_usuario: user.email,
           rol: user.rol,
-          ...(user.documento ? { documento: user.documento } : {}),
+          roles: [user.rol],
+          ...(user.documento ? { documento: user.documento, numero_identificacion: user.documento } : {}),
           ...(user.tipo_documento ? { tipo_documento: user.tipo_documento } : {}),
         },
       },
@@ -234,8 +306,8 @@ export class MockSecurityService {
     status: number;
     body: SecurityAuthResponse | { error: { code: string; message: string } };
   }> {
-    const email = (payload.email || payload.identificador || '').trim().toLowerCase();
-    const password = payload.password || '';
+    const email = (payload.correo_usuario || payload.email || payload.identificador || '').trim().toLowerCase();
+    const password = payload.contraseña_usuario || payload.password || '';
 
     if (!email || !password) {
       return {
@@ -277,17 +349,24 @@ export class MockSecurityService {
 
     const token = this.generateToken(user.id);
     this.tokens.set(token, user.id);
+    const numericId = parseInt(user.id.replace(/\D/g, ''), 10) || 1001;
 
     return {
       status: 200,
       body: {
         token,
+        id_usuario: numericId,
+        correo_usuario: user.email,
+        roles: [user.rol],
         usuario: {
           id: user.id,
+          id_usuario: numericId,
           nombre: user.nombre,
           email: user.email,
+          correo_usuario: user.email,
           rol: user.rol,
-          ...(user.documento ? { documento: user.documento } : {}),
+          roles: [user.rol],
+          ...(user.documento ? { documento: user.documento, numero_identificacion: user.documento } : {}),
           ...(user.tipo_documento ? { tipo_documento: user.tipo_documento } : {}),
         },
       },
@@ -340,15 +419,30 @@ export class MockSecurityService {
       };
     }
 
+    const numericId = parseInt(user.id.replace(/\D/g, ''), 10) || 1001;
+    const splitName = user.nombre.split(/\s+/).filter(Boolean);
+    const nombres = splitName.length > 1 ? splitName.slice(0, -1).join(' ') : (splitName[0] || 'Donante');
+    const apellidos = splitName.length > 1 ? splitName[splitName.length - 1]! : 'ASISCO';
+
     return {
       status: 200,
       body: {
+        id_usuario: numericId,
+        correo_usuario: user.email,
+        nombres,
+        apellidos,
+        tipo_documento: user.tipo_documento || 'CC',
+        numero_identificacion: user.documento || '1098765432',
+        roles: [{ id_rol: 3, nombre_rol: user.rol }],
         usuario: {
           id: user.id,
+          id_usuario: numericId,
           nombre: user.nombre,
           email: user.email,
+          correo_usuario: user.email,
           rol: user.rol,
-          ...(user.documento ? { documento: user.documento } : {}),
+          roles: [user.rol],
+          ...(user.documento ? { documento: user.documento, numero_identificacion: user.documento } : {}),
           ...(user.tipo_documento ? { tipo_documento: user.tipo_documento } : {}),
         },
       },
@@ -363,7 +457,7 @@ export class MockSecurityService {
     payload: SecurityChangePasswordInput
   ): Promise<{
     status: number;
-    body: { success: boolean; message: string } | { error: { code: string; message: string } };
+    body: { success: boolean; message: string; mensaje?: string } | { error: { code: string; message: string } };
   }> {
     const token = this.extractBearerToken(authHeader);
     if (!token) {
@@ -404,8 +498,16 @@ export class MockSecurityService {
       };
     }
 
-    const currentPass = payload.contrasenaActual || payload.passwordActual || '';
-    const newPass = payload.nuevaContrasena || payload.nuevaPassword || '';
+    const currentPass =
+      payload.contraseña_actual ||
+      payload.contrasenaActual ||
+      payload.passwordActual ||
+      '';
+    const newPass =
+      payload.nueva_contraseña ||
+      payload.nuevaContrasena ||
+      payload.nuevaPassword ||
+      '';
 
     if (user.passwordHash !== this.hashPassword(currentPass)) {
       return {
@@ -526,6 +628,23 @@ export function installSecurityMockFetch(baseUrlPattern: string = 'proyecto-asis
       // Route dispatch
       if (urlStr.includes('/registro') && method === 'POST') {
         const result = await mockSecurityService.register(parsedBody || {});
+        if (result.status === 201) {
+          const body = result.body as any;
+          // In real ms-security, POST /api/auth/registro returns RegistroResponse without token
+          const registroResponse = {
+            id_usuario: body.id_usuario ?? 1001,
+            correo_usuario: body.correo_usuario ?? body.usuario?.email,
+            nombres: body.nombres ?? body.usuario?.nombre,
+            apellidos: body.apellidos ?? 'ASISCO',
+            numero_identificacion: body.numero_identificacion ?? body.usuario?.documento ?? '1098765432',
+            rol: body.rol ?? body.usuario?.rol ?? 'DONANTE',
+            creado_en: body.creado_en ?? new Date().toISOString(),
+          };
+          return new Response(JSON.stringify(registroResponse), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
         return new Response(JSON.stringify(result.body), {
           status: result.status,
           headers: { 'Content-Type': 'application/json' },
@@ -534,6 +653,21 @@ export function installSecurityMockFetch(baseUrlPattern: string = 'proyecto-asis
 
       if (urlStr.includes('/login') && method === 'POST') {
         const result = await mockSecurityService.login(parsedBody || {});
+        if (result.status === 200) {
+          const body = result.body as any;
+          const loginResponse = {
+            token: body.token,
+            usuario: {
+              id_usuario: body.id_usuario ?? 1001,
+              correo_usuario: body.correo_usuario ?? body.usuario?.email,
+              roles: body.roles ?? body.usuario?.roles ?? ['DONANTE'],
+            },
+          };
+          return new Response(JSON.stringify(loginResponse), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
         return new Response(JSON.stringify(result.body), {
           status: result.status,
           headers: { 'Content-Type': 'application/json' },
@@ -542,6 +676,23 @@ export function installSecurityMockFetch(baseUrlPattern: string = 'proyecto-asis
 
       if (urlStr.includes('/perfil') && method === 'GET') {
         const result = await mockSecurityService.getProfile(authHeader);
+        if (result.status === 200) {
+          const body = result.body as any;
+          const perfilResponse = {
+            id_usuario: body.id_usuario ?? 1001,
+            correo_usuario: body.correo_usuario ?? body.usuario?.email,
+            nombres: body.nombres ?? body.usuario?.nombre,
+            apellidos: body.apellidos ?? 'ASISCO',
+            tipo_documento: body.tipo_documento ?? body.usuario?.tipo_documento ?? 'CC',
+            numero_identificacion: body.numero_identificacion ?? body.usuario?.documento ?? '1098765432',
+            roles: body.roles ?? [{ id_rol: 3, nombre_rol: body.usuario?.rol || 'DONANTE' }],
+            usuario: body.usuario,
+          };
+          return new Response(JSON.stringify(perfilResponse), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
         return new Response(JSON.stringify(result.body), {
           status: result.status,
           headers: { 'Content-Type': 'application/json' },
@@ -550,6 +701,18 @@ export function installSecurityMockFetch(baseUrlPattern: string = 'proyecto-asis
 
       if (urlStr.includes('/cambiar-contrasena') && method === 'PATCH') {
         const result = await mockSecurityService.changePassword(authHeader, parsedBody || {});
+        if (result.status === 200) {
+          return new Response(
+            JSON.stringify({
+              mensaje: 'Contraseña actualizada exitosamente',
+              message: 'Contraseña actualizada exitosamente',
+            }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }
+          );
+        }
         return new Response(JSON.stringify(result.body), {
           status: result.status,
           headers: { 'Content-Type': 'application/json' },

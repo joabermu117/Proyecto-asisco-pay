@@ -25,12 +25,15 @@ import {
   authSecurityTier4Tests,
   authSecurityAllTests,
 } from './auth_security.e2e.js';
+import { authContractTests } from '../auth-contract.test.js';
 
 const allTests: TestCase[] = [
   ...tier1Tests,
   ...authSecurityTier1Tests,
+  ...authContractTests.filter((t) => t.tier === 1),
   ...tier2Tests,
   ...authSecurityTier2Tests,
+  ...authContractTests.filter((t) => t.tier === 2),
   ...tier3Tests,
   ...authSecurityTier3Tests,
   ...tier4Tests,

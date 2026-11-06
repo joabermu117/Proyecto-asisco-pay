@@ -225,7 +225,7 @@ export const DonorAuthPage = () => {
         email: lookupEmail.trim().toLowerCase(),
         tipo_documento: lookupDocType,
         numero_documento: lookupDoc.trim(),
-        tipo_persona: lookupDocType === 'NIT' ? 'JURIDICA' : 'NATURAL',
+        tipo_persona: foundDonor?.tipo_persona || (lookupDocType === 'NIT' ? 'JURIDICA' : 'NATURAL'),
         celular: regPhone.trim() || undefined,
         ciudad: regCity.trim() || undefined,
       };

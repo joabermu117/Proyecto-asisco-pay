@@ -132,15 +132,18 @@ export function validateLookupDonorDTO(input: unknown): ValidationResult<LookupD
   }
 
   const data = input as Record<string, unknown>;
+  const rawDoc = data['documento'] ?? data['numero_documento'] ?? data['numero_identificacion'];
   const documentoRaw =
-    typeof data['documento'] === 'string'
-      ? data['documento'].trim().replace(/[\s.]/g, '')
+    typeof rawDoc === 'string'
+      ? rawDoc.trim().replace(/[\s.]/g, '')
       : undefined;
+  const rawEmail = data['email'] ?? data['correo'] ?? data['correo_usuario'];
   const emailRaw =
-    typeof data['email'] === 'string' ? data['email'].trim().toLowerCase() : undefined;
+    typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : undefined;
+  const rawTipoDoc = data['tipo_documento'];
   const tipoDocRaw =
-    typeof data['tipo_documento'] === 'string'
-      ? (data['tipo_documento'].trim().toUpperCase() as DocumentType)
+    typeof rawTipoDoc === 'string'
+      ? (rawTipoDoc.trim().toUpperCase() as DocumentType)
       : undefined;
 
   if (!documentoRaw && !emailRaw) {
@@ -200,20 +203,23 @@ export function validateRegisterDonorDTO(input: unknown): ValidationResult<Regis
 
   const data = input as Record<string, unknown>;
 
-  // nombre
-  const nombre = typeof data['nombre'] === 'string' ? data['nombre'].trim() : '';
+  // nombre (accepts nombre or nombre_razon_social)
+  const rawNombre = data['nombre'] ?? data['nombre_razon_social'] ?? '';
+  const nombre = typeof rawNombre === 'string' ? rawNombre.trim() : '';
   if (nombre.length < 2 || nombre.length > 150) {
     details.push({ field: 'nombre', message: 'El nombre debe tener entre 2 y 150 caracteres' });
   }
 
-  // email
-  const email = typeof data['email'] === 'string' ? data['email'].trim().toLowerCase() : '';
+  // email (accepts email, correo, or correo_usuario)
+  const rawEmail = data['email'] ?? data['correo'] ?? data['correo_usuario'] ?? '';
+  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
   if (!EMAIL_REGEX.test(email)) {
     details.push({ field: 'email', message: 'El correo electrónico no es válido' });
   }
 
-  // password
-  const password = typeof data['password'] === 'string' ? data['password'] : '';
+  // password (accepts password, contraseña, or contraseña_usuario)
+  const rawPassword = data['password'] ?? data['contraseña'] ?? data['contraseña_usuario'] ?? '';
+  const password = typeof rawPassword === 'string' ? rawPassword : '';
   if (!PASSWORD_REGEX.test(password)) {
     details.push({
       field: 'password',
@@ -223,9 +229,10 @@ export function validateRegisterDonorDTO(input: unknown): ValidationResult<Regis
   }
 
   // tipo_documento
+  const rawTipoDoc = data['tipo_documento'] ?? '';
   const tipoDoc =
-    typeof data['tipo_documento'] === 'string'
-      ? (data['tipo_documento'].trim().toUpperCase() as DocumentType)
+    typeof rawTipoDoc === 'string'
+      ? (rawTipoDoc.trim().toUpperCase() as DocumentType)
       : ('' as DocumentType);
   if (!VALID_DOC_TYPES.has(tipoDoc)) {
     details.push({
@@ -234,10 +241,11 @@ export function validateRegisterDonorDTO(input: unknown): ValidationResult<Regis
     });
   }
 
-  // numero_documento
+  // numero_documento (accepts numero_documento, documento, or numero_identificacion)
+  const rawDocNum = data['numero_documento'] ?? data['documento'] ?? data['numero_identificacion'] ?? '';
   const docNum =
-    typeof data['numero_documento'] === 'string'
-      ? data['numero_documento'].trim().replace(/[\s.]/g, '')
+    typeof rawDocNum === 'string'
+      ? rawDocNum.trim().replace(/[\s.]/g, '')
       : '';
   if (docNum.length < 4 || docNum.length > 20 || !DOC_NUMBER_REGEX.test(docNum)) {
     details.push({
@@ -319,8 +327,10 @@ export function validateLoginDTO(input: unknown): ValidationResult<LoginDto> {
   }
 
   const data = input as Record<string, unknown>;
-  const email = typeof data['email'] === 'string' ? data['email'].trim().toLowerCase() : '';
-  const password = typeof data['password'] === 'string' ? data['password'] : '';
+  const rawEmail = data['email'] ?? data['correo'] ?? data['correo_usuario'] ?? data['identificador'] ?? '';
+  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+  const rawPass = data['password'] ?? data['contraseña'] ?? data['contraseña_usuario'] ?? '';
+  const password = typeof rawPass === 'string' ? rawPass : '';
 
   if (!email || !EMAIL_REGEX.test(email)) {
     details.push({ field: 'email', message: 'A valid email address is required' });
@@ -356,10 +366,10 @@ export function validateChangePasswordDTO(input: unknown): ValidationResult<Chan
   }
 
   const data = input as Record<string, unknown>;
-  const contrasenaActual =
-    typeof data['contrasenaActual'] === 'string' ? data['contrasenaActual'] : '';
-  const nuevaContrasena =
-    typeof data['nuevaContrasena'] === 'string' ? data['nuevaContrasena'] : '';
+  const rawCurrent = data['contrasenaActual'] ?? data['contraseña_actual'] ?? data['passwordActual'] ?? '';
+  const contrasenaActual = typeof rawCurrent === 'string' ? rawCurrent : '';
+  const rawNew = data['nuevaContrasena'] ?? data['nueva_contraseña'] ?? data['nuevaPassword'] ?? '';
+  const nuevaContrasena = typeof rawNew === 'string' ? rawNew : '';
 
   if (!contrasenaActual || contrasenaActual.length === 0) {
     details.push({ field: 'contrasenaActual', message: 'La contraseña actual es requerida' });
