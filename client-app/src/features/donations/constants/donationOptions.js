@@ -1,11 +1,38 @@
 /**
- * Tipos de donación disponibles en el formulario.
+ * Tipos de donación disponibles en el formulario (Home y /donar).
  */
 export const DONATION_TYPES = [
-  { id: 'once',    label: 'Una vez' },
-  { id: 'monthly', label: 'Mensual' },
-  { id: 'inkind',  label: 'En especie' },
+  { id: 'once',      label: 'Una vez' },
+  { id: 'padrino',   label: 'Padrino' },
+  { id: 'inkind',    label: 'En especie' },
+  { id: 'volunteer', label: 'Voluntariado' },
 ];
+
+/**
+ * Frecuencias disponibles para el Plan Padrino.
+ */
+export const PADRINO_FREQUENCIES = [
+  {
+    id: 'monthly',
+    label: 'Mensual',
+    backendValue: 'MENSUAL',
+    suffix: '/ mes',
+    badgeLabel: 'Padrino mensual',
+  },
+  {
+    id: 'annual',
+    label: 'Anual',
+    backendValue: 'ANUAL',
+    suffix: '/ año',
+    badgeLabel: 'Padrino anual',
+  },
+];
+
+/**
+ * Descripción breve del Plan Padrino mostrada dentro del formulario de donación.
+ */
+export const PADRINO_DESCRIPTION =
+  'Como Padrino sostienes de manera continua la educación no formal, estimulación temprana y programas culturales de los participantes de ASISCO. Elige la periodicidad de tu aporte:';
 
 /**
  * Montos predefinidos de donación (en COP).
@@ -136,11 +163,11 @@ export const IMPACT_STORIES = [
   },
 ];
 
-
 /**
- * Beneficios del Plan Padrino (donación mensual recurrente).
+ * Beneficios del Plan Padrino (donación recurrente mensual o anual).
  */
 export const PLAN_PADRINO_BENEFITS = [
+  'Elige tu modalidad de apadrinamiento: aporte mensual o aporte anual',
   'Informe trimestral de los programas',
   'Certificado anual de donación con la suma de tus aportes',
   'Invitación a los eventos de la fundación',

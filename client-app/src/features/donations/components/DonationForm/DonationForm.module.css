@@ -40,9 +40,9 @@
 
 .tab {
   flex: 1;
-  padding: 10px var(--space-3);
+  padding: 10px var(--space-2);
   border-radius: var(--radius-sm);
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   font-weight: 700;
   color: var(--color-text-medium);
   background-color: transparent;
@@ -61,6 +61,54 @@
   background-color: var(--color-primary);
   color: var(--color-white);
   box-shadow: var(--shadow-sm);
+}
+
+/* ---- Descripción y selector Mensual / Anual de Padrino ---- */
+.padrinoPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background-color: var(--color-bg-section);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+
+.padrinoDescription {
+  font-size: 0.83rem;
+  color: var(--color-text-medium);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.frequencyGroup {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-2);
+}
+
+.frequencyBtn {
+  padding: 9px var(--space-3);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text-medium);
+  background-color: var(--color-white);
+  cursor: pointer;
+  transition: all var(--transition-base);
+  text-align: center;
+}
+
+.frequencyBtn:hover:not(.frequencyBtnActive) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.frequencyBtnActive {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-white);
 }
 
 /* ---- Botones de monto ---- */
@@ -274,6 +322,14 @@
 }
 
 @media (max-width: 600px) {
+  .tabsWrapper {
+    flex-wrap: wrap;
+  }
+
+  .tab {
+    flex: 1 1 calc(50% - 4px);
+  }
+
   .amountGrid {
     grid-template-columns: repeat(2, 1fr);
   }

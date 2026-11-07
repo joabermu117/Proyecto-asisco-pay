@@ -6,7 +6,7 @@ import { CheckIcon } from '../../../../components/ui/Icons.jsx';
 import imagenPadrino from '../../../../assets/imagen-padrino.jpg';
 
 /**
- * Sección que presenta el Plan Padrino (donación mensual recurrente).
+ * Sección que presenta el Plan Padrino (donación recurrente mensual o anual).
  * Muestra los beneficios exclusivos del padrino y un CTA diferenciado.
  */
 const PlanPadrinoSection = () => {
@@ -15,7 +15,8 @@ const PlanPadrinoSection = () => {
   const handleBecomePadrino = () => {
     navigate('/donar', {
       state: {
-        donationType: 'monthly',
+        donationType: 'padrino',
+        padrinoFrequency: 'monthly',
         amount: 100000,
         wantsCertificate: true,
       },
@@ -23,12 +24,12 @@ const PlanPadrinoSection = () => {
   };
 
   return (
-    <section className={styles.section} id="plan-padrino" aria-label="Plan Padrino — donación mensual">
+    <section className={styles.section} id="plan-padrino" aria-label="Plan Padrino — aporte mensual o anual">
       <div className={styles.container}>
         {/* ---- Contenido izquierdo ---- */}
         <div className={styles.content}>
           <span className={styles.badge} role="note">
-            COMPROMISO MENSUAL
+            COMPROMISO MENSUAL O ANUAL
           </span>
 
           <h2 className={styles.heading}>
@@ -37,8 +38,9 @@ const PlanPadrinoSection = () => {
           </h2>
 
           <p className={styles.description}>
-            Con un aporte mensual sostienes los programas durante todo el año. Apoyas a todo el
-            grupo y no a un niño en particular: así cuidamos la imagen y los datos de los menores.
+            Con un aporte periódico —mensual o anual— sostienes los programas durante todo el año.
+            Apoyas a todo el grupo y no a un niño en particular: así cuidamos la imagen y los datos
+            de los menores.
           </p>
 
           <ul className={styles.benefitsList} role="list">

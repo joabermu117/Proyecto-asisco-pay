@@ -69,6 +69,7 @@ export interface CreateSponsorshipDonationDTO extends BaseDonationDTO {
   monto: number;
   cuota_mensual?: number | null | undefined;
   dia_cobro?: number | null | undefined;
+  frecuencia?: 'MENSUAL' | 'ANUAL' | null | undefined;
   token_metodo_pago?: string | null | undefined;
   descripcion_especie?: null | undefined;
   estado_entrega?: null | undefined;
@@ -404,6 +405,17 @@ export function validateCreateDonationDTO(input: unknown): ValidationResult<Crea
         });
       }
     }
+
+    const rawFreq = data['frecuencia'];
+    if (rawFreq !== undefined && rawFreq !== null) {
+      const upperFreq = typeof rawFreq === 'string' ? rawFreq.trim().toUpperCase() : '';
+      if (upperFreq !== 'MENSUAL' && upperFreq !== 'ANUAL') {
+        details.push({
+          field: 'frecuencia',
+          message: "frecuencia must be either 'MENSUAL' or 'ANUAL'",
+        });
+      }
+    }
   }
 
   // 6. iniciativa_id (optional)
@@ -478,6 +490,13 @@ export function validateCreateDonationDTO(input: unknown): ValidationResult<Crea
   } else {
     const diaCobro = data['dia_cobro'];
     const token = data['token_metodo_pago'];
+    const rawFreq = data['frecuencia'];
+    const frecuencia =
+      typeof rawFreq === 'string' && rawFreq.trim().toUpperCase() === 'ANUAL'
+        ? ('ANUAL' as const)
+        : typeof rawFreq === 'string' && rawFreq.trim().toUpperCase() === 'MENSUAL'
+        ? ('MENSUAL' as const)
+        : undefined;
     const finalMonto = (monto ?? data['cuota_mensual']) as number;
     validatedValue = {
       donor: donorResult.value,
@@ -485,6 +504,7 @@ export function validateCreateDonationDTO(input: unknown): ValidationResult<Crea
       monto: finalMonto,
       cuota_mensual: finalMonto,
       dia_cobro: typeof diaCobro === 'number' ? diaCobro : 1,
+      ...(frecuencia ? { frecuencia } : {}),
       token_metodo_pago: typeof token === 'string' && token.trim().length > 0 ? token.trim() : null,
       iniciativa_id: iniciativaId,
       usuario_id: topUsuarioId,

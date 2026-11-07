@@ -10,6 +10,7 @@ import {
 import type {
   CreateSponsorshipDTO,
   SponsorshipResult,
+  SponsorshipFrequency,
 } from '../dtos/sponsorship.dto.js';
 import { donationService, DonationService } from './donation.service.js';
 import {
@@ -22,6 +23,26 @@ import type { UpdateMySponsorshipDto } from '../dtos/auth.dto.js';
 export interface SponsorshipWithRelations extends Sponsorship {
   donante?: Donor | undefined;
   donations?: Donation[] | undefined;
+  frecuencia?: SponsorshipFrequency | undefined;
+}
+
+function inferSponsorshipFrequency(sub: SponsorshipWithRelations): SponsorshipFrequency {
+  if (
+    typeof sub.token_metodo_pago === 'string' &&
+    sub.token_metodo_pago.toUpperCase().includes('ANUAL')
+  ) {
+    return 'ANUAL';
+  }
+  if (
+    Array.isArray(sub.donations) &&
+    sub.donations.some((d) => {
+      const ref = (d.referencia || '').toUpperCase();
+      return ref.startsWith('ASISCO-PADA-') || ref.startsWith('ASISCO-PADAC-');
+    })
+  ) {
+    return 'ANUAL';
+  }
+  return 'MENSUAL';
 }
 
 export class SponsorshipService {
@@ -31,7 +52,7 @@ export class SponsorshipService {
   ) {}
 
   /**
-   * Registers a new recurring Plan Padrino sponsorship.
+   * Registers a new recurring Plan Padrino sponsorship (monthly or annual).
    * Upserts the donor record and persists the active sponsorship.
    */
   public async createSponsorship(dto: CreateSponsorshipDTO): Promise<SponsorshipResult> {
@@ -46,6 +67,10 @@ export class SponsorshipService {
     // 1. Upsert Donor Profile
     const donor = await this.donations.upsertDonor(dto.donor);
 
+    const token =
+      dto.token_metodo_pago ??
+      (dto.frecuencia ? `FRECUENCIA:${dto.frecuencia}` : null);
+
     // 2. Persist Sponsorship
     const sponsorship = await this.db.sponsorship.create({
       data: {
@@ -54,13 +79,15 @@ export class SponsorshipService {
         cuota_mensual: dto.cuota_mensual,
         dia_cobro: dto.dia_cobro,
         estado: EstadoSuscripcion.ACTIVA,
-        token_metodo_pago: dto.token_metodo_pago ?? null,
+        token_metodo_pago: token,
         fecha_inicio: new Date(),
       },
       include: {
         donante: true,
       },
     });
+
+    const frecuencia: SponsorshipFrequency = dto.frecuencia ?? 'MENSUAL';
 
     return {
       sponsorship,
@@ -73,6 +100,7 @@ export class SponsorshipService {
       token_metodo_pago: sponsorship.token_metodo_pago,
       fecha_inicio: sponsorship.fecha_inicio,
       fecha_fin: sponsorship.fecha_fin,
+      frecuencia,
     };
   }
 
@@ -92,7 +120,7 @@ export class SponsorshipService {
       where.donante_id = filter.donante_id;
     }
 
-    return this.db.sponsorship.findMany({
+    const list = await this.db.sponsorship.findMany({
       where,
       include: {
         donante: true,
@@ -103,6 +131,11 @@ export class SponsorshipService {
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    return list.map((sub) => ({
+      ...sub,
+      frecuencia: inferSponsorshipFrequency(sub),
+    }));
   }
 
   /**
@@ -124,7 +157,10 @@ export class SponsorshipService {
       throw new NotFoundError(`Sponsorship with ID '${id}' not found`);
     }
 
-    return sponsorship;
+    return {
+      ...sponsorship,
+      frecuencia: inferSponsorshipFrequency(sponsorship),
+    };
   }
 
   /**
@@ -287,4 +323,3 @@ export class SponsorshipService {
 }
 
 export const sponsorshipService = new SponsorshipService();
-

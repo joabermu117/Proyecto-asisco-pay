@@ -13,12 +13,21 @@ export interface IWompiConfig {
   apiUrl?: string | undefined;
 }
 
-export type WompiReferencePrefix = 'MON' | 'MONC' | 'ESP' | 'PAD' | 'PADC' | 'DON';
+export type WompiReferencePrefix =
+  | 'MON'
+  | 'MONC'
+  | 'ESP'
+  | 'PAD'
+  | 'PADC'
+  | 'PADA'
+  | 'PADAC'
+  | 'DON';
 
 export interface IWompiService {
   generateReference(prefix?: WompiReferencePrefix): string;
   parseReferenceMetadata?(reference: string): {
     tipo: 'MONETARIA' | 'RECURRENTE_PADRINO';
+    frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
     requiereCertificado: boolean;
   };
   calculateAmountInCents(amountCOP: number): number;
@@ -161,7 +170,7 @@ export class WompiService implements IWompiService {
   /**
    * Generates a unique business reference conforming to Wompi guidelines.
    * Format: ASISCO-<PREFIX>-<TIMESTAMP>-<6_CHAR_HEX>
-   * Prefixes MONC and PADC encode that the donor requested a tax certificate (requiere_certificado = true).
+   * Prefixes MONC, PADC, and PADAC encode that the donor requested a tax certificate (requiere_certificado = true).
    */
   public generateReference(prefix: WompiReferencePrefix = 'DON'): string {
     const timestamp = Date.now();
@@ -170,19 +179,28 @@ export class WompiService implements IWompiService {
   }
 
   /**
-   * Decodes the donation type and certificate preference embedded in the Wompi reference prefix.
+   * Decodes the donation type, sponsorship frequency, and certificate preference embedded in the Wompi reference prefix.
+   * - MON / MONC: Donación única (sin / con certificado)
+   * - PAD / PADC: Padrino mensual (sin / con certificado)
+   * - PADA / PADAC: Padrino anual (sin / con certificado)
    */
   public parseReferenceMetadata(reference: string): {
     tipo: 'MONETARIA' | 'RECURRENTE_PADRINO';
+    frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
     requiereCertificado: boolean;
   } {
     const upper = reference.trim().toUpperCase();
     const isSponsorship = upper.startsWith('ASISCO-PAD');
+    const isAnnual =
+      upper.startsWith('ASISCO-PADA-') || upper.startsWith('ASISCO-PADAC-');
     const requiereCertificado =
-      upper.startsWith('ASISCO-MONC-') || upper.startsWith('ASISCO-PADC-');
+      upper.startsWith('ASISCO-MONC-') ||
+      upper.startsWith('ASISCO-PADC-') ||
+      upper.startsWith('ASISCO-PADAC-');
 
     return {
       tipo: isSponsorship ? 'RECURRENTE_PADRINO' : 'MONETARIA',
+      ...(isSponsorship ? { frecuencia: isAnnual ? 'ANUAL' : 'MENSUAL' } : {}),
       requiereCertificado,
     };
   }

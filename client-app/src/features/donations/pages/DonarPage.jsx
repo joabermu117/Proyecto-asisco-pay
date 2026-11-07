@@ -19,6 +19,7 @@ const DonarPage = () => {
 
   const {
     donationType,
+    padrinoFrequency,
     selectedAmount,
     isCustomAmount,
     customAmountValue,
@@ -26,6 +27,7 @@ const DonarPage = () => {
     formattedDisplayAmount,
     amountError,
     handleSelectType,
+    handleSelectFrequency,
     handleSelectAmount,
     handleSelectCustom,
     handleCustomAmountChange,
@@ -37,6 +39,10 @@ const DonarPage = () => {
   const handleTabClick = (typeId) => {
     if (typeId === 'inkind') {
       navigate('/donar-en-especie');
+      return;
+    }
+    if (typeId === 'volunteer') {
+      navigate('/voluntariado');
       return;
     }
     handleSelectType(typeId);
@@ -100,6 +106,7 @@ const DonarPage = () => {
             showSecurityNote
             idPrefix="donar-page"
             donationType={donationType}
+            padrinoFrequency={padrinoFrequency}
             selectedAmount={selectedAmount}
             isCustomAmount={isCustomAmount}
             customAmountValue={customAmountValue}
@@ -107,6 +114,7 @@ const DonarPage = () => {
             formattedDisplayAmount={formattedDisplayAmount}
             amountError={amountError}
             onSelectType={handleTabClick}
+            onSelectFrequency={handleSelectFrequency}
             onSelectAmount={handleSelectAmount}
             onSelectCustom={handleSelectCustom}
             onCustomAmountChange={handleCustomAmountChange}

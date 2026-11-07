@@ -45,6 +45,7 @@ export interface DonationWithRelations extends Donation {
   taxCertificate?: DonationCertificate | null | undefined;
   iniciativa?: FundraisingInitiative | null | undefined;
   suscripcion?: Sponsorship | null | undefined;
+  frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
   isReturningDonor?: boolean | undefined;
   previousDonationsCount?: number | undefined;
   hasSecurityAccount?: boolean | undefined;
@@ -54,6 +55,27 @@ export interface UpsertDonorWithHistoryResult {
   donor: Donor;
   isReturningDonor: boolean;
   previousDonationsCount: number;
+}
+
+function resolveDonationFrequency(
+  reference: string,
+  tipo: TipoDonacion | string,
+  suscripcion?: Sponsorship | null
+): 'MENSUAL' | 'ANUAL' | undefined {
+  if (tipo !== TipoDonacion.RECURRENTE_PADRINO && tipo !== 'RECURRENTE_PADRINO') {
+    return undefined;
+  }
+  const upperRef = (reference || '').toUpperCase();
+  if (upperRef.startsWith('ASISCO-PADA-') || upperRef.startsWith('ASISCO-PADAC-')) {
+    return 'ANUAL';
+  }
+  if (
+    suscripcion?.token_metodo_pago &&
+    suscripcion.token_metodo_pago.toUpperCase().includes('ANUAL')
+  ) {
+    return 'ANUAL';
+  }
+  return 'MENSUAL';
 }
 
 export class DonationService {
@@ -238,12 +260,18 @@ export class DonationService {
     const hasSecurityAccount = Boolean(
       donation.donante?.usuario_id || donation.usuario_id
     );
+    const frecuencia = resolveDonationFrequency(
+      donation.referencia,
+      donation.tipo,
+      donation.suscripcion
+    );
 
     return {
       ...donation,
       donor: donation.donante,
       ...(receiptCert ? { certificate: receiptCert } : {}),
       ...(taxCert ? { taxCertificate: taxCert } : {}),
+      ...(frecuencia ? { frecuencia } : {}),
       previousDonationsCount,
       isReturningDonor,
       hasSecurityAccount,
@@ -278,12 +306,18 @@ export class DonationService {
       donation.certificates?.find(
         (c) => c.tipo_certificado === TipoCertificado.CERTIFICADO_TRIBUTARIO
       ) ?? null;
+    const frecuencia = resolveDonationFrequency(
+      donation.referencia,
+      donation.tipo,
+      donation.suscripcion
+    );
 
     return {
       ...donation,
       donor: donation.donante,
       ...(receiptCert ? { certificate: receiptCert } : {}),
       ...(taxCert ? { taxCertificate: taxCert } : {}),
+      ...(frecuencia ? { frecuencia } : {}),
     };
   }
 
@@ -361,18 +395,20 @@ export class DonationService {
   /**
    * Generates a signed Wompi checkout payload (reference + SHA-256 integrity signature)
    * WITHOUT creating any record in the database.
-   * The actual Donor, Donation, and Certificates are only created when Wompi confirms
+   * The actual Donor, Donation, Sponsorship, and Certificates are only created when Wompi confirms
    * the payment as APPROVED (via Webhook or direct API verification), preventing false/abandoned donations.
    */
   public prepareCheckoutSession(params: {
     monto: number;
     tipo?: 'MONETARIA' | 'RECURRENTE_PADRINO' | undefined;
+    frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
     requiere_certificado?: boolean | undefined;
     redirectUrl?: string | undefined;
   }): {
     checkout: WompiCheckoutPayload;
     reference: string;
     tipo: 'MONETARIA' | 'RECURRENTE_PADRINO';
+    frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
     monto: number;
     requiere_certificado: boolean;
   } {
@@ -384,10 +420,20 @@ export class DonationService {
     const tipo =
       params.tipo === 'RECURRENTE_PADRINO' ? 'RECURRENTE_PADRINO' : 'MONETARIA';
     const requiereCertificado = params.requiere_certificado !== false;
+    const frecuencia: 'MENSUAL' | 'ANUAL' | undefined =
+      tipo === 'RECURRENTE_PADRINO'
+        ? params.frecuencia === 'ANUAL'
+          ? 'ANUAL'
+          : 'MENSUAL'
+        : undefined;
 
     const prefix =
       tipo === 'RECURRENTE_PADRINO'
-        ? requiereCertificado
+        ? frecuencia === 'ANUAL'
+          ? requiereCertificado
+            ? 'PADAC'
+            : 'PADA'
+          : requiereCertificado
           ? 'PADC'
           : 'PAD'
         : requiereCertificado
@@ -405,6 +451,7 @@ export class DonationService {
       checkout,
       reference,
       tipo,
+      ...(frecuencia ? { frecuencia } : {}),
       monto,
       requiere_certificado: requiereCertificado,
     };
@@ -518,7 +565,7 @@ export class DonationService {
     // 1b. Direct Wompi Checkout Flow: donation does not exist in DB yet
     if (!donation) {
       const isDirectCheckoutRef =
-        /^ASISCO-(MONC|PADC|MON|PAD)-\d+-[0-9A-F]{6}$/i.test(reference) ||
+        /^ASISCO-(MONC|PADC|PADAC|MON|PAD|PADA)-\d+-[0-9A-F]{6}$/i.test(reference) ||
         Boolean(transaction.customer_data);
       const canPersistDonor = typeof this.db.donor?.upsert === 'function';
 
@@ -553,16 +600,22 @@ export class DonationService {
       const donorDTO = this.extractDonorFromWompiTransaction(transaction);
       const { donor } = await this.upsertDonorWithHistory(donorDTO);
 
+      const upperRef = reference.toUpperCase();
       const meta =
         typeof this.wompi.parseReferenceMetadata === 'function'
           ? this.wompi.parseReferenceMetadata(reference)
           : {
-              tipo: reference.toUpperCase().startsWith('ASISCO-PAD')
+              tipo: upperRef.startsWith('ASISCO-PAD')
                 ? ('RECURRENTE_PADRINO' as const)
                 : ('MONETARIA' as const),
+              frecuencia:
+                upperRef.startsWith('ASISCO-PADA-') || upperRef.startsWith('ASISCO-PADAC-')
+                  ? ('ANUAL' as const)
+                  : ('MENSUAL' as const),
               requiereCertificado:
-                reference.toUpperCase().startsWith('ASISCO-MONC-') ||
-                reference.toUpperCase().startsWith('ASISCO-PADC-'),
+                upperRef.startsWith('ASISCO-MONC-') ||
+                upperRef.startsWith('ASISCO-PADC-') ||
+                upperRef.startsWith('ASISCO-PADAC-'),
             };
 
       const createdResult = await this.db.$transaction(
@@ -602,7 +655,8 @@ export class DonationService {
                 cuota_mensual: montoCOP,
                 dia_cobro: new Date().getDate(),
                 estado: EstadoSuscripcion.ACTIVA,
-                token_metodo_pago: null,
+                token_metodo_pago:
+                  meta.frecuencia === 'ANUAL' ? 'FRECUENCIA:ANUAL' : 'FRECUENCIA:MENSUAL',
                 fecha_inicio: new Date(),
               },
             });
@@ -878,16 +932,22 @@ export class DonationService {
    */
   private buildTransientGatewayPreview(wompiTx: WompiWebhookTransaction): DonationWithRelations {
     const donorDTO = this.extractDonorFromWompiTransaction(wompiTx);
+    const upperRef = wompiTx.reference.toUpperCase();
     const meta =
       typeof this.wompi.parseReferenceMetadata === 'function'
         ? this.wompi.parseReferenceMetadata(wompiTx.reference)
         : {
-            tipo: wompiTx.reference.toUpperCase().startsWith('ASISCO-PAD')
+            tipo: upperRef.startsWith('ASISCO-PAD')
               ? ('RECURRENTE_PADRINO' as const)
               : ('MONETARIA' as const),
+            frecuencia:
+              upperRef.startsWith('ASISCO-PADA-') || upperRef.startsWith('ASISCO-PADAC-')
+                ? ('ANUAL' as const)
+                : ('MENSUAL' as const),
             requiereCertificado:
-              wompiTx.reference.toUpperCase().startsWith('ASISCO-MONC-') ||
-              wompiTx.reference.toUpperCase().startsWith('ASISCO-PADC-'),
+              upperRef.startsWith('ASISCO-MONC-') ||
+              upperRef.startsWith('ASISCO-PADC-') ||
+              upperRef.startsWith('ASISCO-PADAC-'),
           };
 
     let targetStatus: EstadoTransaccion = EstadoTransaccion.PENDIENTE;
@@ -925,6 +985,7 @@ export class DonationService {
         meta.tipo === 'RECURRENTE_PADRINO'
           ? TipoDonacion.RECURRENTE_PADRINO
           : TipoDonacion.MONETARIA,
+      ...(meta.frecuencia ? { frecuencia: meta.frecuencia } : {}),
       medio_pago: wompiTx.payment_method_type ?? 'WOMPI',
       referencia: wompiTx.reference,
       id_transaccion_pasarela: wompiTx.id,

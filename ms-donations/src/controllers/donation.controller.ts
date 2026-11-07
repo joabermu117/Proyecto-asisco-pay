@@ -107,6 +107,17 @@ export class DonationController {
       const tipo =
         rawTipo === 'RECURRENTE_PADRINO' ? 'RECURRENTE_PADRINO' : 'MONETARIA';
 
+      const rawFreq =
+        typeof body['frecuencia'] === 'string'
+          ? body['frecuencia'].trim().toUpperCase()
+          : '';
+      const frecuencia: 'MENSUAL' | 'ANUAL' | undefined =
+        tipo === 'RECURRENTE_PADRINO'
+          ? rawFreq === 'ANUAL' || rawFreq === 'ANNUAL'
+            ? 'ANUAL'
+            : 'MENSUAL'
+          : undefined;
+
       const requiereCertificado =
         typeof body['requiere_certificado'] === 'boolean'
           ? body['requiere_certificado']
@@ -120,6 +131,7 @@ export class DonationController {
       const session = this.service.prepareCheckoutSession({
         monto,
         tipo,
+        frecuencia,
         requiere_certificado: requiereCertificado,
         redirectUrl,
       });

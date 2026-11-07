@@ -105,6 +105,7 @@ export async function syncWompiTransaction({ transactionId, reference }) {
 export async function createWompiCheckoutSession({
   monto,
   tipo = 'MONETARIA',
+  frecuencia,
   requiere_certificado = true,
   redirectUrl,
 }) {
@@ -113,6 +114,7 @@ export async function createWompiCheckoutSession({
     body: JSON.stringify({
       monto: Number(monto),
       tipo,
+      ...(frecuencia ? { frecuencia } : {}),
       requiere_certificado: Boolean(requiere_certificado),
       ...(redirectUrl ? { redirectUrl } : {}),
     }),
@@ -179,22 +181,35 @@ function ensureWompiWidgetScript() {
 /**
  * Abre la pasarela de Wompi (usando el Widget oficial de Wompi `WidgetCheckout` para evitar
  * el bloqueo 403 de CloudFront WAF con `localhost` y capturar el `transaction.id` al finalizar).
- * Activa `collectCustomerLegalId: 'true'` para que Wompi solicite obligatoriamente:
- * Correo electrónico, Nombre completo / Razón social, Tipo y Número de documento, y Celular.
+ * Soporta donación única y Plan Padrino (Mensual o Anual).
  */
 export async function redirectToWompiCheckout({
   amount,
   donationType = 'once',
+  padrinoFrequency = 'monthly',
+  frecuencia,
   wantsCertificate = true,
   donor = null,
 }) {
   const numericAmount = Number(amount || 100000);
-  const backendTipo =
-    donationType === 'monthly' || donationType === 'RECURRENTE_PADRINO'
-      ? 'RECURRENTE_PADRINO'
-      : 'MONETARIA';
-  const typeLabel =
-    backendTipo === 'RECURRENTE_PADRINO' ? 'Padrino mensual' : 'Donación única';
+  const isPadrino =
+    donationType === 'padrino' ||
+    donationType === 'monthly' ||
+    donationType === 'RECURRENTE_PADRINO';
+
+  const backendTipo = isPadrino ? 'RECURRENTE_PADRINO' : 'MONETARIA';
+  const rawFreq = (frecuencia || padrinoFrequency || 'monthly').toString().toUpperCase();
+  const backendFrecuencia = isPadrino
+    ? rawFreq === 'ANNUAL' || rawFreq === 'ANUAL'
+      ? 'ANUAL'
+      : 'MENSUAL'
+    : undefined;
+
+  const typeLabel = isPadrino
+    ? backendFrecuencia === 'ANUAL'
+      ? 'Padrino anual'
+      : 'Padrino mensual'
+    : 'Donación única';
 
   const redirectUrl =
     import.meta.env.VITE_WOMPI_REDIRECT_URL ||
@@ -203,6 +218,7 @@ export async function redirectToWompiCheckout({
   const session = await createWompiCheckoutSession({
     monto: numericAmount,
     tipo: backendTipo,
+    ...(backendFrecuencia ? { frecuencia: backendFrecuencia } : {}),
     requiere_certificado: Boolean(wantsCertificate),
     redirectUrl,
   });
@@ -216,6 +232,8 @@ export async function redirectToWompiCheckout({
         reference,
         amount: numericAmount,
         donationType: typeLabel,
+        padrinoFrequency: backendFrecuencia === 'ANUAL' ? 'annual' : 'monthly',
+        ...(backendFrecuencia ? { frecuencia: backendFrecuencia } : {}),
         wantsCertificate: Boolean(wantsCertificate),
         issueDate: new Date().toISOString(),
         ...(donor
@@ -350,7 +368,6 @@ export function buildWompiCheckoutUrl(checkout, donor) {
 
   return `${normalizedBase}?${params.toString()}`;
 }
-
 
 /**
  * Crea o actualiza el perfil de un donante o voluntario en ms-donations (POST /api/donors).

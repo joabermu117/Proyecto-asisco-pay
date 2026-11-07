@@ -1,6 +1,11 @@
 import React from 'react';
 import styles from './DonationForm.module.css';
-import { DONATION_TYPES, DONATION_AMOUNTS } from '../../constants/donationOptions.js';
+import {
+  DONATION_TYPES,
+  DONATION_AMOUNTS,
+  PADRINO_FREQUENCIES,
+  PADRINO_DESCRIPTION,
+} from '../../constants/donationOptions.js';
 import { MIN_DONATION_AMOUNT } from '../../schemas/donationSchemas.js';
 import { CheckIcon, LockIcon } from '../../../../components/ui/Icons.jsx';
 
@@ -24,6 +29,7 @@ const DonationForm = ({
   showSecurityNote = false,
   idPrefix = 'donation-form',
   donationType,
+  padrinoFrequency = 'monthly',
   selectedAmount,
   isCustomAmount,
   customAmountValue,
@@ -31,6 +37,7 @@ const DonationForm = ({
   formattedDisplayAmount,
   amountError,
   onSelectType,
+  onSelectFrequency,
   onSelectAmount,
   onSelectCustom,
   onCustomAmountChange,
@@ -40,6 +47,7 @@ const DonationForm = ({
   isSubmitting = false,
 }) => {
   const hasError = Boolean(amountError);
+  const isPadrino = donationType === 'padrino' || donationType === 'monthly';
   const customInputId = `${idPrefix}-custom-amount`;
   const customHintId = `${idPrefix}-custom-hint`;
   const customErrorId = `${idPrefix}-custom-error`;
@@ -60,20 +68,56 @@ const DonationForm = ({
 
       {/* Tabs de tipo de donación */}
       <div className={styles.tabsWrapper} role="tablist" aria-label="Tipo de donación">
-        {DONATION_TYPES.map((type) => (
-          <button
-            key={type.id}
-            role="tab"
-            aria-selected={donationType === type.id}
-            id={`${idPrefix}-tab-${type.id}`}
-            className={`${styles.tab} ${donationType === type.id ? styles.tabActive : ''}`}
-            onClick={() => onSelectType(type.id)}
-            type="button"
-          >
-            {type.label}
-          </button>
-        ))}
+        {DONATION_TYPES.map((type) => {
+          const isSelected =
+            donationType === type.id ||
+            (type.id === 'padrino' && donationType === 'monthly');
+          return (
+            <button
+              key={type.id}
+              role="tab"
+              aria-selected={isSelected}
+              id={`${idPrefix}-tab-${type.id}`}
+              className={`${styles.tab} ${isSelected ? styles.tabActive : ''}`}
+              onClick={() => onSelectType(type.id)}
+              type="button"
+            >
+              {type.label}
+            </button>
+          );
+        })}
       </div>
+
+      {/* Pequeña descripción y elección Mensual / Anual cuando está seleccionado Padrino */}
+      {isPadrino && (
+        <div className={styles.padrinoPanel}>
+          <p className={styles.padrinoDescription}>{PADRINO_DESCRIPTION}</p>
+          <div
+            className={styles.frequencyGroup}
+            role="radiogroup"
+            aria-label="Frecuencia del aporte de Padrino"
+          >
+            {PADRINO_FREQUENCIES.map((freq) => {
+              const isFreqSelected = padrinoFrequency === freq.id;
+              return (
+                <button
+                  key={freq.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isFreqSelected}
+                  id={`${idPrefix}-freq-${freq.id}`}
+                  className={`${styles.frequencyBtn} ${
+                    isFreqSelected ? styles.frequencyBtnActive : ''
+                  }`}
+                  onClick={() => onSelectFrequency?.(freq.id)}
+                >
+                  {freq.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Botones de monto predefinido */}
       <div className={gridClassName} role="group" aria-label="Selecciona un monto">

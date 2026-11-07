@@ -4,16 +4,31 @@ import { amountStepSchema, MIN_DONATION_AMOUNT } from '../schemas/donationSchema
 import { onlyDigits } from '../../../utils/inputFilters.js';
 
 /**
- * Hook que encapsula el estado y la validación Zod del Paso 1 (selección de monto).
+ * Normaliza el identificador del tipo de donación para mantener retrocompatibilidad
+ * con enlaces que envían 'monthly' convirtiéndolos a 'padrino'.
+ */
+const normalizeDonationType = (rawType) => {
+  if (!rawType) return DONATION_TYPES[0].id;
+  if (rawType === 'monthly' || rawType === 'RECURRENTE_PADRINO') return 'padrino';
+  return rawType;
+};
+
+/**
+ * Hook que encapsula el estado y la validación Zod del Paso 1 (selección de monto y modalidad).
  *
- * @param {object} [initialState] - Estado opcional para restaurar cuando el usuario regresa desde /donar/datos
+ * @param {object} [initialState] - Estado opcional para restaurar cuando el usuario navega a /donar
  */
 export const useDonationForm = (initialState = {}) => {
   const initialAmount = initialState.amount ?? DEFAULT_AMOUNT;
   const isPresetAmount = DONATION_AMOUNTS.includes(Number(initialAmount));
 
   const [donationType, setDonationType] = useState(
-    initialState.donationType || DONATION_TYPES[0].id
+    normalizeDonationType(initialState.donationType)
+  );
+  const [padrinoFrequency, setPadrinoFrequency] = useState(
+    initialState.padrinoFrequency === 'annual' || initialState.frecuencia === 'ANUAL'
+      ? 'annual'
+      : 'monthly'
   );
   const [selectedAmount, setSelectedAmount] = useState(
     isPresetAmount ? Number(initialAmount) : null
@@ -28,7 +43,11 @@ export const useDonationForm = (initialState = {}) => {
   const [amountError, setAmountError] = useState('');
 
   const handleSelectType = (typeId) => {
-    setDonationType(typeId);
+    setDonationType(normalizeDonationType(typeId));
+  };
+
+  const handleSelectFrequency = (freqId) => {
+    setPadrinoFrequency(freqId === 'annual' ? 'annual' : 'monthly');
   };
 
   const handleSelectAmount = (amount) => {
@@ -81,13 +100,14 @@ export const useDonationForm = (initialState = {}) => {
   };
 
   /**
-   * Valida el formulario de monto con Zod antes de pasar a /donar/datos.
-   * @returns {{ isValid: boolean, data?: { donationType: string, amount: number, wantsCertificate: boolean } }}
+   * Valida el formulario de monto con Zod antes de abrir la pasarela Wompi.
+   * @returns {{ isValid: boolean, data?: { donationType: string, padrinoFrequency: string, amount: number, wantsCertificate: boolean } }}
    */
   const validateStep = () => {
     const currentAmount = getDisplayAmount();
     const result = amountStepSchema.safeParse({
       donationType,
+      padrinoFrequency,
       amount: currentAmount,
       wantsCertificate,
     });
@@ -119,6 +139,7 @@ export const useDonationForm = (initialState = {}) => {
   return {
     // Estado
     donationType,
+    padrinoFrequency,
     selectedAmount,
     isCustomAmount,
     customAmountValue,
@@ -129,6 +150,7 @@ export const useDonationForm = (initialState = {}) => {
 
     // Handlers
     handleSelectType,
+    handleSelectFrequency,
     handleSelectAmount,
     handleSelectCustom,
     handleCustomAmountChange,

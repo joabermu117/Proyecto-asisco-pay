@@ -7,15 +7,16 @@ import { useDonationForm } from '../../hooks/useDonationForm.js';
 import { redirectToWompiCheckout } from '../../services/donationApi.js';
 
 /**
- * Sección principal de donación en la landing.
- * Orquesta el formulario y el sidebar de beneficios,
- * redirigiendo directamente al Web Checkout de Wompi al confirmar el monto.
+ * Sección principal de donación en la landing (/).
+ * Presenta las 4 opciones (Una vez, Padrino, En especie y Voluntariado),
+ * redirigiendo a cada flujo correspondiente o abriendo el Widget de Wompi.
  */
 const DonationSection = () => {
   const navigate = useNavigate();
   const [isRedirecting, setIsRedirecting] = useState(false);
   const {
     donationType,
+    padrinoFrequency,
     selectedAmount,
     isCustomAmount,
     customAmountValue,
@@ -23,6 +24,7 @@ const DonationSection = () => {
     formattedDisplayAmount,
     amountError,
     handleSelectType,
+    handleSelectFrequency,
     handleSelectAmount,
     handleSelectCustom,
     handleCustomAmountChange,
@@ -34,6 +36,10 @@ const DonationSection = () => {
   const handleTabSelect = (typeId) => {
     if (typeId === 'inkind') {
       navigate('/donar-en-especie');
+      return;
+    }
+    if (typeId === 'volunteer') {
+      navigate('/voluntariado');
       return;
     }
     handleSelectType(typeId);
@@ -58,6 +64,7 @@ const DonationSection = () => {
       <div className={styles.container}>
         <DonationForm
           donationType={donationType}
+          padrinoFrequency={padrinoFrequency}
           selectedAmount={selectedAmount}
           isCustomAmount={isCustomAmount}
           customAmountValue={customAmountValue}
@@ -65,6 +72,7 @@ const DonationSection = () => {
           formattedDisplayAmount={formattedDisplayAmount}
           amountError={amountError}
           onSelectType={handleTabSelect}
+          onSelectFrequency={handleSelectFrequency}
           onSelectAmount={handleSelectAmount}
           onSelectCustom={handleSelectCustom}
           onCustomAmountChange={handleCustomAmountChange}

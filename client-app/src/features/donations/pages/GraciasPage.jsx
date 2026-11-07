@@ -33,7 +33,6 @@ function parseGatewayParams(searchParams) {
   let rawRef = searchParams.get('ref') || '';
   let rawTxId = searchParams.get('id') || '';
 
-  // Por si Wompi concatenó ?id=... dentro del parámetro ref
   if (rawRef.includes('?id=')) {
     const [refPart, queryPart] = rawRef.split('?');
     rawRef = refPart;
@@ -50,7 +49,7 @@ function parseGatewayParams(searchParams) {
 }
 
 /**
- * Lee el contexto guardado en sessionStorage antes de redirigir al Web Checkout de Wompi.
+ * Lee el contexto guardado en sessionStorage antes de abrir el Widget / Web Checkout de Wompi.
  */
 function loadSavedDonationSnapshot() {
   try {
@@ -63,7 +62,7 @@ function loadSavedDonationSnapshot() {
 
 /**
  * Página de confirmación y verificación de pago con Wompi (/donar/gracias).
- * - Recibe el retorno desde Wompi Web Checkout (?id=<wompi_tx_id>&env=test).
+ * - Recibe el retorno desde Wompi (?id=<wompi_tx_id>&ref=<reference>).
  * - Sincroniza el estado real de la transacción servidor a servidor contra el API de Wompi,
  *   garantizando que se emitan el COMPROBANTE_PAGO y el CERTIFICADO_TRIBUTARIO incluso antes
  *   de desplegar públicamente el webhook (/api/webhooks/wompi).
@@ -78,10 +77,18 @@ const GraciasPage = () => {
   const stateData = location.state || savedSnapshot || null;
 
   const [fetchedRecord, setFetchedRecord] = useState(null);
-  const [isVerifying, setIsVerifying] = useState(Boolean(wompiTransactionId || urlReference || stateData?.reference));
+  const [isVerifying, setIsVerifying] = useState(
+    Boolean(wompiTransactionId || urlReference || stateData?.reference)
+  );
   const [syncError, setSyncError] = useState('');
   const [showReturningModal, setShowReturningModal] = useState(
-    Boolean(!isAuthenticated && (stateData?.isReturningDonor || stateData?.donationType === 'monthly'))
+    Boolean(
+      !isAuthenticated &&
+        (stateData?.isReturningDonor ||
+          stateData?.donationType === 'monthly' ||
+          stateData?.donationType === 'padrino' ||
+          String(stateData?.donationType || '').startsWith('Padrino'))
+    )
   );
 
   const activeReference =
@@ -112,7 +119,6 @@ const GraciasPage = () => {
         }
         return synced;
       } catch (err) {
-        // Fallback: consultar por referencia si la sincronización directa falló
         if (activeReference) {
           try {
             const record = await getDonationByReference(activeReference, {
@@ -206,12 +212,24 @@ const GraciasPage = () => {
   const amount = Number(
     fetchedRecord?.monto ?? stateData?.amount ?? 100000
   );
+
+  const upperRef = (activeReference || '').toUpperCase();
+  const isAnnualPadrino =
+    fetchedRecord?.frecuencia === 'ANUAL' ||
+    stateData?.frecuencia === 'ANUAL' ||
+    stateData?.padrinoFrequency === 'annual' ||
+    upperRef.startsWith('ASISCO-PADA-') ||
+    upperRef.startsWith('ASISCO-PADAC-');
+
   const donationType =
     (fetchedRecord?.tipo === 'RECURRENTE_PADRINO'
-      ? 'Padrino mensual'
+      ? isAnnualPadrino
+        ? 'Padrino anual'
+        : 'Padrino mensual'
       : fetchedRecord?.tipo === 'MONETARIA'
       ? 'Donación única'
       : stateData?.donationType) || 'Donación única';
+
   const email =
     donorFromFetch?.correo ||
     stateData?.email ||
@@ -270,14 +288,15 @@ const GraciasPage = () => {
   const formattedAmount = amount.toLocaleString('es-CO');
 
   const isRecurring =
-    donationType === 'Padrino mensual' ||
+    String(donationType).startsWith('Padrino') ||
     fetchedRecord?.tipo === 'RECURRENTE_PADRINO' ||
-    stateData?.donationType === 'monthly';
+    stateData?.donationType === 'monthly' ||
+    stateData?.donationType === 'padrino';
 
   const isReturning = Boolean(
     fetchedRecord?.isReturningDonor ||
-    stateData?.isReturningDonor ||
-    (fetchedRecord?.previousDonationsCount && fetchedRecord.previousDonationsCount > 0)
+      stateData?.isReturningDonor ||
+      (fetchedRecord?.previousDonationsCount && fetchedRecord.previousDonationsCount > 0)
   );
 
   const hasSecurityAccount = Boolean(
@@ -334,7 +353,7 @@ const GraciasPage = () => {
               {hasSecurityAccount
                 ? 'Detectamos que ya tienes una cuenta en ASISCO. Inicia sesión para vincular esta donación a tu historial y consultar tus certificados tributarios.'
                 : isRecurring
-                ? 'Como suscriptor del Plan Padrino, activa tu cuenta con contraseña para autogestionar tu cuota mensual, consultar tus recibos y descargar certificados oficiales.'
+                ? 'Como suscriptor del Plan Padrino, activa tu cuenta con contraseña para autogestionar tu suscripción, consultar tus recibos y descargar certificados oficiales.'
                 : 'Detectamos que eres un donante frecuente en ASISCO. Activa tu cuenta en segundos para consultar tu historial y acceder a tus certificados tributarios.'}
             </p>
 

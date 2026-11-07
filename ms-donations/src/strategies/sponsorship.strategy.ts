@@ -2,7 +2,7 @@
 import type { Donation, Donor, Sponsorship } from '../generated/prisma/client.js';
 import { TipoDonacion, EstadoTransaccion, EstadoSuscripcion, EstadoIniciativa } from '../generated/prisma/enums.js';
 import { prisma as defaultPrisma, type PrismaClient } from '../config/prisma.js';
-import type { CreateDonationDTO } from '../dtos/donation.dto.js';
+import type { CreateDonationDTO, CreateSponsorshipDonationDTO } from '../dtos/donation.dto.js';
 import type {
   DonationStrategy,
   DonationCreationResult,
@@ -25,8 +25,10 @@ export class SponsorshipDonationStrategy implements DonationStrategy {
     donor: Donor,
     tx?: PrismaClientOrTx
   ): Promise<DonationCreationResult> {
-    // 1. Guard: Validate monthly quota
-    const cuota = dto.monto ?? (dto as { cuota_mensual?: number }).cuota_mensual;
+    const sponsorshipDto = dto as CreateSponsorshipDonationDTO;
+
+    // 1. Guard: Validate monthly/annual quota
+    const cuota = sponsorshipDto.monto ?? sponsorshipDto.cuota_mensual;
     if (typeof cuota !== 'number' || isNaN(cuota) || cuota <= 0) {
       throw new ValidationError('Sponsorship requires a valid positive monthly quota (cuota_mensual > 0)', [
         { field: 'monto', message: 'Monthly quota is required and must be greater than 0' },
@@ -34,20 +36,24 @@ export class SponsorshipDonationStrategy implements DonationStrategy {
     }
 
     // 2. Guard: Validate billing day (1 - 31)
-    const diaCobro = dto.dia_cobro ?? 1;
+    const diaCobro = sponsorshipDto.dia_cobro ?? 1;
     if (typeof diaCobro !== 'number' || !Number.isInteger(diaCobro) || diaCobro < 1 || diaCobro > 31) {
       throw new ValidationError('Sponsorship billing day must be an integer between 1 and 31', [
         { field: 'dia_cobro', message: 'Billing day must be between 1 and 31' },
       ]);
     }
 
-    // 3. Generate unique reference with 'PAD' prefix
-    const reference = this.wompi.generateReference('PAD');
+    // 3. Generate unique reference with 'PADA' (annual) or 'PAD' (monthly) prefix
+    const isAnnual = sponsorshipDto.frecuencia === 'ANUAL';
+    const reference = this.wompi.generateReference(isAnnual ? 'PADA' : 'PAD');
 
     // 4. Token or initial checkout payload
-    const tokenMetodoPago = dto.token_metodo_pago ?? null;
+    const explicitToken = sponsorshipDto.token_metodo_pago ?? null;
+    const persistedToken =
+      explicitToken ??
+      (sponsorshipDto.frecuencia ? `FRECUENCIA:${sponsorshipDto.frecuencia}` : null);
     let checkout: WompiCheckoutPayload | undefined;
-    if (!tokenMetodoPago) {
+    if (!explicitToken) {
       checkout = this.wompi.buildCheckoutPayload(reference, cuota);
     }
 
@@ -85,7 +91,7 @@ export class SponsorshipDonationStrategy implements DonationStrategy {
           cuota_mensual: cuota,
           dia_cobro: diaCobro,
           estado: EstadoSuscripcion.ACTIVA,
-          token_metodo_pago: tokenMetodoPago,
+          token_metodo_pago: persistedToken,
           fecha_inicio: new Date(),
         },
       });
@@ -99,7 +105,7 @@ export class SponsorshipDonationStrategy implements DonationStrategy {
           suscripcion_id: sponsorship.id,
           monto: cuota,
           tipo: TipoDonacion.RECURRENTE_PADRINO,
-          medio_pago: dto.medio_pago ?? (tokenMetodoPago ? 'WOMPI_TOKEN' : 'WOMPI'),
+          medio_pago: dto.medio_pago ?? (explicitToken ? 'WOMPI_TOKEN' : 'WOMPI'),
           referencia: reference,
           id_transaccion_pasarela: null,
           estado_transaccion: EstadoTransaccion.PENDIENTE,

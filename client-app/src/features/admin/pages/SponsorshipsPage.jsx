@@ -37,6 +37,15 @@ const getInitials = (name = '') => {
   return String(name).slice(0, 2).toUpperCase() || 'PD';
 };
 
+const isAnnualSponsorship = (sub) => {
+  if (!sub) return false;
+  if (sub.frecuencia === 'ANUAL') return true;
+  if (typeof sub.token_metodo_pago === 'string' && sub.token_metodo_pago.toUpperCase().includes('ANUAL')) {
+    return true;
+  }
+  return false;
+};
+
 const SponsorshipHistoryModal = ({
   sponsorship,
   allDonations = [],
@@ -48,6 +57,7 @@ const SponsorshipHistoryModal = ({
 
   const donor = sponsorship.donante || {};
   const donorName = donor.nombre_razon_social || 'Padrino ASISCO';
+  const isAnnual = isAnnualSponsorship(sponsorship);
 
   // Combinar donaciones directas de la suscripción y donaciones históricas del mismo donante
   const historyList = useMemo(() => {
@@ -78,8 +88,9 @@ const SponsorshipHistoryModal = ({
             Registro Histórico del Padrino · {donorName}
           </h3>
           <p className="asisco-modal__subtitle">
-            {donor.tipo_documento || 'CC'} {donor.numero_documento || ''} · Cuota mensual:{' '}
-            {formatCop(sponsorship.cuota_mensual)} (Día {sponsorship.dia_cobro} de cada mes)
+            {donor.tipo_documento || 'CC'} {donor.numero_documento || ''} · Cuota{' '}
+            {isAnnual ? 'anual' : 'mensual'}: {formatCop(sponsorship.cuota_mensual)} (Día{' '}
+            {sponsorship.dia_cobro})
           </p>
         </div>
         <button
@@ -96,7 +107,9 @@ const SponsorshipHistoryModal = ({
         <div className="asisco-sponsorship-history__stats">
           <div className="asisco-sponsorship-history__stat">
             <span>Estado Suscripción</span>
-            <strong>{sponsorship.estado}</strong>
+            <strong>
+              {sponsorship.estado} ({isAnnual ? 'Anual' : 'Mensual'})
+            </strong>
           </div>
           <div className="asisco-sponsorship-history__stat">
             <span>Total Histórico Aprobado</span>
@@ -146,7 +159,11 @@ const SponsorshipHistoryModal = ({
                           tx.tipo === 'RECURRENTE_PADRINO' ? 'padrino' : 'unica'
                         }
                       >
-                        {tx.tipo === 'RECURRENTE_PADRINO' ? 'Cuota Padrino' : tx.tipo}
+                        {tx.tipo === 'RECURRENTE_PADRINO'
+                          ? (tx.referencia || '').toUpperCase().startsWith('ASISCO-PADA')
+                            ? 'Padrino Anual'
+                            : 'Padrino Mensual'
+                          : tx.tipo}
                       </Badge>
                     </td>
                     <td>
@@ -292,8 +309,8 @@ const SponsorshipsPage = ({
             Plan Padrino · Suscripciones y Registro Histórico
           </h1>
           <p className="asisco-sponsorships-page__subtitle">
-            Seguimiento de benefactores recurrentes mensuales, estado de suscripción e historial
-            auditable de cobros en la BD
+            Seguimiento de benefactores recurrentes (mensuales y anuales), estado de suscripción e
+            historial auditable de cobros en la BD
           </p>
         </div>
 
@@ -316,8 +333,8 @@ const SponsorshipsPage = ({
         />
         <KpiCard
           value={formatCop(stats.monthlyTotal)}
-          label="Recaudo Mensual Estimado"
-          sublabel="Cuotas recurrentes activas"
+          label="Recaudo Recurrente Estimado"
+          sublabel="Cuotas activas (mensuales y anuales)"
           tone="amber"
           icon={<DollarIcon size={20} />}
         />
@@ -384,7 +401,7 @@ const SponsorshipsPage = ({
             <thead>
               <tr>
                 <th>PADRINO / BENEFACTOR</th>
-                <th>CUOTA MENSUAL</th>
+                <th>CUOTA / FRECUENCIA</th>
                 <th>DÍA DE COBRO</th>
                 <th>INICIO</th>
                 <th>APORTES EN BD</th>
@@ -409,6 +426,7 @@ const SponsorshipsPage = ({
                 filteredSponsorships.map((sub) => {
                   const donor = sub.donante || {};
                   const donorName = donor.nombre_razon_social || 'Padrino ASISCO';
+                  const isAnnual = isAnnualSponsorship(sub);
                   const donorTxCount = donations.filter(
                     (d) =>
                       d.suscripcion_id === sub.id || d.donante_id === sub.donante_id
@@ -435,7 +453,9 @@ const SponsorshipsPage = ({
                           <span className="asisco-donors-table__amount">
                             {formatCop(sub.cuota_mensual)}
                           </span>
-                          <span className="asisco-donors-table__freq">/mes</span>
+                          <span className="asisco-donors-table__freq">
+                            {isAnnual ? '/año' : '/mes'}
+                          </span>
                         </div>
                       </td>
                       <td>Día {sub.dia_cobro}</td>
