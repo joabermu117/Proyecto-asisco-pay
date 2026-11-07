@@ -12,6 +12,17 @@ export const SUPABASE_EVIDENCE_BUCKET =
   process.env['SUPABASE_STORAGE_BUCKET'] || 'evidence-photos';
 
 /**
+ * Checks whether Supabase Storage credentials are configured in environment variables.
+ */
+export function isSupabaseStorageConfigured(): boolean {
+  const supabaseUrl = process.env['SUPABASE_URL']?.trim();
+  const supabaseKey = (
+    process.env['SUPABASE_SERVICE_ROLE_KEY'] || process.env['SUPABASE_ANON_KEY']
+  )?.trim();
+  return Boolean(supabaseUrl && supabaseKey);
+}
+
+/**
  * Returns a lazy-initialized singleton SupabaseClient instance.
  * Uses SUPABASE_SERVICE_ROLE_KEY if available for server-side storage uploads,
  * falling back to SUPABASE_ANON_KEY.

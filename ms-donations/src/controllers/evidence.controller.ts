@@ -4,6 +4,7 @@ import { evidenceService, EvidenceService } from '../services/evidence.service.j
 import {
   assertValidCreateEvidenceDTO,
   assertValidCreateEvidencePhotoInputDTO,
+  validateCreateEvidencePhotoInputDTO,
   type EvidenceFilterDTO,
   type UpdateEvidenceDTO,
 } from '../dtos/evidence.dto.js';
@@ -14,7 +15,7 @@ export class EvidenceController {
   constructor(private readonly service: EvidenceService = evidenceService) {}
 
   /**
-   * Lists evidences with optional filtering by impact report ID (?reporte_impacto_id=...).
+   * Lists evidences with optional filtering by impact report ID (?reporte_impacto_id=...) or search (?search=...).
    */
   public listEvidences = async (
     req: Request,
@@ -28,6 +29,9 @@ export class EvidenceController {
         req.query['reporte_impacto_id'].trim()
       ) {
         filter.reporte_impacto_id = req.query['reporte_impacto_id'].trim();
+      }
+      if (typeof req.query['search'] === 'string' && req.query['search'].trim()) {
+        filter.search = req.query['search'].trim();
       }
 
       const evidences = await this.service.getAllEvidences(filter);
@@ -76,7 +80,7 @@ export class EvidenceController {
   };
 
   /**
-   * Updates an existing evidence record.
+   * Updates an existing evidence record (including descripcion, fecha_registro, and optional photo replacement).
    */
   public updateEvidence = async (
     req: Request,
@@ -97,7 +101,7 @@ export class EvidenceController {
       const details: ErrorDetail[] = [];
       const dto: UpdateEvidenceDTO = {};
 
-      if (body['descripcion'] !== undefined) {
+      if (body['descripcion'] !== undefined && body['descripcion'] !== null) {
         if (typeof body['descripcion'] === 'string' && body['descripcion'].trim().length >= 3) {
           dto.descripcion = body['descripcion'].trim();
         } else {
@@ -116,6 +120,32 @@ export class EvidenceController {
             field: 'fecha_registro',
             message: 'fecha_registro must be a valid date string',
           });
+        }
+      }
+
+      // Support replacing photos via photos array or top-level url_foto / file_base64
+      if (Array.isArray(body['photos'])) {
+        dto.photos = [];
+        body['photos'].forEach((item, index) => {
+          const check = validateCreateEvidencePhotoInputDTO(item, `photos[${index}]`);
+          if (!check.isValid || !check.value) {
+            if (check.details) details.push(...check.details);
+          } else {
+            dto.photos?.push(check.value);
+          }
+        });
+      } else if (body['url_foto'] || body['file_base64']) {
+        const check = validateCreateEvidencePhotoInputDTO({
+          url_foto: body['url_foto'],
+          file_base64: body['file_base64'],
+          file_name: body['file_name'],
+          content_type: body['content_type'],
+          caption: body['caption'],
+        });
+        if (!check.isValid || !check.value) {
+          if (check.details) details.push(...check.details);
+        } else {
+          dto.photos = [check.value];
         }
       }
 

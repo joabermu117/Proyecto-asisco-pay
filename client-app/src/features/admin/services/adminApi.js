@@ -268,3 +268,53 @@ export async function deleteContributorMessage(id) {
     method: 'DELETE',
   });
 }
+
+
+// ==========================================
+// BANCO DE EVIDENCIAS (/api/evidences)
+// ==========================================
+
+export async function fetchEvidences(filters = {}) {
+  return adminApiRequest(`/evidences${buildQueryString(filters)}`, {
+    method: 'GET',
+  });
+}
+
+export async function fetchEvidenceById(id) {
+  return adminApiRequest(`/evidences/${encodeURIComponent(id)}`, {
+    method: 'GET',
+  });
+}
+
+export async function createEvidence(payload) {
+  return adminApiRequest('/evidences', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateEvidence(id, payload) {
+  return adminApiRequest(`/evidences/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteEvidence(id) {
+  return adminApiRequest(`/evidences/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function addEvidencePhoto(evidenceId, payload) {
+  return adminApiRequest(`/evidences/${encodeURIComponent(evidenceId)}/photos`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteEvidencePhoto(photoId) {
+  return adminApiRequest(`/evidences/photos/${encodeURIComponent(photoId)}`, {
+    method: 'DELETE',
+  });
+}

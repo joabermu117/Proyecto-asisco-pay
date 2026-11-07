@@ -5,6 +5,7 @@ import {
   DollarIcon,
   UsersIcon,
   HeartIcon,
+  CameraIcon,
   ChatBubbleIcon,
   CertificateIcon,
   SettingsIcon,
@@ -16,6 +17,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'donaciones', path: '/admin/donaciones', label: 'Donaciones', icon: DollarIcon },
   { id: 'donantes', path: '/admin/donantes', label: 'Donantes', icon: UsersIcon },
   { id: 'padrinos', path: '/admin/padrinos', label: 'Padrinos', icon: HeartIcon },
+  { id: 'evidencias', path: '/admin/evidencias', label: 'Evidencias', icon: CameraIcon },
   { id: 'mensajes', path: '/admin/mensajes', label: 'Mensajes', icon: ChatBubbleIcon },
   { id: 'certificados', path: '/admin/certificados', label: 'Certificados', icon: CertificateIcon },
 ];

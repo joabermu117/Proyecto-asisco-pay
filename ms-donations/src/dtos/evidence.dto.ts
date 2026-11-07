@@ -18,7 +18,7 @@ export interface CreateEvidencePhotoDTO extends CreateEvidencePhotoInputDTO {
 }
 
 export interface CreateEvidenceDTO {
-  reporte_impacto_id: string;
+  reporte_impacto_id?: string | undefined;
   descripcion: string;
   fecha_registro?: string | Date | undefined;
   photos?: CreateEvidencePhotoInputDTO[] | undefined;
@@ -27,10 +27,13 @@ export interface CreateEvidenceDTO {
 export interface UpdateEvidenceDTO {
   descripcion?: string | undefined;
   fecha_registro?: string | Date | undefined;
+  reporte_impacto_id?: string | undefined;
+  photos?: CreateEvidencePhotoInputDTO[] | undefined;
 }
 
 export interface EvidenceFilterDTO {
   reporte_impacto_id?: string | undefined;
+  search?: string | undefined;
 }
 
 export function validateCreateEvidencePhotoInputDTO(
@@ -60,7 +63,7 @@ export function validateCreateEvidencePhotoInputDTO(
     details.push({
       field: `${prefix}url_foto`,
       message:
-        'Either url_foto (pre-uploaded URL) or file_base64 (Base64/Data URI image for Supabase Storage upload) is required',
+        'Either url_foto (pre-uploaded URL or Data URI) or file_base64 (Base64/Data URI image) is required',
     });
   }
 
@@ -128,12 +131,19 @@ export function validateCreateEvidenceDTO(input: unknown): ValidationResult<Crea
 
   const data = input as Record<string, unknown>;
 
-  const reporteId = typeof data['reporte_impacto_id'] === 'string' ? data['reporte_impacto_id'].trim() : '';
-  if (!reporteId) {
-    details.push({
-      field: 'reporte_impacto_id',
-      message: 'reporte_impacto_id is required and must be a non-empty string',
-    });
+  let reporteId: string | undefined = undefined;
+  if (data['reporte_impacto_id'] !== undefined && data['reporte_impacto_id'] !== null) {
+    if (typeof data['reporte_impacto_id'] === 'string') {
+      const trimmedReporteId = data['reporte_impacto_id'].trim();
+      if (trimmedReporteId) {
+        reporteId = trimmedReporteId;
+      }
+    } else {
+      details.push({
+        field: 'reporte_impacto_id',
+        message: 'reporte_impacto_id must be a string when provided',
+      });
+    }
   }
 
   const descripcion = typeof data['descripcion'] === 'string' ? data['descripcion'].trim() : '';
@@ -175,6 +185,29 @@ export function validateCreateEvidenceDTO(input: unknown): ValidationResult<Crea
     }
   }
 
+  // Also support top-level url_foto / file_base64 directly on the create evidence payload
+  const topUrlFoto = typeof data['url_foto'] === 'string' ? data['url_foto'].trim() : '';
+  const topFileBase64 = typeof data['file_base64'] === 'string' ? data['file_base64'].trim() : '';
+  if (topUrlFoto || topFileBase64) {
+    const topPhotoCheck = validateCreateEvidencePhotoInputDTO({
+      url_foto: topUrlFoto || undefined,
+      file_base64: topFileBase64 || undefined,
+      file_name: data['file_name'],
+      content_type: data['content_type'],
+      caption: data['caption'] ?? null,
+    });
+    if (!topPhotoCheck.isValid || !topPhotoCheck.value) {
+      if (topPhotoCheck.details) {
+        details.push(...topPhotoCheck.details);
+      }
+    } else {
+      if (!photos) {
+        photos = [];
+      }
+      photos.push(topPhotoCheck.value);
+    }
+  }
+
   if (details.length > 0) {
     return {
       isValid: false,
@@ -186,10 +219,10 @@ export function validateCreateEvidenceDTO(input: unknown): ValidationResult<Crea
   return {
     isValid: true,
     value: {
-      reporte_impacto_id: reporteId,
+      ...(reporteId ? { reporte_impacto_id: reporteId } : {}),
       descripcion,
       ...(fechaRegistro ? { fecha_registro: fechaRegistro } : {}),
-      ...(photos ? { photos } : {}),
+      ...(photos && photos.length > 0 ? { photos } : {}),
     },
   };
 }

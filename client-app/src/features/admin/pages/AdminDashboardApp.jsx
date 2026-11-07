@@ -12,6 +12,7 @@ import {
 import AdminHomePage from './AdminHomePage.jsx';
 import DonorsDirectoryPage from './DonorsDirectoryPage.jsx';
 import SponsorshipsPage from './SponsorshipsPage.jsx';
+import EvidencesPage from './EvidencesPage.jsx';
 import MessagesPage from './MessagesPage.jsx';
 import { useAdminDashboard } from '../hooks/useAdminDashboard.js';
 
@@ -29,6 +30,7 @@ const AdminDashboardApp = () => {
     sponsorships,
     certificates,
     messages,
+    evidences,
     isLoading,
     signersConfig,
     annualGoalTarget,
@@ -55,6 +57,9 @@ const AdminDashboardApp = () => {
     handleSendToSignature,
     handleSaveDraft,
     handleIssueFromDonorRow,
+    handleCreateEvidence,
+    handleUpdateEvidence,
+    handleDeleteEvidence,
     handleSendMessage,
     handleUpdateMessageStatus,
     handleDeleteMessage,
@@ -82,6 +87,7 @@ const AdminDashboardApp = () => {
               sponsorships={sponsorships}
               certificates={certificates}
               messages={messages}
+              evidences={evidences}
               annualGoalTarget={annualGoalTarget}
               loading={isLoading}
               onNavigate={handleSidebarNavigation}
@@ -142,11 +148,28 @@ const AdminDashboardApp = () => {
         />
 
         <Route
+          path="evidencias"
+          element={
+            <EvidencesPage
+              evidences={evidences}
+              donors={donors}
+              loading={isLoading}
+              onCreateEvidence={handleCreateEvidence}
+              onUpdateEvidence={handleUpdateEvidence}
+              onDeleteEvidence={handleDeleteEvidence}
+              onSendMessage={handleSendMessage}
+              onNotify={showToast}
+            />
+          }
+        />
+
+        <Route
           path="mensajes"
           element={
             <MessagesPage
               messages={messages}
               donors={donors}
+              evidences={evidences}
               loading={isLoading}
               onSendMessage={handleSendMessage}
               onUpdateMessageStatus={handleUpdateMessageStatus}

@@ -10,18 +10,22 @@ import {
   createCertificate,
   createContributorMessage,
   createDonor,
+  createEvidence,
   deleteCertificate,
   deleteContributorMessage,
   deleteDonation,
   deleteDonor,
+  deleteEvidence,
   fetchCertificates,
   fetchDonations,
   fetchDonors,
+  fetchEvidences,
   fetchMessages,
   fetchSponsorships,
   signCertificate,
   updateDonation,
   updateDonor,
+  updateEvidence,
   updateInKindDeliveryStatus,
   updateMessageDeliveryStatus,
   updateSponsorshipStatus,
@@ -40,6 +44,29 @@ import {
   getStoredWhatsApp,
   saveStoredWhatsApp,
 } from '../../donations/services/donationsStorage.js';
+
+const STORAGE_KEY_EVIDENCES = 'asisco_evidences_bank_v1';
+
+const getStoredEvidences = () => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_EVIDENCES);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+};
+
+const saveStoredEvidences = (list) => {
+  try {
+    localStorage.setItem(STORAGE_KEY_EVIDENCES, JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+};
 
 const maskDocument = (tipo = 'CC', num = '') => {
   const clean = String(num).trim();
@@ -149,6 +176,7 @@ export const useAdminDashboard = () => {
   const [sponsorships, setSponsorships] = useState([]);
   const [certificates, setCertificates] = useState(INITIAL_CERTIFICATES);
   const [messages, setMessages] = useState([]);
+  const [evidences, setEvidences] = useState(() => getStoredEvidences());
   const [isLoading, setIsLoading] = useState(true);
 
   const [selectedCertificate, setSelectedCertificate] = useState(
@@ -193,6 +221,7 @@ export const useAdminDashboard = () => {
       'donaciones',
       'donantes',
       'padrinos',
+      'evidencias',
       'mensajes',
       'certificados',
       'configuracion',
@@ -210,12 +239,14 @@ export const useAdminDashboard = () => {
         rawSponsorships,
         rawCertificates,
         rawMessages,
+        rawEvidences,
       ] = await Promise.all([
         fetchDonations().catch(() => null),
         fetchDonors().catch(() => null),
         fetchSponsorships().catch(() => null),
         fetchCertificates().catch(() => null),
         fetchMessages().catch(() => null),
+        fetchEvidences().catch(() => null),
       ]);
 
       let currentDonationsList = [];
@@ -246,6 +277,11 @@ export const useAdminDashboard = () => {
 
       if (Array.isArray(rawMessages)) {
         setMessages(rawMessages);
+      }
+
+      if (Array.isArray(rawEvidences)) {
+        setEvidences(rawEvidences);
+        saveStoredEvidences(rawEvidences);
       }
     } finally {
       setIsLoading(false);
@@ -642,6 +678,55 @@ export const useAdminDashboard = () => {
     navigate('/admin/certificados/emitir');
   };
 
+  // --- CRUD de Banco de Evidencias (Evidence & EvidencePhoto) ---
+  const handleCreateEvidence = async (evidencePayload) => {
+    try {
+      const created = await createEvidence(evidencePayload);
+      setEvidences((prev) => {
+        const next = [created, ...prev.filter((ev) => ev.id !== created.id)];
+        saveStoredEvidences(next);
+        return next;
+      });
+      showToast('Evidencia guardada exitosamente en la base de datos.');
+      return created;
+    } catch (error) {
+      showToast(
+        error.message || 'No se pudo guardar la evidencia en la base de datos.'
+      );
+      throw error;
+    }
+  };
+
+  const handleUpdateEvidence = async (evidenceId, updatePayload) => {
+    try {
+      const updated = await updateEvidence(evidenceId, updatePayload);
+      setEvidences((prev) => {
+        const next = prev.map((ev) => (ev.id === evidenceId ? updated : ev));
+        saveStoredEvidences(next);
+        return next;
+      });
+      showToast(`Evidencia actualizada en la base de datos.`);
+      return updated;
+    } catch (error) {
+      showToast(error.message || 'No se pudo actualizar la evidencia.');
+      throw error;
+    }
+  };
+
+  const handleDeleteEvidence = async (evidenceId) => {
+    try {
+      await deleteEvidence(evidenceId);
+      setEvidences((prev) => {
+        const next = prev.filter((ev) => ev.id !== evidenceId);
+        saveStoredEvidences(next);
+        return next;
+      });
+      showToast(`Evidencia eliminada de la base de datos.`);
+    } catch (error) {
+      showToast(error.message || 'No se pudo eliminar la evidencia.');
+    }
+  };
+
   // --- CRUD de Mensajes (ContributorMessage) ---
   const handleSendMessage = async (msgPayload) => {
     try {
@@ -729,6 +814,7 @@ export const useAdminDashboard = () => {
     sponsorships,
     certificates,
     messages,
+    evidences,
     isLoading,
     signersConfig,
     annualGoalTarget,
@@ -761,6 +847,9 @@ export const useAdminDashboard = () => {
     handleSendToSignature,
     handleSaveDraft,
     handleIssueFromDonorRow,
+    handleCreateEvidence,
+    handleUpdateEvidence,
+    handleDeleteEvidence,
     handleSendMessage,
     handleUpdateMessageStatus,
     handleDeleteMessage,

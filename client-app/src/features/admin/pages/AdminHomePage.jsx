@@ -12,6 +12,7 @@ import {
   TargetIcon,
   UsersIcon,
   ChatBubbleIcon,
+  CameraIcon,
 } from '../../../components/ui/Icons.jsx';
 import AnnualGoalProgress from '../../donations/components/AnnualGoalProgress.jsx';
 import './AdminHomePage.css';
@@ -35,6 +36,7 @@ const AdminHomePage = ({
   sponsorships = [],
   certificates = [],
   messages = [],
+  evidences = [],
   annualGoalTarget = 60000000,
   loading = false,
   onNavigate,
@@ -351,6 +353,27 @@ const AdminHomePage = ({
                 onClick={() => onNavigate('donaciones', { tab: 'especie' })}
               >
                 Gestionar
+              </Button>
+            </div>
+
+            <div className="asisco-admin-home__task-item">
+              <div className="asisco-admin-home__task-icon asisco-admin-home__task-icon--primary">
+                <CameraIcon size={20} />
+              </div>
+              <div className="asisco-admin-home__task-body">
+                <h3 className="asisco-admin-home__task-title">
+                  Banco de Evidencias ({evidences.length} registros)
+                </h3>
+                <p className="asisco-admin-home__task-desc">
+                  Sube fotografías con descripción para correos de agradecimiento a donadores.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onNavigate('evidencias')}
+              >
+                Subir / Ver
               </Button>
             </div>
 
