@@ -1,5 +1,5 @@
 // client-app/src/features/donor-portal/pages/DonorPortalPage.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Navigate, useLocation, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/context/AuthContext.jsx';
 import styles from './DonorPortalPage.module.css';
@@ -11,10 +11,9 @@ import {
   HeartIcon,
   CertificateIcon,
   LockIcon,
-  ShieldIcon,
-  CheckCircleIcon,
-  CheckIcon,
 } from '../../../components/ui/Icons.jsx';
+
+const PRESET_QUOTAS = [30000, 50000, 100000, 200000];
 
 export const DonorPortalPage = () => {
   const {
@@ -29,12 +28,19 @@ export const DonorPortalPage = () => {
     logout,
     changePassword,
     updateSponsorship,
-    refreshProfile,
   } = useAuth();
 
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // Rastrear si el usuario estuvo autenticado en esta vista para redirigir a "/" al cerrar sesión
+  const wasAuthenticatedRef = useRef(isAuthenticated);
+  useEffect(() => {
+    if (isAuthenticated) {
+      wasAuthenticatedRef.current = true;
+    }
+  }, [isAuthenticated]);
 
   // Tab activo: 'donaciones' | 'padrino' | 'certificados' | 'perfil'
   const activeTab = searchParams.get('tab') || 'donaciones';
@@ -58,16 +64,12 @@ export const DonorPortalPage = () => {
   const [editModalSponsorship, setEditModalSponsorship] = useState(null);
   const [editQuota, setEditQuota] = useState('');
   const [editDay, setEditDay] = useState('');
+  const [reactivateOnSave, setReactivateOnSave] = useState(false);
   const [sponsorshipActionLoading, setSponsorshipActionLoading] = useState(false);
   const [sponsorshipError, setSponsorshipError] = useState('');
   const [sponsorshipSuccess, setSponsorshipSuccess] = useState('');
 
-  // Si no está autenticado y no está cargando, redirigir a login
-  if (!isLoading && !isAuthenticated) {
-    return <Navigate to="/iniciar-sesion" state={{ from: location }} replace />;
-  }
-
-  // Cálculos de KPIs
+  // Cálculos de KPIs (antes de cualquier return condicional para cumplir Rules of Hooks)
   const currentYear = new Date().getFullYear();
   const currentYearTotal = useMemo(() => {
     if (!Array.isArray(donations)) return 0;
@@ -83,8 +85,57 @@ export const DonorPortalPage = () => {
       .reduce((sum, d) => sum + Number(d.monto || 0), 0);
   }, [donations, currentYear]);
 
+  // Consolidado de certificados para la pestaña
+  const allCertificates = useMemo(() => {
+    const directCerts = Array.isArray(certificates) ? [...certificates] : [];
+    // Si la lista directa está vacía, extraer de donaciones
+    if (directCerts.length === 0 && Array.isArray(donations)) {
+      donations.forEach((d) => {
+        if (Array.isArray(d.certificates)) {
+          d.certificates.forEach((c) => {
+            directCerts.push({
+              ...c,
+              referencia: d.referencia,
+              monto: d.monto,
+              createdAt: d.createdAt,
+            });
+          });
+        }
+      });
+    }
+    return directCerts;
+  }, [certificates, donations]);
+
+  // Si no está autenticado y no está cargando:
+  // - Si acaba de cerrar sesión, llevar a la página inicial ("/")
+  // - Si intentó entrar sin sesión, llevar a "/iniciar-sesion"
+  if (!isLoading && !isAuthenticated) {
+    if (wasAuthenticatedRef.current) {
+      return <Navigate to="/" replace />;
+    }
+    return <Navigate to="/iniciar-sesion" state={{ from: location }} replace />;
+  }
+
   const totalDonated = metrics?.totalDonado || 0;
   const countDonations = metrics?.cantidadDonaciones || donations?.length || 0;
+
+  const handleLogout = () => {
+    wasAuthenticatedRef.current = true;
+    logout();
+    navigate('/', { replace: true });
+  };
+
+  // Abrir modal de edición o reactivación con cambio de monto
+  const openEditModal = (spon, shouldReactivate = false) => {
+    setSponsorshipError('');
+    setSponsorshipSuccess('');
+    setEditModalSponsorship(spon);
+    setEditQuota(String(spon.cuota_mensual || 50000));
+    setEditDay(String(spon.dia_cobro || 5));
+    setReactivateOnSave(
+      shouldReactivate || (spon.estado || '').toUpperCase() === 'CANCELADA'
+    );
+  };
 
   // Manejo de descarga de comprobante individual
   const handleDownloadReceipt = (donation) => {
@@ -165,8 +216,11 @@ export const DonorPortalPage = () => {
     try {
       await updateSponsorship(spon.id, { estado: newStatus });
       setSponsorshipSuccess(
-        `Suscripción ${newStatus === 'ACTIVA' ? 'reactivada' : 'pausada'} exitosamente.`
+        newStatus === 'ACTIVA'
+          ? '¡Tu Plan Padrino ha sido reactivado exitosamente! Gracias por seguir apoyando a nuestros participantes.'
+          : 'Tu suscripción ha sido pausada temporalmente. Puedes reactivarla cuando quieras.'
       );
+      setCancelModalSponsorship(null);
     } catch (err) {
       setSponsorshipError(err?.message || 'Error al actualizar el estado de la suscripción.');
     } finally {
@@ -182,7 +236,9 @@ export const DonorPortalPage = () => {
     setSponsorshipActionLoading(true);
     try {
       await updateSponsorship(cancelModalSponsorship.id, { estado: 'CANCELADA' });
-      setSponsorshipSuccess('La suscripción ha sido cancelada correctamente.');
+      setSponsorshipSuccess(
+        'Tu suscripción al Plan Padrino ha sido cancelada. Recuerda que puedes reactivarla o ajustar tu monto en cualquier momento.'
+      );
       setCancelModalSponsorship(null);
     } catch (err) {
       setSponsorshipError(err?.message || 'Error al cancelar la suscripción.');
@@ -191,7 +247,7 @@ export const DonorPortalPage = () => {
     }
   };
 
-  // Manejo de guardado de cuota y día de cobro editados
+  // Manejo de guardado de cuota y día de cobro editados (y reactivación si estaba cancelada)
   const handleSaveEditSponsorship = async (e) => {
     e.preventDefault();
     if (!editModalSponsorship) return;
@@ -201,8 +257,8 @@ export const DonorPortalPage = () => {
     const numericQuota = Number(editQuota);
     const numericDay = Number(editDay);
 
-    if (isNaN(numericQuota) || numericQuota <= 0) {
-      setSponsorshipError('La cuota mensual debe ser un monto positivo.');
+    if (isNaN(numericQuota) || numericQuota < 10000) {
+      setSponsorshipError('La cuota mensual debe ser de al menos $10.000 COP.');
       return;
     }
     if (isNaN(numericDay) || numericDay < 1 || numericDay > 31) {
@@ -212,39 +268,28 @@ export const DonorPortalPage = () => {
 
     setSponsorshipActionLoading(true);
     try {
-      await updateSponsorship(editModalSponsorship.id, {
+      const payload = {
         cuota_mensual: numericQuota,
         dia_cobro: numericDay,
-      });
-      setSponsorshipSuccess('Cuota y día de cobro actualizados exitosamente.');
+      };
+      if (reactivateOnSave) {
+        payload.estado = 'ACTIVA';
+      }
+
+      await updateSponsorship(editModalSponsorship.id, payload);
+      setSponsorshipSuccess(
+        reactivateOnSave
+          ? `¡Tu Plan Padrino ha sido reactivado exitosamente con una nueva cuota de $ ${numericQuota.toLocaleString('es-CO')} COP!`
+          : 'Cuota mensual y día de cobro actualizados exitosamente.'
+      );
       setEditModalSponsorship(null);
+      setReactivateOnSave(false);
     } catch (err) {
       setSponsorshipError(err?.message || 'Error al actualizar los datos de la suscripción.');
     } finally {
       setSponsorshipActionLoading(false);
     }
   };
-
-  // Consolidado de certificados para la pestaña
-  const allCertificates = useMemo(() => {
-    const directCerts = Array.isArray(certificates) ? [...certificates] : [];
-    // Si la lista directa está vacía, extraer de donaciones
-    if (directCerts.length === 0 && Array.isArray(donations)) {
-      donations.forEach((d) => {
-        if (Array.isArray(d.certificates)) {
-          d.certificates.forEach((c) => {
-            directCerts.push({
-              ...c,
-              referencia: d.referencia,
-              monto: d.monto,
-              createdAt: d.createdAt,
-            });
-          });
-        }
-      });
-    }
-    return directCerts;
-  }, [certificates, donations]);
 
   const donorName = donor?.nombre_razon_social || user?.nombre || 'Donante';
 
@@ -273,10 +318,7 @@ export const DonorPortalPage = () => {
             <button
               type="button"
               className={styles.logoutHeaderBtn}
-              onClick={() => {
-                logout();
-                navigate('/');
-              }}
+              onClick={handleLogout}
             >
               Cerrar sesión
             </button>
@@ -471,8 +513,8 @@ export const DonorPortalPage = () => {
                 <div>
                   <h2 className={styles.sectionTitle}>Mi Suscripción — Plan Padrino</h2>
                   <p className={styles.sectionDesc}>
-                    Autogestión de tu aporte mensual recurrente para la protección integral de niños
-                    en Manizales.
+                    Autogestión de tu aporte mensual recurrente para la protección integral de niños,
+                    jóvenes y adultos con síndrome de Down en Manizales.
                   </p>
                 </div>
               </div>
@@ -520,6 +562,14 @@ export const DonorPortalPage = () => {
                         </div>
                       </div>
 
+                      {state === 'CANCELADA' && (
+                        <div className={styles.canceledNotice}>
+                          Tu suscripción al Plan Padrino se encuentra cancelada. Puedes volver a
+                          activarla en cualquier momento con tu monto actual o elegir un nuevo monto
+                          mensual que se ajuste a tus posibilidades.
+                        </div>
+                      )}
+
                       {/* Botones de Autogestión */}
                       <div className={styles.sponsorshipActions}>
                         {state === 'ACTIVA' && (
@@ -544,16 +594,34 @@ export const DonorPortalPage = () => {
                           </button>
                         )}
 
+                        {state === 'CANCELADA' && (
+                          <>
+                            <button
+                              type="button"
+                              className={styles.actionBtnReactivate}
+                              disabled={sponsorshipActionLoading}
+                              onClick={() => handleToggleSponsorshipStatus(spon, 'ACTIVA')}
+                            >
+                              Reactivar Plan Padrino
+                            </button>
+
+                            <button
+                              type="button"
+                              className={styles.actionBtnEdit}
+                              disabled={sponsorshipActionLoading}
+                              onClick={() => openEditModal(spon, true)}
+                            >
+                              Cambiar monto y reactivar
+                            </button>
+                          </>
+                        )}
+
                         {state !== 'CANCELADA' && (
                           <>
                             <button
                               type="button"
                               className={styles.actionBtnEdit}
-                              onClick={() => {
-                                setEditModalSponsorship(spon);
-                                setEditQuota(String(spon.cuota_mensual));
-                                setEditDay(String(spon.dia_cobro));
-                              }}
+                              onClick={() => openEditModal(spon, false)}
                             >
                               Modificar cuota / fecha
                             </button>
@@ -576,10 +644,14 @@ export const DonorPortalPage = () => {
                   <h3 className={styles.promoTitle}>Conviértete en Padrino ASISCO</h3>
                   <p className={styles.promoText}>
                     El Plan Padrino permite acompañar mes a mes el crecimiento, educación y nutrición
-                    de niños y adolescentes en situación de vulnerabilidad en Caldas. Con tu aporte
+                    de niños, jóvenes y adultos con síndrome de Down en Caldas. Con tu aporte
                     recurrente aseguras un impacto continuo.
                   </p>
-                  <Link to="/donar?tipo=monthly" className={styles.ctaBtn}>
+                  <Link
+                    to="/donar?tipo=padrino"
+                    state={{ donationType: 'padrino', padrinoFrequency: 'monthly' }}
+                    className={styles.ctaBtn}
+                  >
                     Unirme al Plan Padrino Mensual
                   </Link>
                 </div>
@@ -812,25 +884,69 @@ export const DonorPortalPage = () => {
         )}
       </main>
 
-      {/* Modal de Confirmación para Cancelar Suscripción */}
+      {/* Modal de Confirmación con Mensaje Disuasorio para Cancelar Suscripción */}
       {cancelModalSponsorship && (
         <div className={styles.modalBackdrop}>
-          <div className={styles.modalCard} role="dialog" aria-modal="true">
-            <h3 className={styles.modalTitle}>¿Deseas cancelar tu suscripción?</h3>
-            <p className={styles.modalText}>
-              Estás a punto de cancelar tu Plan Padrino de{' '}
-              <strong>
-                $ {Number(cancelModalSponsorship.cuota_mensual).toLocaleString('es-CO')} COP
-              </strong>{' '}
-              mensuales. Puedes pausarla en lugar de cancelarla si necesitas una pausa temporal.
-            </p>
+          <div className={`${styles.modalCard} ${styles.modalCardWide}`} role="dialog" aria-modal="true">
+            <h3 className={styles.modalTitle}>
+              ¡Gracias por transformar vidas junto a ASISCO! 💚
+            </h3>
+
+            <div className={styles.dissuasiveBox}>
+              <p className={styles.dissuasiveLead}>
+                Antes de cancelar tu <strong>Plan Padrino</strong> de{' '}
+                <strong>
+                  $ {Number(cancelModalSponsorship.cuota_mensual).toLocaleString('es-CO')} COP
+                </strong>
+                , queremos agradecerte de corazón por cada aporte que has brindado.
+              </p>
+              <p className={styles.dissuasiveText}>
+                <strong>¿Por qué tu donación es tan importante?</strong> Gracias a tu apoyo constante,
+                niños, jóvenes y adultos con síndrome de Down en Manizales acceden mes a mes a{' '}
+                <strong>
+                  educación no formal, estimulación temprana, terapias de fonoaudiología y terapia
+                  ocupacional, así como programas culturales, recreativos y deportivos
+                </strong>
+                . Tu aporte recurrente es el pilar que permite que ningún participante interrumpa su
+                proceso de desarrollo integral.
+              </p>
+              <p className={styles.dissuasiveText}>
+                Si tu situación actual ha cambiado, <strong>no tienes que retirarte por completo</strong>:
+                puedes disminuir el valor de tu cuota mensual o pausar tu suscripción temporalmente.
+              </p>
+
+              <div className={styles.dissuasiveAlternatives}>
+                <button
+                  type="button"
+                  className={styles.altActionBtn}
+                  onClick={() => {
+                    const target = cancelModalSponsorship;
+                    setCancelModalSponsorship(null);
+                    openEditModal(target, false);
+                  }}
+                >
+                  Cambiar o reducir mi cuota mensual
+                </button>
+                {(cancelModalSponsorship.estado || '').toUpperCase() === 'ACTIVA' && (
+                  <button
+                    type="button"
+                    className={styles.altPauseBtn}
+                    disabled={sponsorshipActionLoading}
+                    onClick={() => handleToggleSponsorshipStatus(cancelModalSponsorship, 'PAUSADA')}
+                  >
+                    Pausar temporalmente mi plan
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className={styles.modalActions}>
               <button
                 type="button"
-                className={styles.modalCancelBtn}
+                className={styles.modalConfirmBtn}
                 onClick={() => setCancelModalSponsorship(null)}
               >
-                Volver atrás
+                Conservar mi Plan Padrino
               </button>
               <button
                 type="button"
@@ -838,23 +954,48 @@ export const DonorPortalPage = () => {
                 disabled={sponsorshipActionLoading}
                 onClick={handleConfirmCancelSponsorship}
               >
-                {sponsorshipActionLoading ? 'Cancelando...' : 'Sí, cancelar suscripción'}
+                {sponsorshipActionLoading
+                  ? 'Cancelando...'
+                  : 'Estoy seguro de cancelar suscripción'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal para Editar Cuota y Día de Cobro */}
+      {/* Modal para Editar Cuota / Día de Cobro o Reactivar Plan Padrino */}
       {editModalSponsorship && (
         <div className={styles.modalBackdrop}>
           <div className={styles.modalCard} role="dialog" aria-modal="true">
-            <h3 className={styles.modalTitle}>Modificar Plan Padrino</h3>
+            <h3 className={styles.modalTitle}>
+              {reactivateOnSave
+                ? 'Reactivar y ajustar mi Plan Padrino'
+                : 'Modificar mi Plan Padrino'}
+            </h3>
+            <p className={styles.modalText}>
+              {reactivateOnSave
+                ? 'Elige el monto mensual con el que deseas reactivar tu suscripción y el día del mes para tus aportes.'
+                : 'Ajusta el valor de tu cuota mensual o el día de cobro según tu comodidad.'}
+            </p>
             <form onSubmit={handleSaveEditSponsorship}>
               <div className={styles.formGroup}>
                 <label className={styles.label} htmlFor="modal-quota">
-                  Nueva Cuota Mensual ($ COP)
+                  Cuota Mensual ($ COP)
                 </label>
+                <div className={styles.presetQuotasRow}>
+                  {PRESET_QUOTAS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className={`${styles.presetQuotaChip} ${
+                        Number(editQuota) === preset ? styles.presetQuotaChipActive : ''
+                      }`}
+                      onClick={() => setEditQuota(String(preset))}
+                    >
+                      $ {preset.toLocaleString('es-CO')}
+                    </button>
+                  ))}
+                </div>
                 <input
                   id="modal-quota"
                   type="number"
@@ -887,7 +1028,10 @@ export const DonorPortalPage = () => {
                 <button
                   type="button"
                   className={styles.modalCancelBtn}
-                  onClick={() => setEditModalSponsorship(null)}
+                  onClick={() => {
+                    setEditModalSponsorship(null);
+                    setReactivateOnSave(false);
+                  }}
                 >
                   Cancelar
                 </button>
@@ -896,7 +1040,11 @@ export const DonorPortalPage = () => {
                   className={styles.modalConfirmBtn}
                   disabled={sponsorshipActionLoading}
                 >
-                  {sponsorshipActionLoading ? 'Guardando...' : 'Guardar cambios'}
+                  {sponsorshipActionLoading
+                    ? 'Guardando...'
+                    : reactivateOnSave
+                    ? 'Reactivar y guardar monto'
+                    : 'Guardar cambios'}
                 </button>
               </div>
             </form>

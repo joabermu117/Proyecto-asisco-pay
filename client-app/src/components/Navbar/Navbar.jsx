@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import styles from './Navbar.module.css';
 import logoAsisco from '../../assets/logo-asiscoup.png';
 import { useAuth } from '../../features/auth/context/AuthContext.jsx';
@@ -19,8 +19,14 @@ const NAV_LINKS = [
  */
 const Navbar = () => {
   const { isAuthenticated, user, donor, logout } = useAuth();
+  const navigate = useNavigate();
   const displayName = donor?.nombre_razon_social || user?.nombre || 'Mi Perfil';
   const firstName = displayName.split(' ')[0] || displayName;
+
+  const handleLogout = () => {
+    logout();
+    navigate('/', { replace: true });
+  };
 
   return (
     <header className={styles.navbar} role="banner">
@@ -67,7 +73,7 @@ const Navbar = () => {
               className={styles.logoutButton}
               id="navbar-cerrar-sesion"
               aria-label="Cerrar sesión"
-              onClick={logout}
+              onClick={handleLogout}
             >
               Cerrar sesión
             </button>

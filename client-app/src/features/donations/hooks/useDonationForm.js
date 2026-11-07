@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { DONATION_TYPES, DONATION_AMOUNTS, DEFAULT_AMOUNT } from '../constants/donationOptions.js';
 import { amountStepSchema, MIN_DONATION_AMOUNT } from '../schemas/donationSchemas.js';
 import { onlyDigits } from '../../../utils/inputFilters.js';
@@ -9,7 +9,15 @@ import { onlyDigits } from '../../../utils/inputFilters.js';
  */
 const normalizeDonationType = (rawType) => {
   if (!rawType) return DONATION_TYPES[0].id;
-  if (rawType === 'monthly' || rawType === 'RECURRENTE_PADRINO') return 'padrino';
+  const cleaned = String(rawType).toLowerCase();
+  if (
+    cleaned === 'monthly' ||
+    cleaned === 'padrino' ||
+    cleaned === 'plan-padrino' ||
+    cleaned === 'recurrente_padrino'
+  ) {
+    return 'padrino';
+  }
   return rawType;
 };
 
@@ -30,6 +38,21 @@ export const useDonationForm = (initialState = {}) => {
       ? 'annual'
       : 'monthly'
   );
+
+  // Sincronizar cuando el usuario navega con parámetros URL o location.state hacia Plan Padrino
+  useEffect(() => {
+    if (initialState.donationType) {
+      setDonationType(normalizeDonationType(initialState.donationType));
+    }
+    if (initialState.padrinoFrequency || initialState.frecuencia) {
+      setPadrinoFrequency(
+        initialState.padrinoFrequency === 'annual' || initialState.frecuencia === 'ANUAL'
+          ? 'annual'
+          : 'monthly'
+      );
+    }
+  }, [initialState.donationType, initialState.padrinoFrequency, initialState.frecuencia]);
+
   const [selectedAmount, setSelectedAmount] = useState(
     isPresetAmount ? Number(initialAmount) : null
   );

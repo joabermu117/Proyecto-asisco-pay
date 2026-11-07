@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import styles from './DonarPage.module.css';
 import { useDonationForm } from '../hooks/useDonationForm.js';
 import DonationForm from '../components/DonationForm/DonationForm.jsx';
@@ -14,7 +14,17 @@ import { redirectToWompiCheckout } from '../services/donationApi.js';
 const DonarPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const incomingState = location.state || {};
+  const queryTipo = searchParams.get('tipo') || searchParams.get('type');
+  const queryFrecuencia = searchParams.get('frecuencia') || searchParams.get('frequency');
+
+  const initialFormState = {
+    ...incomingState,
+    donationType: queryTipo || incomingState.donationType,
+    padrinoFrequency: queryFrecuencia || incomingState.padrinoFrequency,
+  };
+
   const [isRedirecting, setIsRedirecting] = useState(false);
 
   const {
@@ -34,7 +44,7 @@ const DonarPage = () => {
     handleCustomAmountBlur,
     handleToggleCertificate,
     validateStep,
-  } = useDonationForm(incomingState);
+  } = useDonationForm(initialFormState);
 
   const handleTabClick = (typeId) => {
     if (typeId === 'inkind') {
