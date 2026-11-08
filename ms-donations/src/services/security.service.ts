@@ -114,6 +114,14 @@ export class SecurityService {
     const defaultUrl =
       process.env['MS_SECURITY_URL'] || 'https://proyecto-asiscoup-g1.onrender.com';
 
+    const envTimeout = process.env['MS_SECURITY_TIMEOUT_MS']
+      ? Number(process.env['MS_SECURITY_TIMEOUT_MS'])
+      : undefined;
+    const defaultTimeout =
+      envTimeout !== undefined && !isNaN(envTimeout) && envTimeout > 0
+        ? envTimeout
+        : 60000; // 60 segundos por defecto (tolerante a cold starts de Render)
+
     if (typeof baseUrlOrOptions === 'object' && baseUrlOrOptions !== null) {
       const opts = baseUrlOrOptions;
       this.baseUrl = (opts.baseUrl ?? defaultUrl).trim().replace(/\/+$/, '');
@@ -124,13 +132,20 @@ export class SecurityService {
       } else {
         this.httpHandler = { fetch: globalThis.fetch.bind(globalThis) };
       }
-      this.timeoutMs = opts.timeoutMs ?? 15000;
+      this.timeoutMs = opts.timeoutMs ?? defaultTimeout;
       this.customCacheTtlMs = opts.cacheTtlMs;
     } else {
       this.baseUrl = (baseUrlOrOptions ?? defaultUrl).trim().replace(/\/+$/, '');
       this.httpHandler = maybeHandler ?? { fetch: globalThis.fetch.bind(globalThis) };
-      this.timeoutMs = 15000;
+      this.timeoutMs = defaultTimeout;
     }
+  }
+
+  /**
+   * Devuelve el timeout configurado en milisegundos para las conexiones hacia ms-security.
+   */
+  public getTimeoutMs(): number {
+    return this.timeoutMs;
   }
 
   /**
@@ -461,7 +476,13 @@ export class SecurityService {
     try {
       response = await this.httpHandler.fetch(url, fetchInit);
     } catch (error: unknown) {
-      if (error instanceof Error && error.name === 'TimeoutError') {
+      if (
+        error instanceof Error &&
+        (error.name === 'TimeoutError' ||
+          error.name === 'AbortError' ||
+          error.message.toLowerCase().includes('timeout') ||
+          error.message.toLowerCase().includes('aborted'))
+      ) {
         throw new AppError(
           'El servicio de ms-security no respondió a tiempo',
           504,
