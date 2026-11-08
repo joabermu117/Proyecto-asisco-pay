@@ -139,7 +139,7 @@ export class SponsorshipController {
   };
 
   /**
-   * Updates sponsorship fields (cuota_mensual, dia_cobro, estado).
+   * Updates sponsorship fields (cuota_mensual, dia_cobro, estado, frecuencia, token_metodo_pago).
    */
   public updateSponsorship = async (
     req: Request,
@@ -157,6 +157,8 @@ export class SponsorshipController {
         cuota_mensual?: number | undefined;
         dia_cobro?: number | undefined;
         estado?: EstadoSuscripcion | undefined;
+        frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
+        token_metodo_pago?: string | null | undefined;
       } = {};
 
       if (body['cuota_mensual'] !== undefined) {
@@ -185,8 +187,145 @@ export class SponsorshipController {
         dto.estado = upperEstado as EstadoSuscripcion;
       }
 
+      if (typeof body['frecuencia'] === 'string') {
+        const upperFreq = body['frecuencia'].trim().toUpperCase();
+        if (!['MENSUAL', 'ANUAL', 'MONTHLY', 'ANNUAL'].includes(upperFreq)) {
+          throw new BadRequestError('frecuencia must be MENSUAL or ANUAL');
+        }
+        dto.frecuencia =
+          upperFreq === 'ANUAL' || upperFreq === 'ANNUAL' ? 'ANUAL' : 'MENSUAL';
+      }
+
+      if (body['token_metodo_pago'] !== undefined) {
+        dto.token_metodo_pago =
+          typeof body['token_metodo_pago'] === 'string' && body['token_metodo_pago'].trim().length > 0
+            ? body['token_metodo_pago'].trim()
+            : null;
+      }
+
       const updated = await this.service.updateSponsorship(id.trim(), dto);
       res.status(200).json(createSuccessResponse(updated));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Tokenizes a payment method (Card or Nequi) or associates a Wompi token/payment_source_id
+   * with an existing sponsorship for automatic recurring charges.
+   * POST /api/sponsorships/:id/tokenize
+   */
+  public tokenizePaymentMethod = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Sponsorship ID parameter is required');
+      }
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const typeRaw =
+        typeof body['type'] === 'string' ? body['type'].trim().toUpperCase() : 'CARD';
+      const type: 'CARD' | 'NEQUI' = typeRaw === 'NEQUI' ? 'NEQUI' : 'CARD';
+
+      const cardObj =
+        body['card'] && typeof body['card'] === 'object'
+          ? (body['card'] as Record<string, unknown>)
+          : undefined;
+
+      const updated = await this.service.tokenizeSponsorshipPaymentMethod(id.trim(), {
+        type,
+        ...(typeof body['token'] === 'string' ? { token: body['token'] } : {}),
+        ...(body['payment_source_id'] !== undefined
+          ? { payment_source_id: body['payment_source_id'] as number | string }
+          : {}),
+        ...(typeof body['customer_email'] === 'string'
+          ? { customer_email: body['customer_email'] }
+          : {}),
+        ...(typeof body['phone_number'] === 'string'
+          ? { phone_number: body['phone_number'] }
+          : {}),
+        ...(cardObj
+          ? {
+              card: {
+                number: String(cardObj['number'] ?? ''),
+                cvc: String(cardObj['cvc'] ?? ''),
+                exp_month: String(cardObj['exp_month'] ?? ''),
+                exp_year: String(cardObj['exp_year'] ?? ''),
+                card_holder: String(cardObj['card_holder'] ?? ''),
+              },
+            }
+          : {}),
+      });
+
+      res.status(200).json(createSuccessResponse(updated));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Executes a recurring charge for a single sponsorship via its tokenized Wompi payment source.
+   * POST /api/sponsorships/:id/charge
+   */
+  public chargeSponsorship = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params['id'];
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        throw new BadRequestError('Sponsorship ID parameter is required');
+      }
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const force = Boolean(body['force'] ?? req.query['force'] === 'true');
+      const installments =
+        body['installments'] !== undefined ? Number(body['installments']) : 1;
+
+      const result = await this.service.chargeSponsorship(id.trim(), {
+        force,
+        installments: !isNaN(installments) && installments >= 1 ? installments : 1,
+      });
+
+      res.status(200).json(createSuccessResponse(result));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Processes recurring charges for all active sponsorships that are due today
+   * according to their dia_cobro and frecuencia (MENSUAL or ANUAL).
+   * POST /api/sponsorships/process-due
+   */
+  public processDueSponsorships = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const force = Boolean(
+        body['force'] ??
+          body['forceAll'] ??
+          (req.query['force'] === 'true' || req.query['forceAll'] === 'true')
+      );
+      const referenceDate =
+        typeof body['referenceDate'] === 'string'
+          ? new Date(body['referenceDate'])
+          : undefined;
+
+      const summary = await this.service.processDueSponsorshipsBilling({
+        ...(referenceDate && !isNaN(referenceDate.getTime()) ? { referenceDate } : {}),
+        force,
+      });
+
+      res.status(200).json(createSuccessResponse(summary));
     } catch (err) {
       next(err);
     }

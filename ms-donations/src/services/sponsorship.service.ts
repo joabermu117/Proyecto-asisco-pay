@@ -2,6 +2,8 @@
 import { prisma, type PrismaClient } from '../config/prisma.js';
 import {
   EstadoSuscripcion,
+  EstadoTransaccion,
+  TipoDonacion,
   type Sponsorship,
   type Donor,
   type Donation,
@@ -12,6 +14,12 @@ import type {
   SponsorshipResult,
   SponsorshipFrequency,
 } from '../dtos/sponsorship.dto.js';
+import type { WompiWebhookEvent } from '../dtos/webhook.dto.js';
+import {
+  wompiService,
+  type IWompiService,
+  type WompiCardTokenInput,
+} from './wompi.service.js';
 import { donationService, DonationService } from './donation.service.js';
 import {
   NotFoundError,
@@ -24,36 +32,158 @@ export interface SponsorshipWithRelations extends Sponsorship {
   donante?: Donor | undefined;
   donations?: Donation[] | undefined;
   frecuencia?: SponsorshipFrequency | undefined;
+  payment_source_id?: string | null | undefined;
+  tiene_metodo_tokenizado?: boolean | undefined;
 }
 
-function inferSponsorshipFrequency(sub: SponsorshipWithRelations): SponsorshipFrequency {
-  if (
-    typeof sub.token_metodo_pago === 'string' &&
-    sub.token_metodo_pago.toUpperCase().includes('ANUAL')
-  ) {
-    return 'ANUAL';
+export interface TokenizeSponsorshipInput {
+  type?: 'CARD' | 'NEQUI' | undefined;
+  token?: string | undefined;
+  payment_source_id?: string | number | undefined;
+  card?: WompiCardTokenInput | undefined;
+  phone_number?: string | undefined;
+  frecuencia?: SponsorshipFrequency | undefined;
+  acceptance_token?: string | undefined;
+  accept_personal_data?: string | undefined;
+}
+
+export interface SponsorshipChargeResult {
+  sponsorshipId: string;
+  frecuencia: SponsorshipFrequency;
+  reference: string;
+  amountCOP: number;
+  wompiTransactionId: string;
+  wompiStatus: string;
+  donation: Donation;
+}
+
+export interface BatchBillingExecutionSummary {
+  referenceDate: string;
+  evaluatedCount: number;
+  dueCount: number;
+  chargedCount: number;
+  failedCount: number;
+  results: Array<{
+    sponsorshipId: string;
+    frecuencia: SponsorshipFrequency;
+    status: 'CHARGED' | 'SKIPPED' | 'FAILED';
+    reference?: string | undefined;
+    wompiTransactionId?: string | undefined;
+    reason?: string | undefined;
+  }>;
+}
+
+/**
+ * Decodes both the billing frequency ('MENSUAL' | 'ANUAL') and the Wompi `payment_source_id` / token
+ * stored in `sponsorship.token_metodo_pago`, with fallback to linked donation references.
+ */
+export function decodeSponsorshipTokenMetadata(
+  rawToken: string | null | undefined,
+  donations?: Donation[] | null | undefined
+): {
+  frecuencia: SponsorshipFrequency;
+  paymentSourceId: string | null;
+  tieneMetodoTokenizado: boolean;
+} {
+  let frecuencia: SponsorshipFrequency | null = null;
+  let paymentSourceId: string | null = null;
+
+  if (typeof rawToken === 'string' && rawToken.trim().length > 0) {
+    const trimmed = rawToken.trim();
+    const parts = trimmed.split('|').map((p) => p.trim());
+
+    for (const part of parts) {
+      const upper = part.toUpperCase();
+      if (upper === 'FRECUENCIA:ANUAL' || upper === 'FREQ:ANUAL') {
+        frecuencia = 'ANUAL';
+      } else if (upper === 'FRECUENCIA:MENSUAL' || upper === 'FREQ:MENSUAL') {
+        frecuencia = 'MENSUAL';
+      } else if (upper.startsWith('PS:') || upper.startsWith('TOKEN:')) {
+        const val = part.slice(part.indexOf(':') + 1).trim();
+        if (val) paymentSourceId = val;
+      } else if (parts.length === 1) {
+        // Legacy / raw payment token or numeric payment_source_id stored directly
+        paymentSourceId = part;
+      }
+    }
   }
-  if (
-    Array.isArray(sub.donations) &&
-    sub.donations.some((d) => {
+
+  if (!frecuencia && Array.isArray(donations)) {
+    const hasAnnualRef = donations.some((d) => {
       const ref = (d.referencia || '').toUpperCase();
       return ref.startsWith('ASISCO-PADA-') || ref.startsWith('ASISCO-PADAC-');
-    })
-  ) {
-    return 'ANUAL';
+    });
+    if (hasAnnualRef) {
+      frecuencia = 'ANUAL';
+    }
   }
-  return 'MENSUAL';
+
+  return {
+    frecuencia: frecuencia ?? 'MENSUAL',
+    paymentSourceId,
+    tieneMetodoTokenizado: Boolean(paymentSourceId),
+  };
+}
+
+/**
+ * Encodes `frecuencia` ('MENSUAL' | 'ANUAL') and `paymentToken` (`payment_source_id` or card/Nequi token)
+ * into `sponsorship.token_metodo_pago` without losing either value.
+ */
+export function encodeSponsorshipTokenMetadata(params: {
+  frecuencia?: SponsorshipFrequency | null | undefined;
+  paymentToken?: string | null | undefined;
+  existingRawToken?: string | null | undefined;
+}): string | null {
+  const existing = decodeSponsorshipTokenMetadata(params.existingRawToken);
+  const hasExistingFreqTag =
+    typeof params.existingRawToken === 'string' &&
+    /FRECUENCIA:|FREQ:/i.test(params.existingRawToken);
+
+  const nextFreq: SponsorshipFrequency | null =
+    params.frecuencia ?? (hasExistingFreqTag ? existing.frecuencia : null);
+
+  const nextToken: string | null =
+    params.paymentToken !== undefined
+      ? params.paymentToken?.trim() || null
+      : existing.paymentSourceId;
+
+  if (nextFreq && nextToken) {
+    return `FRECUENCIA:${nextFreq}|PS:${nextToken}`;
+  }
+  if (nextFreq && !nextToken) {
+    return `FRECUENCIA:${nextFreq}`;
+  }
+  if (!nextFreq && nextToken) {
+    return nextToken;
+  }
+  return null;
+}
+
+/**
+ * Enriches a Sponsorship record with decoded `frecuencia`, `payment_source_id`, and `tiene_metodo_tokenizado`.
+ */
+export function enrichSponsorshipRecord(
+  sub: Sponsorship & { donante?: Donor | undefined; donations?: Donation[] | undefined }
+): SponsorshipWithRelations {
+  const meta = decodeSponsorshipTokenMetadata(sub.token_metodo_pago, sub.donations);
+  return {
+    ...sub,
+    frecuencia: meta.frecuencia,
+    payment_source_id: meta.paymentSourceId,
+    tiene_metodo_tokenizado: meta.tieneMetodoTokenizado,
+  };
 }
 
 export class SponsorshipService {
   constructor(
     private readonly db: PrismaClient = prisma,
-    private readonly donations: DonationService = donationService
+    private readonly donations: DonationService = donationService,
+    private readonly wompi: IWompiService = wompiService
   ) {}
 
   /**
    * Registers a new recurring Plan Padrino sponsorship (monthly or annual).
-   * Upserts the donor record and persists the active sponsorship.
+   * Upserts the donor record and persists the active sponsorship preserving both frequency and payment token.
    */
   public async createSponsorship(dto: CreateSponsorshipDTO): Promise<SponsorshipResult> {
     if (dto.cuota_mensual <= 0) {
@@ -67,9 +197,10 @@ export class SponsorshipService {
     // 1. Upsert Donor Profile
     const donor = await this.donations.upsertDonor(dto.donor);
 
-    const token =
-      dto.token_metodo_pago ??
-      (dto.frecuencia ? `FRECUENCIA:${dto.frecuencia}` : null);
+    const encodedToken = encodeSponsorshipTokenMetadata({
+      frecuencia: dto.frecuencia,
+      paymentToken: dto.token_metodo_pago ?? null,
+    });
 
     // 2. Persist Sponsorship
     const sponsorship = await this.db.sponsorship.create({
@@ -79,7 +210,7 @@ export class SponsorshipService {
         cuota_mensual: dto.cuota_mensual,
         dia_cobro: dto.dia_cobro,
         estado: EstadoSuscripcion.ACTIVA,
-        token_metodo_pago: token,
+        token_metodo_pago: encodedToken,
         fecha_inicio: new Date(),
       },
       include: {
@@ -87,10 +218,14 @@ export class SponsorshipService {
       },
     });
 
-    const frecuencia: SponsorshipFrequency = dto.frecuencia ?? 'MENSUAL';
+    const meta = decodeSponsorshipTokenMetadata(sponsorship.token_metodo_pago);
+    const frecuencia: SponsorshipFrequency = dto.frecuencia ?? meta.frecuencia;
 
     return {
-      sponsorship,
+      sponsorship: {
+        ...sponsorship,
+        frecuencia,
+      },
       donor,
       id: sponsorship.id,
       donante_id: donor.id,
@@ -132,10 +267,7 @@ export class SponsorshipService {
       orderBy: { createdAt: 'desc' },
     });
 
-    return list.map((sub) => ({
-      ...sub,
-      frecuencia: inferSponsorshipFrequency(sub),
-    }));
+    return list.map((sub) => enrichSponsorshipRecord(sub));
   }
 
   /**
@@ -157,19 +289,16 @@ export class SponsorshipService {
       throw new NotFoundError(`Sponsorship with ID '${id}' not found`);
     }
 
-    return {
-      ...sponsorship,
-      frecuencia: inferSponsorshipFrequency(sponsorship),
-    };
+    return enrichSponsorshipRecord(sponsorship);
   }
 
   /**
    * Updates sponsorship status (ACTIVA, PAUSADA, CANCELADA).
    */
-  public async updateStatus(id: string, status: EstadoSuscripcion): Promise<Sponsorship> {
+  public async updateStatus(id: string, status: EstadoSuscripcion): Promise<SponsorshipWithRelations> {
     await this.getSponsorshipById(id);
 
-    return this.db.sponsorship.update({
+    const updated = await this.db.sponsorship.update({
       where: { id },
       data: {
         estado: status,
@@ -179,17 +308,19 @@ export class SponsorshipService {
         donante: true,
       },
     });
+
+    return enrichSponsorshipRecord(updated);
   }
 
   /**
    * Cancels an active sponsorship and records cancellation date.
    */
-  public async cancelSponsorship(id: string): Promise<Sponsorship> {
+  public async cancelSponsorship(id: string): Promise<SponsorshipWithRelations> {
     return this.updateStatus(id, EstadoSuscripcion.CANCELADA);
   }
 
   /**
-   * Updates sponsorship fields (cuota_mensual, dia_cobro, estado).
+   * Updates sponsorship fields (cuota_mensual, dia_cobro, estado, frecuencia, token_metodo_pago).
    */
   public async updateSponsorship(
     id: string,
@@ -197,9 +328,11 @@ export class SponsorshipService {
       cuota_mensual?: number | undefined;
       dia_cobro?: number | undefined;
       estado?: EstadoSuscripcion | undefined;
+      frecuencia?: SponsorshipFrequency | undefined;
+      token_metodo_pago?: string | null | undefined;
     }
   ): Promise<SponsorshipWithRelations> {
-    await this.getSponsorshipById(id);
+    const existing = await this.getSponsorshipById(id);
 
     const data: Prisma.SponsorshipUpdateInput = {};
     if (dto.cuota_mensual !== undefined) {
@@ -218,8 +351,15 @@ export class SponsorshipService {
       data.estado = dto.estado;
       data.fecha_fin = dto.estado === EstadoSuscripcion.CANCELADA ? new Date() : null;
     }
+    if (dto.frecuencia !== undefined || dto.token_metodo_pago !== undefined) {
+      data.token_metodo_pago = encodeSponsorshipTokenMetadata({
+        frecuencia: dto.frecuencia,
+        paymentToken: dto.token_metodo_pago,
+        existingRawToken: existing.token_metodo_pago,
+      });
+    }
 
-    return this.db.sponsorship.update({
+    const updated = await this.db.sponsorship.update({
       where: { id },
       data,
       include: {
@@ -230,17 +370,454 @@ export class SponsorshipService {
         },
       },
     });
+
+    return enrichSponsorshipRecord(updated);
   }
 
   /**
    * Lists all active sponsorships for recurring billing execution.
    */
   public async listActiveSponsorships(): Promise<SponsorshipWithRelations[]> {
-    return this.db.sponsorship.findMany({
+    const list = await this.db.sponsorship.findMany({
       where: { estado: EstadoSuscripcion.ACTIVA },
-      include: { donante: true },
+      include: {
+        donante: true,
+        donations: {
+          orderBy: { createdAt: 'desc' },
+          take: 12,
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
+
+    return list.map((sub) => enrichSponsorshipRecord(sub));
+  }
+
+  /**
+   * Tokenizes a payment method (CARD or NEQUI) and creates a reusable Wompi Payment Source (`payment_source_id`),
+   * storing it in `sponsorship.token_metodo_pago` while preserving the sponsorship's billing frequency (`MENSUAL` or `ANUAL`).
+   */
+  public async tokenizeSponsorshipPaymentMethod(
+    sponsorshipId: string,
+    input: TokenizeSponsorshipInput
+  ): Promise<SponsorshipWithRelations> {
+    const sponsorship = await this.getSponsorshipById(sponsorshipId);
+    const donorEmail = sponsorship.donante?.correo || 'donante@asisco.org';
+
+    let finalPaymentSourceId: string | null = null;
+
+    // Case 1: Caller already has a Wompi payment_source_id
+    if (input.payment_source_id !== undefined && input.payment_source_id !== null) {
+      const cleanPsId = String(input.payment_source_id).trim();
+      if (!cleanPsId) {
+        throw new BadRequestError('payment_source_id no puede estar vacío');
+      }
+      finalPaymentSourceId = cleanPsId;
+    } else {
+      // Case 2: Tokenize card or Nequi if raw instrument details were provided, then create Payment Source in Wompi
+      let instrumentToken = input.token?.trim() || '';
+      let sourceType: 'CARD' | 'NEQUI' =
+        input.type === 'NEQUI' || Boolean(input.phone_number) ? 'NEQUI' : 'CARD';
+
+      if (!instrumentToken && input.card) {
+        if (typeof this.wompi.tokenizeCard !== 'function') {
+          throw new BadRequestError('El servicio Wompi no tiene habilitada la tokenización de tarjetas');
+        }
+        const tokenizedCard = await this.wompi.tokenizeCard(input.card);
+        instrumentToken = tokenizedCard.id;
+        sourceType = 'CARD';
+      } else if (!instrumentToken && input.phone_number) {
+        if (typeof this.wompi.tokenizeNequi !== 'function') {
+          throw new BadRequestError('El servicio Wompi no tiene habilitada la tokenización de Nequi');
+        }
+        const tokenizedNequi = await this.wompi.tokenizeNequi(input.phone_number);
+        instrumentToken = tokenizedNequi.id;
+        sourceType = 'NEQUI';
+      }
+
+      if (!instrumentToken) {
+        throw new BadRequestError(
+          'Debe proporcionar payment_source_id, un token de Wompi (tok_...), los datos de la tarjeta (card) o el celular Nequi (phone_number)'
+        );
+      }
+
+      if (typeof this.wompi.createPaymentSource === 'function') {
+        const paymentSource = await this.wompi.createPaymentSource({
+          type: sourceType,
+          token: instrumentToken,
+          customerEmail: donorEmail,
+          acceptanceToken: input.acceptance_token,
+          acceptPersonalData: input.accept_personal_data,
+        });
+        finalPaymentSourceId = String(paymentSource.id);
+      } else {
+        finalPaymentSourceId = instrumentToken;
+      }
+    }
+
+    const currentMeta = decodeSponsorshipTokenMetadata(
+      sponsorship.token_metodo_pago,
+      sponsorship.donations
+    );
+    const targetFreq = input.frecuencia ?? currentMeta.frecuencia;
+
+    const encodedToken = encodeSponsorshipTokenMetadata({
+      frecuencia: targetFreq,
+      paymentToken: finalPaymentSourceId,
+      existingRawToken: sponsorship.token_metodo_pago,
+    });
+
+    const updated = await this.db.sponsorship.update({
+      where: { id: sponsorship.id },
+      data: {
+        token_metodo_pago: encodedToken,
+      },
+      include: {
+        donante: true,
+        donations: {
+          orderBy: { createdAt: 'desc' },
+          take: 12,
+        },
+      },
+    });
+
+    return enrichSponsorshipRecord(updated);
+  }
+
+  /**
+   * Determines whether an active sponsorship is due for recurring billing on `referenceDate`
+   * according to its `dia_cobro`, `frecuencia` ('MENSUAL' | 'ANUAL'), and prior donation history.
+   */
+  public isSponsorshipDueForBilling(
+    sponsorship: SponsorshipWithRelations,
+    referenceDate: Date = new Date()
+  ): { isDue: boolean; reason: string; frecuencia: SponsorshipFrequency } {
+    const meta = decodeSponsorshipTokenMetadata(
+      sponsorship.token_metodo_pago,
+      sponsorship.donations
+    );
+    const frecuencia = sponsorship.frecuencia ?? meta.frecuencia;
+
+    if (sponsorship.estado !== EstadoSuscripcion.ACTIVA) {
+      return {
+        isDue: false,
+        reason: `La suscripción no está ACTIVA (estado actual: ${sponsorship.estado})`,
+        frecuencia,
+      };
+    }
+
+    if (!meta.paymentSourceId) {
+      return {
+        isDue: false,
+        reason: 'La suscripción no tiene un medio de pago tokenizado (payment_source_id)',
+        frecuencia,
+      };
+    }
+
+    const year = referenceDate.getUTCFullYear();
+    const month = referenceDate.getUTCMonth(); // 0 - 11
+    const dayOfMonth = referenceDate.getUTCDate();
+    const daysInCurrentMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const effectiveBillingDay = Math.min(sponsorship.dia_cobro, daysInCurrentMonth);
+
+    const allDonations = [...(sponsorship.donations ?? [])].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    const validDonations = allDonations.filter(
+      (d) =>
+        d.estado_transaccion === EstadoTransaccion.APROBADA ||
+        d.estado_transaccion === EstadoTransaccion.PENDIENTE
+    );
+
+    // Prevent multiple charge attempts on the exact same calendar day
+    const alreadyAttemptedToday = allDonations.some((d) => {
+      const dt = new Date(d.createdAt);
+      return (
+        dt.getUTCFullYear() === year &&
+        dt.getUTCMonth() === month &&
+        dt.getUTCDate() === dayOfMonth
+      );
+    });
+
+    if (alreadyAttemptedToday) {
+      return {
+        isDue: false,
+        reason: `Ya se registró un cobro o intento el día de hoy (${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')})`,
+        frecuencia,
+      };
+    }
+
+    // Check if the most recent transaction was RECHAZADA (e.g. insufficient funds)
+    // and has not yet been followed by an APROBADA or PENDIENTE transaction
+    const latestDonation = allDonations[0];
+    const hasUnresolvedDeclinedAttempt =
+      Boolean(latestDonation) &&
+      latestDonation!.estado_transaccion === EstadoTransaccion.RECHAZADA;
+
+    if (frecuencia === 'ANUAL') {
+      const alreadyBilledThisYear = validDonations.some(
+        (d) => new Date(d.createdAt).getUTCFullYear() === year
+      );
+      if (alreadyBilledThisYear) {
+        return {
+          isDue: false,
+          reason: `La cuota ANUAL del año ${year} ya fue procesada`,
+          frecuencia,
+        };
+      }
+
+      if (hasUnresolvedDeclinedAttempt) {
+        return {
+          isDue: true,
+          reason: `Reintento automático de cobro ANUAL tras intento previo rechazado (se reintenta hasta aprobar o cancelar suscripción)`,
+          frecuencia,
+        };
+      }
+
+      const startMonth = new Date(sponsorship.fecha_inicio).getUTCMonth();
+      if (month !== startMonth) {
+        return {
+          isDue: false,
+          reason: `Suscripción ANUAL programada para el mes ${startMonth + 1} (mes actual: ${month + 1})`,
+          frecuencia,
+        };
+      }
+
+      if (dayOfMonth < effectiveBillingDay) {
+        return {
+          isDue: false,
+          reason: `Hoy es día ${dayOfMonth} y el día de cobro ANUAL configurado es ${sponsorship.dia_cobro}`,
+          frecuencia,
+        };
+      }
+
+      return {
+        isDue: true,
+        reason: `Corresponde cobro ANUAL del año ${year}`,
+        frecuencia,
+      };
+    }
+
+    // MENSUAL
+    const alreadyBilledThisMonth = validDonations.some((d) => {
+      const dt = new Date(d.createdAt);
+      return dt.getUTCFullYear() === year && dt.getUTCMonth() === month;
+    });
+
+    if (alreadyBilledThisMonth) {
+      return {
+        isDue: false,
+        reason: `La cuota MENSUAL de ${year}-${String(month + 1).padStart(2, '0')} ya fue procesada`,
+        frecuencia,
+      };
+    }
+
+    if (hasUnresolvedDeclinedAttempt) {
+      return {
+        isDue: true,
+        reason: `Reintento automático de cobro MENSUAL tras intento previo rechazado (se reintenta hasta aprobar o cancelar suscripción)`,
+        frecuencia,
+      };
+    }
+
+    if (dayOfMonth < effectiveBillingDay) {
+      return {
+        isDue: false,
+        reason: `Hoy es día ${dayOfMonth} y el día de cobro MENSUAL configurado es ${sponsorship.dia_cobro}`,
+        frecuencia,
+      };
+    }
+
+    return {
+      isDue: true,
+      reason: `Corresponde cobro MENSUAL de ${year}-${String(month + 1).padStart(2, '0')}`,
+      frecuencia,
+    };
+  }
+
+  /**
+   * Executes a recurring charge in Wompi (`POST /v1/transactions` with `payment_source_id`)
+   * for a specific sponsorship, creates the corresponding `Donation` record, and emits certificates if approved.
+   */
+  public async chargeSponsorship(
+    sponsorshipId: string,
+    options?: {
+      force?: boolean | undefined;
+      referenceDate?: Date | undefined;
+      installments?: number | undefined;
+    }
+  ): Promise<SponsorshipChargeResult> {
+    const sponsorship = await this.getSponsorshipById(sponsorshipId);
+
+    if (sponsorship.estado !== EstadoSuscripcion.ACTIVA) {
+      throw new BadRequestError(
+        `No se puede ejecutar el cobro porque la suscripción está en estado '${sponsorship.estado}'`
+      );
+    }
+
+    const meta = decodeSponsorshipTokenMetadata(
+      sponsorship.token_metodo_pago,
+      sponsorship.donations
+    );
+    if (!meta.paymentSourceId) {
+      throw new BadRequestError(
+        'La suscripción no tiene un medio de pago tokenizado (payment_source_id) para cobro automático en Wompi'
+      );
+    }
+
+    if (!options?.force) {
+      const dueCheck = this.isSponsorshipDueForBilling(
+        sponsorship,
+        options?.referenceDate ?? new Date()
+      );
+      if (!dueCheck.isDue) {
+        throw new BadRequestError(`Cobro periódico no ejecutable hoy: ${dueCheck.reason}`);
+      }
+    }
+
+    const amountCOP = Number(sponsorship.cuota_mensual);
+    if (isNaN(amountCOP) || amountCOP <= 0) {
+      throw new BadRequestError('El monto de la cuota de la suscripción debe ser mayor a 0');
+    }
+
+    const donorEmail = sponsorship.donante?.correo || 'donante@asisco.org';
+    const prefix = meta.frecuencia === 'ANUAL' ? 'PADAC' : 'PADC';
+    const reference = this.wompi.generateReference(prefix);
+
+    if (typeof this.wompi.createRecurringTransaction !== 'function') {
+      throw new BadRequestError(
+        'El servicio Wompi no tiene habilitada la creación de transacciones recurrentes'
+      );
+    }
+
+    const wompiTx = await this.wompi.createRecurringTransaction({
+      paymentSourceId: meta.paymentSourceId,
+      amountCOP,
+      customerEmail: donorEmail,
+      reference,
+      installments: options?.installments ?? 1,
+    });
+
+    // Create the Donation record in PENDIENTE state linked to this sponsorship
+    const createdDonation = await this.db.donation.create({
+      data: {
+        donante_id: sponsorship.donante_id,
+        usuario_id: sponsorship.usuario_id ?? sponsorship.donante?.usuario_id ?? null,
+        iniciativa_id: null,
+        suscripcion_id: sponsorship.id,
+        monto: amountCOP,
+        tipo: TipoDonacion.RECURRENTE_PADRINO,
+        medio_pago: wompiTx.payment_method_type ?? 'WOMPI_RECURRENTE',
+        referencia: reference,
+        id_transaccion_pasarela: wompiTx.id,
+        estado_transaccion: EstadoTransaccion.PENDIENTE,
+        descripcion_especie: null,
+        estado_entrega: null,
+        requiere_certificado: true,
+        fecha_autorizacion_datos: new Date(),
+      },
+    });
+
+    // If Wompi already resolved the status (e.g., APPROVED or DECLINED), process transition and certificates
+    let finalDonation = createdDonation;
+    if (wompiTx.status && wompiTx.status !== 'PENDING') {
+      const syntheticEvent: WompiWebhookEvent = {
+        event: 'transaction.updated',
+        data: {
+          transaction: {
+            ...wompiTx,
+            reference,
+            amount_in_cents: this.wompi.calculateAmountInCents(amountCOP),
+            currency: 'COP',
+          },
+        },
+        environment: 'test',
+        signature: {
+          properties: ['transaction.id', 'transaction.status', 'transaction.amount_in_cents'],
+          checksum: 'recurring_charge_verified',
+        },
+        timestamp: Math.floor(Date.now() / 1000),
+      };
+
+      const webhookRes = await this.donations.processWompiWebhook(syntheticEvent);
+      if (webhookRes.donation) {
+        finalDonation = webhookRes.donation as Donation;
+      }
+    }
+
+    return {
+      sponsorshipId: sponsorship.id,
+      frecuencia: meta.frecuencia,
+      reference,
+      amountCOP,
+      wompiTransactionId: wompiTx.id,
+      wompiStatus: wompiTx.status,
+      donation: finalDonation,
+    };
+  }
+
+  /**
+   * Batch job / Cron runner:
+   * Evaluates all active sponsorships (`MENSUAL` and `ANUAL`) and charges those that are due on `referenceDate`.
+   */
+  public async processDueSponsorshipsBilling(options?: {
+    referenceDate?: Date | undefined;
+    force?: boolean | undefined;
+  }): Promise<BatchBillingExecutionSummary> {
+    const refDate = options?.referenceDate ?? new Date();
+    const activeList = await this.listActiveSponsorships();
+
+    let dueCount = 0;
+    let chargedCount = 0;
+    let failedCount = 0;
+    const results: BatchBillingExecutionSummary['results'] = [];
+
+    for (const sub of activeList) {
+      const dueCheck = this.isSponsorshipDueForBilling(sub, refDate);
+      if (!options?.force && !dueCheck.isDue) {
+        results.push({
+          sponsorshipId: sub.id,
+          frecuencia: dueCheck.frecuencia,
+          status: 'SKIPPED',
+          reason: dueCheck.reason,
+        });
+        continue;
+      }
+
+      dueCount += 1;
+      try {
+        const chargeRes = await this.chargeSponsorship(sub.id, {
+          force: true,
+          referenceDate: refDate,
+        });
+        chargedCount += 1;
+        results.push({
+          sponsorshipId: sub.id,
+          frecuencia: chargeRes.frecuencia,
+          status: 'CHARGED',
+          reference: chargeRes.reference,
+          wompiTransactionId: chargeRes.wompiTransactionId,
+        });
+      } catch (err) {
+        failedCount += 1;
+        results.push({
+          sponsorshipId: sub.id,
+          frecuencia: dueCheck.frecuencia,
+          status: 'FAILED',
+          reason: err instanceof Error ? err.message : 'Error desconocido al cobrar suscripción',
+        });
+      }
+    }
+
+    return {
+      referenceDate: refDate.toISOString(),
+      evaluatedCount: activeList.length,
+      dueCount,
+      chargedCount,
+      failedCount,
+      results,
+    };
   }
 
   /**
@@ -256,6 +833,10 @@ export class SponsorshipService {
       where: { id },
       include: {
         donante: true,
+        donations: {
+          orderBy: { createdAt: 'desc' },
+          take: 12,
+        },
       },
     });
 
@@ -308,7 +889,15 @@ export class SponsorshipService {
       data.fecha_fin = estadoStr === 'CANCELADA' ? new Date() : null;
     }
 
-    return this.db.sponsorship.update({
+    if (dto.frecuencia !== undefined || dto.token_metodo_pago !== undefined) {
+      data.token_metodo_pago = encodeSponsorshipTokenMetadata({
+        frecuencia: dto.frecuencia,
+        paymentToken: dto.token_metodo_pago,
+        existingRawToken: sponsorship.token_metodo_pago,
+      });
+    }
+
+    const updated = await this.db.sponsorship.update({
       where: { id },
       data,
       include: {
@@ -319,6 +908,8 @@ export class SponsorshipService {
         },
       },
     });
+
+    return enrichSponsorshipRecord(updated);
   }
 }
 

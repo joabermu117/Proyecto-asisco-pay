@@ -10,6 +10,7 @@ import type {
   WompiCheckoutPayload,
 } from './donation.strategy.js';
 import { wompiService as defaultWompiService, type IWompiService } from '../services/wompi.service.js';
+import { encodeSponsorshipTokenMetadata } from '../services/sponsorship.service.js';
 import { ValidationError } from '../utils/errors.js';
 
 export class SponsorshipDonationStrategy implements DonationStrategy {
@@ -50,8 +51,12 @@ export class SponsorshipDonationStrategy implements DonationStrategy {
     // 4. Token or initial checkout payload
     const explicitToken = sponsorshipDto.token_metodo_pago ?? null;
     const persistedToken =
-      explicitToken ??
-      (sponsorshipDto.frecuencia ? `FRECUENCIA:${sponsorshipDto.frecuencia}` : null);
+      explicitToken || sponsorshipDto.frecuencia
+        ? encodeSponsorshipTokenMetadata({
+            frecuencia: sponsorshipDto.frecuencia,
+            paymentToken: explicitToken,
+          })
+        : null;
     let checkout: WompiCheckoutPayload | undefined;
     if (!explicitToken) {
       checkout = this.wompi.buildCheckoutPayload(reference, cuota);

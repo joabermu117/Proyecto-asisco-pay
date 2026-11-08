@@ -27,6 +27,11 @@ import {
   BadRequestError,
   ForbiddenError,
 } from '../utils/errors.js';
+import {
+  decodeSponsorshipTokenMetadata,
+  encodeSponsorshipTokenMetadata,
+  enrichSponsorshipRecord,
+} from './sponsorship.service.js';
 
 export class AuthService {
   constructor(
@@ -298,7 +303,9 @@ export class AuthService {
     }
 
     const donations = donor?.donations ?? [];
-    const sponsorships = donor?.sponsorships ?? [];
+    const sponsorships = (donor?.sponsorships ?? []).map((s) =>
+      enrichSponsorshipRecord(s)
+    );
     const certificates = donor?.certificates ?? [];
 
     const approvedDonations = donations.filter(
@@ -425,7 +432,18 @@ export class AuthService {
       data.fecha_fin = estadoStr === 'CANCELADA' ? new Date() : null;
     }
 
-    return this.db.sponsorship.update({
+    if (dto.frecuencia !== undefined || dto.token_metodo_pago !== undefined) {
+      const currentMeta = decodeSponsorshipTokenMetadata(sponsorship.token_metodo_pago);
+      data.token_metodo_pago = encodeSponsorshipTokenMetadata({
+        frecuencia: dto.frecuencia ?? currentMeta.frecuencia,
+        paymentToken:
+          dto.token_metodo_pago !== undefined
+            ? dto.token_metodo_pago
+            : currentMeta.paymentSourceId,
+      });
+    }
+
+    const updated = await this.db.sponsorship.update({
       where: { id: sponsorshipId },
       data,
       include: {
@@ -436,6 +454,8 @@ export class AuthService {
         },
       },
     });
+
+    return enrichSponsorshipRecord(updated);
   }
 }
 

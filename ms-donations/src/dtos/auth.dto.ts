@@ -83,6 +83,8 @@ export interface UpdateMySponsorshipDto {
   monto?: number | undefined;
   cuota_mensual?: number | undefined;
   dia_cobro?: number | undefined;
+  frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
+  token_metodo_pago?: string | null | undefined;
 }
 
 // 6. Response Payloads
@@ -449,6 +451,25 @@ export function validateUpdateMySponsorshipDTO(
     } else {
       result.dia_cobro = dia;
     }
+  }
+
+  if (data['frecuencia'] !== undefined && data['frecuencia'] !== null) {
+    const freqStr = String(data['frecuencia']).trim().toUpperCase();
+    if (!['MENSUAL', 'ANUAL', 'MONTHLY', 'ANNUAL'].includes(freqStr)) {
+      details.push({
+        field: 'frecuencia',
+        message: 'La frecuencia debe ser MENSUAL o ANUAL',
+      });
+    } else {
+      result.frecuencia = freqStr === 'ANUAL' || freqStr === 'ANNUAL' ? 'ANUAL' : 'MENSUAL';
+    }
+  }
+
+  if (data['token_metodo_pago'] !== undefined) {
+    result.token_metodo_pago =
+      typeof data['token_metodo_pago'] === 'string' && data['token_metodo_pago'].trim().length > 0
+        ? data['token_metodo_pago'].trim()
+        : null;
   }
 
   if (details.length > 0) {

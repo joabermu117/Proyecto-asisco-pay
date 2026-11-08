@@ -22,12 +22,36 @@ sponsorshipRouter.post('/', (req, res, next) =>
 );
 
 /**
+ * POST /api/sponsorships/process-due
+ * Batch-processes all active sponsorships that are due for billing today (MENSUAL or ANUAL).
+ */
+sponsorshipRouter.post('/process-due', (req, res, next) =>
+  sponsorshipController.processDueSponsorships(req, res, next)
+);
+
+/**
  * GET /api/sponsorships/:id
  * Retrieves sponsorship details by primary key UUID.
  * Returns HTTP 200 with sponsorship record.
  */
 sponsorshipRouter.get('/:id', (req, res, next) =>
   sponsorshipController.getSponsorshipById(req, res, next)
+);
+
+/**
+ * POST /api/sponsorships/:id/tokenize
+ * Tokenizes a Card/Nequi or links a Wompi payment_source_id to a sponsorship.
+ */
+sponsorshipRouter.post('/:id/tokenize', (req, res, next) =>
+  sponsorshipController.tokenizePaymentMethod(req, res, next)
+);
+
+/**
+ * POST /api/sponsorships/:id/charge
+ * Triggers a recurring charge on a single sponsorship using its tokenized Wompi payment source.
+ */
+sponsorshipRouter.post('/:id/charge', (req, res, next) =>
+  sponsorshipController.chargeSponsorship(req, res, next)
 );
 
 /**
@@ -40,7 +64,7 @@ sponsorshipRouter.patch('/:id/status', (req, res, next) =>
 
 /**
  * PUT /api/sponsorships/:id
- * Updates sponsorship fields (cuota_mensual, dia_cobro, estado).
+ * Updates sponsorship fields (cuota_mensual, dia_cobro, estado, frecuencia, token_metodo_pago).
  */
 sponsorshipRouter.put('/:id', (req, res, next) =>
   sponsorshipController.updateSponsorship(req, res, next)

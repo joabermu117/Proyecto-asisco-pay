@@ -15,6 +15,15 @@ import {
 
 const PRESET_QUOTAS = [30000, 50000, 100000, 200000];
 
+const resolveSponsorshipFrequency = (spon) => {
+  if (!spon) return 'MENSUAL';
+  const explicit = String(spon.frecuencia || '').toUpperCase();
+  if (explicit === 'ANUAL' || explicit === 'ANNUAL') return 'ANUAL';
+  const token = String(spon.token_metodo_pago || '').toUpperCase();
+  if (token.includes('FRECUENCIA:ANUAL') || token.includes('ANUAL')) return 'ANUAL';
+  return 'MENSUAL';
+};
+
 export const DonorPortalPage = () => {
   const {
     user,
@@ -64,6 +73,7 @@ export const DonorPortalPage = () => {
   const [editModalSponsorship, setEditModalSponsorship] = useState(null);
   const [editQuota, setEditQuota] = useState('');
   const [editDay, setEditDay] = useState('');
+  const [editFrequency, setEditFrequency] = useState('MENSUAL');
   const [reactivateOnSave, setReactivateOnSave] = useState(false);
   const [sponsorshipActionLoading, setSponsorshipActionLoading] = useState(false);
   const [sponsorshipError, setSponsorshipError] = useState('');
@@ -132,6 +142,7 @@ export const DonorPortalPage = () => {
     setEditModalSponsorship(spon);
     setEditQuota(String(spon.cuota_mensual || 50000));
     setEditDay(String(spon.dia_cobro || 5));
+    setEditFrequency(resolveSponsorshipFrequency(spon));
     setReactivateOnSave(
       shouldReactivate || (spon.estado || '').toUpperCase() === 'CANCELADA'
     );
@@ -147,9 +158,18 @@ export const DonorPortalPage = () => {
         (c) => c.tipo_certificado === 'CERTIFICADO_TRIBUTARIO'
       );
 
+      const upperRef = String(donation.referencia || '').toUpperCase();
+      const isAnnualPadrino =
+        donation.frecuencia === 'ANUAL' ||
+        upperRef.startsWith('ASISCO-PADA-') ||
+        upperRef.startsWith('ASISCO-PADAC-') ||
+        resolveSponsorshipFrequency(donation.suscripcion) === 'ANUAL';
+
       const typeLabel =
         donation.tipo === 'RECURRENTE_PADRINO'
-          ? 'Padrino mensual'
+          ? isAnnualPadrino
+            ? 'Padrino anual'
+            : 'Padrino mensual'
           : donation.tipo === 'EN_ESPECIE'
           ? 'En Especie'
           : 'Donación única';
@@ -247,7 +267,7 @@ export const DonorPortalPage = () => {
     }
   };
 
-  // Manejo de guardado de cuota y día de cobro editados (y reactivación si estaba cancelada)
+  // Manejo de guardado de cuota, frecuencia y día de cobro editados (y reactivación si estaba cancelada)
   const handleSaveEditSponsorship = async (e) => {
     e.preventDefault();
     if (!editModalSponsorship) return;
@@ -258,7 +278,7 @@ export const DonorPortalPage = () => {
     const numericDay = Number(editDay);
 
     if (isNaN(numericQuota) || numericQuota < 10000) {
-      setSponsorshipError('La cuota mensual debe ser de al menos $10.000 COP.');
+      setSponsorshipError('La cuota debe ser de al menos $10.000 COP.');
       return;
     }
     if (isNaN(numericDay) || numericDay < 1 || numericDay > 31) {
@@ -271,6 +291,7 @@ export const DonorPortalPage = () => {
       const payload = {
         cuota_mensual: numericQuota,
         dia_cobro: numericDay,
+        frecuencia: editFrequency === 'ANUAL' ? 'ANUAL' : 'MENSUAL',
       };
       if (reactivateOnSave) {
         payload.estado = 'ACTIVA';
@@ -279,8 +300,8 @@ export const DonorPortalPage = () => {
       await updateSponsorship(editModalSponsorship.id, payload);
       setSponsorshipSuccess(
         reactivateOnSave
-          ? `¡Tu Plan Padrino ha sido reactivado exitosamente con una nueva cuota de $ ${numericQuota.toLocaleString('es-CO')} COP!`
-          : 'Cuota mensual y día de cobro actualizados exitosamente.'
+          ? `¡Tu Plan Padrino (${editFrequency === 'ANUAL' ? 'Anual' : 'Mensual'}) ha sido reactivado exitosamente con una cuota de $ ${numericQuota.toLocaleString('es-CO')} COP!`
+          : 'Cuota, frecuencia y día de cobro actualizados exitosamente.'
       );
       setEditModalSponsorship(null);
       setReactivateOnSave(false);
@@ -432,9 +453,18 @@ export const DonorPortalPage = () => {
                           badgeVariant = 'pendiente';
                         }
 
+                        const upperRef = String(don.referencia || '').toUpperCase();
+                        const isAnnual =
+                          don.frecuencia === 'ANUAL' ||
+                          upperRef.startsWith('ASISCO-PADA-') ||
+                          upperRef.startsWith('ASISCO-PADAC-') ||
+                          resolveSponsorshipFrequency(don.suscripcion) === 'ANUAL';
+
                         const typeLabel =
                           don.tipo === 'RECURRENTE_PADRINO'
-                            ? 'Plan Padrino'
+                            ? isAnnual
+                              ? 'Plan Padrino (Anual)'
+                              : 'Plan Padrino (Mensual)'
                             : don.tipo === 'EN_ESPECIE'
                             ? 'En Especie'
                             : 'Donación Única';
@@ -513,7 +543,7 @@ export const DonorPortalPage = () => {
                 <div>
                   <h2 className={styles.sectionTitle}>Mi Suscripción — Plan Padrino</h2>
                   <p className={styles.sectionDesc}>
-                    Autogestión de tu aporte mensual recurrente para la protección integral de niños,
+                    Autogestión de tu aporte recurrente (mensual o anual) para la protección integral de niños,
                     jóvenes y adultos con síndrome de Down en Manizales.
                   </p>
                 </div>
@@ -522,6 +552,8 @@ export const DonorPortalPage = () => {
               {sponsorships && sponsorships.length > 0 ? (
                 sponsorships.map((spon) => {
                   const state = (spon.estado || 'ACTIVA').toUpperCase();
+                  const freq = resolveSponsorshipFrequency(spon);
+                  const isAnnual = freq === 'ANUAL';
                   let badgeVariant = 'activo';
                   if (state === 'PAUSADA') badgeVariant = 'pendiente';
                   if (state === 'CANCELADA') badgeVariant = 'neutral';
@@ -530,23 +562,29 @@ export const DonorPortalPage = () => {
                     <article key={spon.id} className={styles.sponsorshipCard}>
                       <div className={styles.sponsorshipCardHeader}>
                         <div>
-                          <span className={styles.sponsorshipTitle}>Plan Padrino Mensual</span>
+                          <span className={styles.sponsorshipTitle}>
+                            {isAnnual ? 'Plan Padrino Anual' : 'Plan Padrino Mensual'}
+                          </span>
                         </div>
                         <Badge variant={badgeVariant}>Estado: {state}</Badge>
                       </div>
 
                       <div className={styles.sponsorshipGrid}>
                         <div className={styles.sponsorshipField}>
-                          <div className={styles.sponsorshipFieldLabel}>Cuota Mensual</div>
+                          <div className={styles.sponsorshipFieldLabel}>
+                            {isAnnual ? 'Cuota Anual' : 'Cuota Mensual'}
+                          </div>
                           <div className={styles.sponsorshipFieldValue}>
                             $ {Number(spon.cuota_mensual).toLocaleString('es-CO')} COP
                           </div>
                         </div>
 
                         <div className={styles.sponsorshipField}>
-                          <div className={styles.sponsorshipFieldLabel}>Día de Cobro</div>
+                          <div className={styles.sponsorshipFieldLabel}>Frecuencia y Día de Cobro</div>
                           <div className={styles.sponsorshipFieldValue}>
-                            Día {spon.dia_cobro} de cada mes
+                            {isAnnual
+                              ? `Anual (Día ${spon.dia_cobro})`
+                              : `Mensual (Día ${spon.dia_cobro} de cada mes)`}
                           </div>
                         </div>
 
@@ -566,7 +604,7 @@ export const DonorPortalPage = () => {
                         <div className={styles.canceledNotice}>
                           Tu suscripción al Plan Padrino se encuentra cancelada. Puedes volver a
                           activarla en cualquier momento con tu monto actual o elegir un nuevo monto
-                          mensual que se ajuste a tus posibilidades.
+                          que se ajuste a tus posibilidades.
                         </div>
                       )}
 
@@ -623,7 +661,7 @@ export const DonorPortalPage = () => {
                               className={styles.actionBtnEdit}
                               onClick={() => openEditModal(spon, false)}
                             >
-                              Modificar cuota / fecha
+                              Modificar cuota / frecuencia / fecha
                             </button>
 
                             <button
@@ -643,7 +681,7 @@ export const DonorPortalPage = () => {
                 <div className={styles.promoBanner}>
                   <h3 className={styles.promoTitle}>Conviértete en Padrino ASISCO</h3>
                   <p className={styles.promoText}>
-                    El Plan Padrino permite acompañar mes a mes el crecimiento, educación y nutrición
+                    El Plan Padrino permite acompañar de forma mensual o anual el crecimiento, educación y nutrición
                     de niños, jóvenes y adultos con síndrome de Down en Caldas. Con tu aporte
                     recurrente aseguras un impacto continuo.
                   </p>
@@ -652,7 +690,7 @@ export const DonorPortalPage = () => {
                     state={{ donationType: 'padrino', padrinoFrequency: 'monthly' }}
                     className={styles.ctaBtn}
                   >
-                    Unirme al Plan Padrino Mensual
+                    Unirme al Plan Padrino
                   </Link>
                 </div>
               )}
@@ -912,7 +950,7 @@ export const DonorPortalPage = () => {
               </p>
               <p className={styles.dissuasiveText}>
                 Si tu situación actual ha cambiado, <strong>no tienes que retirarte por completo</strong>:
-                puedes disminuir el valor de tu cuota mensual o pausar tu suscripción temporalmente.
+                puedes disminuir el valor de tu cuota o pausar tu suscripción temporalmente.
               </p>
 
               <div className={styles.dissuasiveAlternatives}>
@@ -925,7 +963,7 @@ export const DonorPortalPage = () => {
                     openEditModal(target, false);
                   }}
                 >
-                  Cambiar o reducir mi cuota mensual
+                  Cambiar o reducir mi cuota
                 </button>
                 {(cancelModalSponsorship.estado || '').toUpperCase() === 'ACTIVA' && (
                   <button
@@ -963,7 +1001,7 @@ export const DonorPortalPage = () => {
         </div>
       )}
 
-      {/* Modal para Editar Cuota / Día de Cobro o Reactivar Plan Padrino */}
+      {/* Modal para Editar Cuota / Frecuencia / Día de Cobro o Reactivar Plan Padrino */}
       {editModalSponsorship && (
         <div className={styles.modalBackdrop}>
           <div className={styles.modalCard} role="dialog" aria-modal="true">
@@ -974,13 +1012,37 @@ export const DonorPortalPage = () => {
             </h3>
             <p className={styles.modalText}>
               {reactivateOnSave
-                ? 'Elige el monto mensual con el que deseas reactivar tu suscripción y el día del mes para tus aportes.'
-                : 'Ajusta el valor de tu cuota mensual o el día de cobro según tu comodidad.'}
+                ? 'Elige la frecuencia, el monto con el que deseas reactivar tu suscripción y el día de cobro para tus aportes.'
+                : 'Ajusta la frecuencia (mensual o anual), el valor de tu cuota o el día de cobro según tu comodidad.'}
             </p>
             <form onSubmit={handleSaveEditSponsorship}>
               <div className={styles.formGroup}>
+                <label className={styles.label}>Frecuencia del Plan Padrino</label>
+                <div className={styles.presetQuotasRow}>
+                  <button
+                    type="button"
+                    className={`${styles.presetQuotaChip} ${
+                      editFrequency === 'MENSUAL' ? styles.presetQuotaChipActive : ''
+                    }`}
+                    onClick={() => setEditFrequency('MENSUAL')}
+                  >
+                    Mensual
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.presetQuotaChip} ${
+                      editFrequency === 'ANUAL' ? styles.presetQuotaChipActive : ''
+                    }`}
+                    onClick={() => setEditFrequency('ANUAL')}
+                  >
+                    Anual
+                  </button>
+                </div>
+              </div>
+
+              <div className={styles.formGroup}>
                 <label className={styles.label} htmlFor="modal-quota">
-                  Cuota Mensual ($ COP)
+                  {editFrequency === 'ANUAL' ? 'Cuota Anual ($ COP)' : 'Cuota Mensual ($ COP)'}
                 </label>
                 <div className={styles.presetQuotasRow}>
                   {PRESET_QUOTAS.map((preset) => (
@@ -1010,7 +1072,7 @@ export const DonorPortalPage = () => {
 
               <div className={styles.formGroup}>
                 <label className={styles.label} htmlFor="modal-day">
-                  Día de Cobro Mensual (1 al 31)
+                  Día de Cobro (1 al 31)
                 </label>
                 <input
                   id="modal-day"
@@ -1043,7 +1105,7 @@ export const DonorPortalPage = () => {
                   {sponsorshipActionLoading
                     ? 'Guardando...'
                     : reactivateOnSave
-                    ? 'Reactivar y guardar monto'
+                    ? 'Reactivar y guardar cambios'
                     : 'Guardar cambios'}
                 </button>
               </div>

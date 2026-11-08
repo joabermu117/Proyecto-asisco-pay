@@ -34,6 +34,9 @@ import {
   DonationStrategyFactory,
   donationStrategyFactory,
 } from '../strategies/donation-strategy.factory.js';
+import {
+  encodeSponsorshipTokenMetadata,
+} from './sponsorship.service.js';
 
 export type { WebhookProcessingResult };
 
@@ -648,6 +651,7 @@ export class DonationService {
 
           let sponsorshipId: string | null = null;
           if (meta.tipo === 'RECURRENTE_PADRINO' && typeof tx.sponsorship?.create === 'function') {
+            const rawPaymentSourceId = (transaction as unknown as Record<string, unknown>)['payment_source_id'];
             const sponsorship = await tx.sponsorship.create({
               data: {
                 donante_id: donor.id,
@@ -655,8 +659,13 @@ export class DonationService {
                 cuota_mensual: montoCOP,
                 dia_cobro: new Date().getDate(),
                 estado: EstadoSuscripcion.ACTIVA,
-                token_metodo_pago:
-                  meta.frecuencia === 'ANUAL' ? 'FRECUENCIA:ANUAL' : 'FRECUENCIA:MENSUAL',
+                token_metodo_pago: encodeSponsorshipTokenMetadata({
+                  frecuencia: meta.frecuencia,
+                  paymentToken:
+                    rawPaymentSourceId !== undefined && rawPaymentSourceId !== null
+                      ? String(rawPaymentSourceId)
+                      : null,
+                }),
                 fecha_inicio: new Date(),
               },
             });
