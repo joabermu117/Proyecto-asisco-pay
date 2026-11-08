@@ -17,6 +17,8 @@ import ImpactoPage from './features/impacto/pages/ImpactoPage.jsx';
 import DonorAuthPage from './features/auth/pages/DonorAuthPage.jsx';
 import DonorPortalPage from './features/donor-portal/pages/DonorPortalPage.jsx';
 import { AuthProvider } from './features/auth/context/AuthContext.jsx';
+import RoleGuard from './features/auth/components/RoleGuard.jsx';
+import { ROLES } from './features/auth/constants/roles.js';
 
 import './styles/variables.css';
 import './App.css';
@@ -65,6 +67,17 @@ const App = () => (
     <AuthProvider>
       <ScrollToTop />
       <Routes>
+        {/*
+          [SEGURIDAD RBAC - DESCOMENTAR PARA ACTIVAR PROTECCIÓN DEL PORTAL ADMIN Y FIRMAS]
+          <Route
+            path="/admin/*"
+            element={
+              <RoleGuard allowedRoles={[ROLES.ADMIN, ROLES.REVISOR_FISCAL]}>
+                <AdminDashboardApp />
+              </RoleGuard>
+            }
+          />
+        */}
         <Route path="/admin/*" element={<AdminDashboardApp />} />
         <Route path="/*" element={<PublicLayout />} />
       </Routes>

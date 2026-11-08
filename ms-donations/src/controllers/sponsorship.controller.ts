@@ -236,30 +236,40 @@ export class SponsorshipController {
           ? (body['card'] as Record<string, unknown>)
           : undefined;
 
-      const updated = await this.service.tokenizeSponsorshipPaymentMethod(id.trim(), {
-        type,
-        ...(typeof body['token'] === 'string' ? { token: body['token'] } : {}),
-        ...(body['payment_source_id'] !== undefined
-          ? { payment_source_id: body['payment_source_id'] as number | string }
-          : {}),
-        ...(typeof body['customer_email'] === 'string'
-          ? { customer_email: body['customer_email'] }
-          : {}),
-        ...(typeof body['phone_number'] === 'string'
-          ? { phone_number: body['phone_number'] }
-          : {}),
-        ...(cardObj
-          ? {
-              card: {
-                number: String(cardObj['number'] ?? ''),
-                cvc: String(cardObj['cvc'] ?? ''),
-                exp_month: String(cardObj['exp_month'] ?? ''),
-                exp_year: String(cardObj['exp_year'] ?? ''),
-                card_holder: String(cardObj['card_holder'] ?? ''),
-              },
-            }
-          : {}),
-      });
+      const updated = await this.service.tokenizeSponsorshipPaymentMethod(
+        id.trim(),
+        {
+          type,
+          ...(typeof body['token'] === 'string' ? { token: body['token'] } : {}),
+          ...(body['payment_source_id'] !== undefined
+            ? { payment_source_id: body['payment_source_id'] as number | string }
+            : {}),
+          ...(typeof body['customer_email'] === 'string'
+            ? { customer_email: body['customer_email'] }
+            : {}),
+          ...(typeof body['phone_number'] === 'string'
+            ? { phone_number: body['phone_number'] }
+            : {}),
+          ...(typeof body['acceptance_token'] === 'string'
+            ? { acceptance_token: body['acceptance_token'] }
+            : {}),
+          ...(typeof body['accept_personal_data'] === 'string'
+            ? { accept_personal_data: body['accept_personal_data'] }
+            : {}),
+          ...(cardObj
+            ? {
+                card: {
+                  number: String(cardObj['number'] ?? ''),
+                  cvc: String(cardObj['cvc'] ?? ''),
+                  exp_month: String(cardObj['exp_month'] ?? ''),
+                  exp_year: String(cardObj['exp_year'] ?? ''),
+                  card_holder: String(cardObj['card_holder'] ?? ''),
+                },
+              }
+            : {}),
+        },
+        req.user
+      );
 
       res.status(200).json(createSuccessResponse(updated));
     } catch (err) {

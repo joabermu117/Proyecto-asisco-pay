@@ -8,3 +8,16 @@ export {
 export {
   validateBody,
 } from './validate.middleware.js';
+
+export {
+  authMiddleware,
+  createAuthMiddleware,
+  createRoleMiddleware,
+  createAdminOrCronSecretMiddleware,
+  requireRoles,
+  requireAdmin,
+  requireRevisorFiscal,
+  requireAdminOrRevisorFiscal,
+  requireAdminOrCronSecret,
+  requireAuthUser,
+} from './auth.middleware.js';

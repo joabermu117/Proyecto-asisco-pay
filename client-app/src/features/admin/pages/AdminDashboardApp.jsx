@@ -15,6 +15,8 @@ import SponsorshipsPage from './SponsorshipsPage.jsx';
 import EvidencesPage from './EvidencesPage.jsx';
 import MessagesPage from './MessagesPage.jsx';
 import { useAdminDashboard } from '../hooks/useAdminDashboard.js';
+import RoleGuard from '../../auth/components/RoleGuard.jsx';
+import { ROLES } from '../../auth/constants/roles.js';
 
 /**
  * Contenedor principal del Panel Administrativo (/admin/*).
@@ -81,6 +83,8 @@ const AdminDashboardApp = () => {
         <Route
           path="inicio"
           element={
+            /* [SEGURIDAD RBAC - DESCOMENTAR <RoleGuard allowedRoles={[ROLES.ADMIN]}> PARA ACTIVAR] */
+            /* <RoleGuard allowedRoles={[ROLES.ADMIN]}> */
             <AdminHomePage
               donations={donations}
               donors={donors}
@@ -93,12 +97,15 @@ const AdminDashboardApp = () => {
               onNavigate={handleSidebarNavigation}
               onOpenRegisterDonation={() => setIsGlobalRegisterModalOpen(true)}
             />
+            /* </RoleGuard> */
           }
         />
 
         <Route
           path="donaciones"
           element={
+            /* [SEGURIDAD RBAC - DESCOMENTAR <RoleGuard allowedRoles={[ROLES.ADMIN]}> PARA ACTIVAR] */
+            /* <RoleGuard allowedRoles={[ROLES.ADMIN]}> */
             <DonationsDashboardPage
               activeCategoryTab={donationCategoryTab}
               onChangeCategoryTab={handleChangeCategoryTab}
@@ -115,12 +122,15 @@ const AdminDashboardApp = () => {
               onUpdateInKindDelivery={handleUpdateDeliveryStatus}
               onDeleteDonation={handleDeleteDonation}
             />
+            /* </RoleGuard> */
           }
         />
 
         <Route
           path="donantes"
           element={
+            /* [SEGURIDAD RBAC - DESCOMENTAR <RoleGuard allowedRoles={[ROLES.ADMIN]}> PARA ACTIVAR] */
+            /* <RoleGuard allowedRoles={[ROLES.ADMIN]}> */
             <DonorsDirectoryPage
               donors={donors}
               loading={isLoading}
@@ -129,12 +139,15 @@ const AdminDashboardApp = () => {
               onUpdateDonor={handleUpdateDonor}
               onIssueCertificateFromDonor={handleIssueFromDonorRow}
             />
+            /* </RoleGuard> */
           }
         />
 
         <Route
           path="padrinos"
           element={
+            /* [SEGURIDAD RBAC - DESCOMENTAR <RoleGuard allowedRoles={[ROLES.ADMIN]}> PARA ACTIVAR] */
+            /* <RoleGuard allowedRoles={[ROLES.ADMIN]}> */
             <SponsorshipsPage
               sponsorships={sponsorships}
               donations={donations}
@@ -144,12 +157,15 @@ const AdminDashboardApp = () => {
               onUpdateSponsorshipStatus={handleChangeSponsorshipStatus}
               onIssueCertificateFromDonor={handleIssueFromDonorRow}
             />
+            /* </RoleGuard> */
           }
         />
 
         <Route
           path="evidencias"
           element={
+            /* [SEGURIDAD RBAC - DESCOMENTAR <RoleGuard allowedRoles={[ROLES.ADMIN]}> PARA ACTIVAR] */
+            /* <RoleGuard allowedRoles={[ROLES.ADMIN]}> */
             <EvidencesPage
               evidences={evidences}
               donors={donors}
@@ -160,12 +176,15 @@ const AdminDashboardApp = () => {
               onSendMessage={handleSendMessage}
               onNotify={showToast}
             />
+            /* </RoleGuard> */
           }
         />
 
         <Route
           path="mensajes"
           element={
+            /* [SEGURIDAD RBAC - DESCOMENTAR <RoleGuard allowedRoles={[ROLES.ADMIN]}> PARA ACTIVAR] */
+            /* <RoleGuard allowedRoles={[ROLES.ADMIN]}> */
             <MessagesPage
               messages={messages}
               donors={donors}
@@ -176,12 +195,15 @@ const AdminDashboardApp = () => {
               onDeleteMessage={handleDeleteMessage}
               onNotify={showToast}
             />
+            /* </RoleGuard> */
           }
         />
 
         <Route
           path="certificados"
           element={
+            /* [SEGURIDAD RBAC - DESCOMENTAR <RoleGuard allowedRoles={[ROLES.ADMIN, ROLES.REVISOR_FISCAL]}> PARA ACTIVAR] */
+            /* <RoleGuard allowedRoles={[ROLES.ADMIN, ROLES.REVISOR_FISCAL]}> */
             <CertificatesListPage
               certificates={certificates}
               isLoading={isLoading}
@@ -191,12 +213,15 @@ const AdminDashboardApp = () => {
               onNewCertificate={handleOpenNewCertificate}
               onGenerateAnnualPadrinos={handleGenerateAnnualPadrinos}
             />
+            /* </RoleGuard> */
           }
         />
 
         <Route
           path="certificados/emitir"
           element={
+            /* [SEGURIDAD RBAC - VISTA DE FIRMA Y EMISIÓN DE CERTIFICADOS: DESCOMENTAR <RoleGuard allowedRoles={[ROLES.REVISOR_FISCAL]}> PARA ACTIVAR] */
+            /* <RoleGuard allowedRoles={[ROLES.REVISOR_FISCAL]}> */
             <IssueCertificatePage
               key={selectedCertificate?.id}
               initialCertificate={selectedCertificate}
@@ -205,18 +230,22 @@ const AdminDashboardApp = () => {
               onSendToSignature={handleSendToSignature}
               onSaveDraft={handleSaveDraft}
             />
+            /* </RoleGuard> */
           }
         />
 
         <Route
           path="configuracion"
           element={
+            /* [SEGURIDAD RBAC - DESCOMENTAR <RoleGuard allowedRoles={[ROLES.ADMIN]}> PARA ACTIVAR] */
+            /* <RoleGuard allowedRoles={[ROLES.ADMIN]}> */
             <SignersConfigPage
               signersConfig={signersConfig}
               annualGoalTarget={annualGoalTarget}
               onSaveSignersConfig={handleSaveSignersConfig}
               onSaveAnnualGoal={handleSaveAnnualGoal}
             />
+            /* </RoleGuard> */
           }
         />
 

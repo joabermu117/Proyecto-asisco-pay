@@ -1,6 +1,7 @@
 // src/routes/auth.routes.ts
 import { Router } from 'express';
 import { authController } from '../controllers/auth.controller.js';
+import { sponsorshipController } from '../controllers/sponsorship.controller.js';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { validateBody } from '../middlewares/validate.middleware.js';
 import {
@@ -54,6 +55,12 @@ authRouter.patch(
   authMiddleware,
   validateBody(assertValidUpdateMySponsorshipDTO),
   authController.updateMySponsorship
+);
+
+authRouter.post(
+  '/me/sponsorships/:id/tokenize',
+  authMiddleware,
+  (req, res, next) => sponsorshipController.tokenizePaymentMethod(req, res, next)
 );
 
 export { authRouter };

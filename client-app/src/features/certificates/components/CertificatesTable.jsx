@@ -1,6 +1,8 @@
 import React from 'react';
 import Badge from '../../../components/ui/Badge.jsx';
 import Button from '../../../components/ui/Button.jsx';
+// [SEGURIDAD RBAC]: Importación lista para restringir el botón de firma al Revisor Fiscal
+import { useAuth } from '../../auth/context/AuthContext.jsx';
 import './CertificatesTable.css';
 
 const CertificatesTable = ({
@@ -10,6 +12,11 @@ const CertificatesTable = ({
   onSignCertificate,
   onDeleteCertificate,
 }) => {
+  // [SEGURIDAD RBAC]: Cuando se active la seguridad por roles, descomentar `canSignCertificate = isRevisorFiscal`
+  // para que únicamente el Revisor Fiscal vea y ejecute la acción de "Firmar RF".
+  const { isRevisorFiscal } = useAuth();
+  const canSignCertificate = true; /* isRevisorFiscal; */
+
   if (isLoading) {
     return (
       <div className="asisco-cert-table__empty">
@@ -82,6 +89,7 @@ const CertificatesTable = ({
 
                   {!cert.firmado_revisor_fiscal &&
                     cert.dbId &&
+                    canSignCertificate &&
                     onSignCertificate && (
                       <Button
                         variant="outline"

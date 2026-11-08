@@ -26,6 +26,8 @@ import {
   BadRequestError,
   ForbiddenError,
 } from '../utils/errors.js';
+import { getAdminRoles, hasAnyRole } from '../config/roles.js';
+import type { SecurityUser } from './security.service.js';
 import type { UpdateMySponsorshipDto } from '../dtos/auth.dto.js';
 
 export interface SponsorshipWithRelations extends Sponsorship {
@@ -396,12 +398,31 @@ export class SponsorshipService {
   /**
    * Tokenizes a payment method (CARD or NEQUI) and creates a reusable Wompi Payment Source (`payment_source_id`),
    * storing it in `sponsorship.token_metodo_pago` while preserving the sponsorship's billing frequency (`MENSUAL` or `ANUAL`).
+   * When `actorUser` is present (RBAC active), enforces that the caller is either the sponsorship owner or an Administrator (`ROLE_ADMIN`).
    */
   public async tokenizeSponsorshipPaymentMethod(
     sponsorshipId: string,
-    input: TokenizeSponsorshipInput
+    input: TokenizeSponsorshipInput,
+    actorUser?: SecurityUser | undefined
   ): Promise<SponsorshipWithRelations> {
     const sponsorship = await this.getSponsorshipById(sponsorshipId);
+
+    if (actorUser) {
+      const isAdmin = hasAnyRole(actorUser, getAdminRoles());
+      const normalizedActorEmail = (actorUser.email || '').trim().toLowerCase();
+      const normalizedDonorEmail = (sponsorship.donante?.correo || '').trim().toLowerCase();
+      const isOwner =
+        sponsorship.usuario_id === actorUser.id ||
+        sponsorship.donante?.usuario_id === actorUser.id ||
+        (normalizedActorEmail.length > 0 && normalizedActorEmail === normalizedDonorEmail);
+
+      if (!isAdmin && !isOwner) {
+        throw new ForbiddenError(
+          'No tiene autorización para tokenizar o modificar el medio de pago de esta suscripción'
+        );
+      }
+    }
+
     const donorEmail = sponsorship.donante?.correo || 'donante@asisco.org';
 
     let finalPaymentSourceId: string | null = null;

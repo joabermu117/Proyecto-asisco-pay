@@ -77,6 +77,146 @@ npx tsx archivo.ts
 
 ---
 
+## Seguridad Basada en Roles (RBAC) y Caché de `ms-security`
+
+> **Estado actual (Modo Demostración):** Toda la lógica de validación de roles, caché de 5 minutos y guardianes de vistas ya está creada y probada, pero **se encuentra comentada en los puntos de enrutamiento (Backend y Frontend)** para que todas las vistas y endpoints permanezcan públicos durante la demostración del sistema.
+
+### 1. Cómo funciona el flujo de seguridad y el caché de 5 minutos
+
+1. **Autenticación e inyección de Token (`Authorization: Bearer <token>`)**:
+   - Cuando un usuario inicia sesión (`POST /api/auth/login`), `ms-donations` autentica las credenciales contra el microservicio externo `ms-security` y devuelve el token JWT junto con el perfil y el rol del usuario (`ADMINISTRADOR`, `REVISOR_FISCAL` o `DONANTE`).
+   - En el frontend, `AuthContext.jsx` almacena el token en `localStorage` (`asisco_auth_token`) y el servicio `adminApi.js` lo adjunta automáticamente en la cabecera `Authorization: Bearer <token>` en cada petición hacia `ms-donations`.
+
+2. **Verificación del Rol contra la Base de Datos de `ms-security` + Caché de 5 minutos**:
+   - Cuando una petición llega a un endpoint protegido por un middleware de rol (`requireAdmin`, `requireRevisorFiscal` o `requireAdminOrRevisorFiscal` en `ms-donations/src/middlewares/auth.middleware.ts`):
+     1. Extrae el token Bearer de la cabecera `Authorization`.
+     2. Invoca `securityService.getUserProfile(token)` (`ms-donations/src/services/security.service.ts`).
+     3. **Revisión en Caché (`profileCache`)**:
+        - Si el token ya fue verificado en los últimos **5 minutos** (`ROLE_CACHE_TTL_MS=300000`), devuelve de inmediato el perfil y el rol almacenados en memoria **sin hacer llamadas adicionales a la base de datos de `ms-security`**.
+        - Si el token no está en caché o ya expiraron los 5 minutos, realiza la petición `GET /api/auth/perfil` a `ms-security`, extrae el rol real de la base de datos de seguridad (`roles[].nombre_rol` / `rol`), lo guarda en caché por 5 minutos y lo asigna a `req.user`.
+     4. **Validación del Rol**:
+        - Compara el rol del usuario contra el rol configurado en las variables de entorno (`ROLE_ADMIN` o `ROLE_REVISOR_FISCAL`).
+        - Si coincide, permite el paso (`next()`).
+        - Si no tiene el rol requerido, responde con **`HTTP 403 Forbidden`** indicando qué rol se requiere y qué rol posee actualmente el usuario.
+
+---
+
+### 2. Variables de Entorno de Roles
+
+#### En `ms-donations/.env` (Backend)
+
+```env
+# Nombre de los roles tal como existen en la base de datos de ms-security
+# (Soporta múltiples alias separados por coma, ej: ROLE_REVISOR_FISCAL="REVISOR_FISCAL,CONTADOR")
+ROLE_ADMIN="ADMINISTRADOR"
+ROLE_REVISOR_FISCAL="REVISOR_FISCAL"
+ROLE_DONANTE="DONANTE"
+
+# Tiempo en caché del rol/perfil en milisegundos (300000 ms = 5 minutos)
+ROLE_CACHE_TTL_MS=300000
+```
+
+#### En `client-app/.env` (Frontend)
+
+```env
+VITE_ROLE_ADMIN="ADMINISTRADOR"
+VITE_ROLE_REVISOR_FISCAL="REVISOR_FISCAL"
+VITE_ROLE_DONANTE="DONANTE"
+```
+
+---
+
+### 3. Guía Paso a Paso: Qué está comentado y qué descomentar para activar la seguridad
+
+#### A. En el Frontend (`client-app`) — Vistas protegidas (Actualmente comentadas y públicas)
+
+1. **Protección global del portal `/admin/*` en `client-app/src/App.jsx` (líneas 70–81)**:
+   - **Estado actual (público):**
+     ```jsx
+     {/*
+       [SEGURIDAD RBAC - DESCOMENTAR PARA ACTIVAR PROTECCIÓN DEL PORTAL ADMIN Y FIRMAS]
+       <Route
+         path="/admin/*"
+         element={
+           <RoleGuard allowedRoles={[ROLES.ADMIN, ROLES.REVISOR_FISCAL]}>
+             <AdminDashboardApp />
+           </RoleGuard>
+         }
+       />
+     */}
+     <Route path="/admin/*" element={<AdminDashboardApp />} />
+     ```
+   - **Para activar:** Descomenta el bloque `<Route path="/admin/*" ...>` con `<RoleGuard>` y elimina o comenta la línea `<Route path="/admin/*" element={<AdminDashboardApp />} />`.
+
+2. **Protección específica por vista dentro de `client-app/src/features/admin/pages/AdminDashboardApp.jsx` (líneas 83–250)**:
+   - Cada sub-ruta tiene las etiquetas `/* <RoleGuard ...> */` y `/* </RoleGuard> */` comentadas:
+     - **Vistas exclusivas del Administrador (`allowedRoles={[ROLES.ADMIN]}`)**:
+       - `/admin/inicio` (Dashboard general y total de donaciones)
+       - `/admin/donaciones` (Gestión de donaciones monetarias y en especie)
+       - `/admin/donantes` (Directorio de donantes)
+       - `/admin/padrinos` (Gestión del Plan Padrino)
+       - `/admin/evidencias` (Banco de evidencias)
+       - `/admin/mensajes` (Bitácora de comunicaciones)
+       - `/admin/configuracion` (Configuración institucional)
+     - **Vista compartida Administrador + Revisor Fiscal (`allowedRoles={[ROLES.ADMIN, ROLES.REVISOR_FISCAL]}`)**:
+       - `/admin/certificados` (Listado de certificados y comprobantes pendientes de firma)
+     - **Vista exclusiva del Revisor Fiscal (`allowedRoles={[ROLES.REVISOR_FISCAL]}`)**:
+       - `/admin/certificados/emitir` (Vista de emisión y firma del certificado tributario)
+   - **Para activar:** Quita los comentarios `/*` y `*/` alrededor de `<RoleGuard ...>` y `</RoleGuard>` en cada `<Route>`.
+
+3. **Visibilidad del botón `"Firmar RF"` en `client-app/src/features/certificates/components/CertificatesTable.jsx` (líneas 17–18)**:
+   - **Estado actual (público):**
+     ```jsx
+     const { isRevisorFiscal } = useAuth();
+     const canSignCertificate = true; /* isRevisorFiscal; */
+     ```
+   - **Para activar:** Cambia a `const canSignCertificate = isRevisorFiscal;`.
+
+---
+
+#### B. En el Backend (`ms-donations`) — Separación entre Endpoints con Autenticación Activa vs. Endpoints con Rol Comentados
+
+En los archivos de rutas dentro de `ms-donations/src/routes/`:
+- Los endpoints que **solo requieren que el usuario esté autenticado (`authMiddleware`, sin exigir rol de Administrador)** ya están **DESCOMENTADOS (activos)**.
+- Los endpoints que **requieren un Rol específico (`requireAdmin`, `requireRevisorFiscal`, `requireAdminOrRevisorFiscal`, `requireAdminOrCronSecret`)** están **COMENTADOS (`/* ... */`)** para que puedas activarlos en cualquier momento sin bloquear ahora las vistas administrativas.
+
+1. **Firma de Comprobantes / Certificados (`ms-donations/src/routes/certificate.routes.ts`)**:
+   - **Activos con `authMiddleware` (solo requieren estar autenticado, sin rol Admin)**:
+     - `GET /api/certificates/:id` y `GET /api/certificates/consecutivo/:numero_consecutivo` (consulta/descarga individual de comprobante o certificado por cualquier usuario autenticado).
+   - **Comentados por Rol (Descomentar para activar)**:
+     - `PATCH /api/certificates/:id/sign` y `POST /api/certificates/:id/sign` → Descomentar `/* requireRevisorFiscal, */` (exclusivo Revisor Fiscal / Contador).
+     - `GET /api/certificates` y `POST /api/certificates` (listado global y emisión administrativa) → Descomentar `/* requireAdminOrRevisorFiscal, */`.
+     - `PUT /:id`, `PATCH /:id`, `DELETE /:id` → Descomentar `/* requireAdmin, */`.
+
+2. **Total de Donaciones y Gestión de Donaciones (`ms-donations/src/routes/donation.routes.ts`)**:
+   - **Activo con `authMiddleware` (solo requiere estar autenticado, sin rol Admin)**:
+     - `GET /api/donations/:id` (consulta de una donación individual).
+   - **Comentados por Rol (Descomentar para activar)**:
+     - `GET /api/donations` (consulta global de todas las donaciones y cálculo del total recaudado en el panel Admin) → Descomentar `/* requireAdmin, */`.
+     - `PATCH /:id/delivery-status`, `PUT /:id`, `PATCH /:id`, `DELETE /:id`, `POST /ref/:reference/simulate-wompi` → Descomentar `/* requireAdmin, */`.
+   - *(Los endpoints públicos `POST /`, `POST /checkout-session`, `POST /wompi/sync` y `GET /ref/:reference` se mantienen públicos para que cualquier donante pueda realizar su aporte).*
+
+3. **Directorio de Donantes (`ms-donations/src/routes/donor.routes.ts`)**:
+   - **Activos con `authMiddleware` (solo requieren estar autenticado, sin rol Admin)**:
+     - `GET /api/donors/:id`, `PUT /api/donors/:id`, `PATCH /api/donors/:id` (consulta y actualización de datos de un donante individual).
+   - **Comentados por Rol (Descomentar para activar)**:
+     - `GET /api/donors` (directorio global de donantes del panel Admin) y `DELETE /api/donors/:id` → Descomentar `/* requireAdmin, */`.
+
+4. **Suscripciones Plan Padrino, Tokenización y Cobro Recurrente (`ms-donations/src/routes/sponsorship.routes.ts` y `auth.routes.ts`)**:
+   - **Activos con `authMiddleware` (YA DESCOMENTADOS — solo requieren estar autenticado, sin exigir rol Admin)**:
+     - `GET /api/sponsorships/:id`, `POST /api/sponsorships/:id/tokenize`, `PATCH /api/sponsorships/:id/status`, `PUT /api/sponsorships/:id`, `PATCH /api/sponsorships/:id`, `DELETE /api/sponsorships/:id`, `POST /api/sponsorships/:id/cancel` (así como `PATCH /api/auth/me/sponsorships/:id` y `POST /api/auth/me/sponsorships/:id/tokenize`).
+     - **¿Por qué es seguro y no rompe el apadrinamiento?** La tokenización inicial en el checkout de Wompi ocurre internamente en BD dentro de `DonationService.processWompiWebhook`. Y para actualizar o tokenizar posteriormente (`POST /:id/tokenize`), ya está activo `authMiddleware`, validando internamente que el usuario autenticado sea el titular de su suscripción (o Admin).
+   - **Comentados por Rol (Exclusivos de Administración o Cron Automático — Descomentar para activar)**:
+     - `GET /api/sponsorships` (listado global de todos los padrinos del panel Admin) → Descomentar `/* requireAdmin, */`.
+     - `POST /api/sponsorships/process-due` y `POST /api/sponsorships/:id/charge` → Descomentar `/* requireAdminOrCronSecret, */` (permite el cobro automático diario de Supabase `pg_cron` vía header `x-cron-secret` o a un `ADMINISTRADOR`, bloqueando terceros).
+
+5. **Evidencias, Mensajes, Iniciativas y Reportes de Impacto (Exclusivos de Administración — Comentados por Rol)**:
+   - `ms-donations/src/routes/evidence.routes.ts` (`GET /`, `POST /`, `PUT /:id`, `PATCH /:id`, `DELETE /:id`, subida y borrado de fotos) → Descomentar `/* requireAdmin, */`.
+   - `ms-donations/src/routes/contributor-message.routes.ts` (`GET /`, `GET /:id`, `PUT /:id`, `PATCH /:id`, `PATCH /:id/status`, `DELETE /:id`) → Descomentar `/* requireAdmin, */`.
+   - `ms-donations/src/routes/initiative.routes.ts` y `ms-donations/src/routes/impact-report.routes.ts` (`POST /`, `PUT /:id`, `PATCH /:id`, `DELETE /:id`) → Descomentar `/* requireAdmin, */`.
+
+---
+
 ## Pasarela de Pagos (Wompi Colombia)
 
 ### 1. Cómo funciona el flujo de donación con Wompi

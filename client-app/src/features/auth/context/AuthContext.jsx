@@ -7,6 +7,12 @@ import {
   cambiarContrasena as apiCambiarContrasena,
   updateMySponsorship as apiUpdateMySponsorship,
 } from '../services/authApi.js';
+import {
+  ROLES,
+  userHasAnyRole,
+  isUserAdmin,
+  isUserRevisorFiscal,
+} from '../constants/roles.js';
 
 export const TOKEN_STORAGE_KEY = 'asisco_auth_token';
 export const USER_STORAGE_KEY = 'asisco_auth_user';
@@ -248,6 +254,11 @@ export const AuthProvider = ({ children }) => {
     [token, refreshProfile]
   );
 
+  const hasRole = useCallback(
+    (allowedRoles) => userHasAnyRole(user, allowedRoles),
+    [user]
+  );
+
   const value = {
     token,
     user,
@@ -257,6 +268,10 @@ export const AuthProvider = ({ children }) => {
     certificates,
     metrics,
     isAuthenticated: Boolean(token && user),
+    isAdmin: isUserAdmin(user),
+    isRevisorFiscal: isUserRevisorFiscal(user),
+    hasRole,
+    roles: ROLES,
     isLoading,
     login,
     register,

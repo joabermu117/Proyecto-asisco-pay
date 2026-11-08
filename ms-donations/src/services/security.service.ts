@@ -7,18 +7,26 @@ import {
   UnauthorizedError,
   ForbiddenError,
 } from '../utils/errors.js';
+import { getRoleCacheTtlMs } from '../config/roles.js';
 
 export interface SecurityUser {
   id: string;
   nombre: string;
   email: string;
   rol: string;
+  roles?: string[] | undefined;
   documento?: string | null | undefined;
   tipo_documento?: string | null | undefined;
   [key: string]: unknown;
 }
 
 export type SecurityUserProfile = SecurityUser;
+
+export interface CachedProfileEntry {
+  user: SecurityUser;
+  cachedAt: number;
+  expiresAt: number;
+}
 
 /**
  * Helper to split a full name into `nombres` and `apellidos` matching ms-security constraints:
@@ -84,16 +92,20 @@ export interface SecurityServiceOptions {
   httpHandler?: SecurityHttpHandler | undefined;
   fetchFn?: FetchFunction | undefined;
   timeoutMs?: number | undefined;
+  cacheTtlMs?: number | undefined;
 }
 
 /**
  * HTTP Client for ms-security external Identity Provider.
- * Uses native fetch with pluggable transport for offline testability.
+ * Includes a configurable in-memory role/profile cache (default 5 minutes)
+ * to avoid excessive database queries to ms-security on protected endpoints.
  */
 export class SecurityService {
   private readonly baseUrl: string;
   private readonly httpHandler: SecurityHttpHandler;
   private readonly timeoutMs: number;
+  private readonly customCacheTtlMs?: number | undefined;
+  private readonly profileCache: Map<string, CachedProfileEntry> = new Map();
 
   constructor(
     baseUrlOrOptions?: string | SecurityServiceOptions,
@@ -113,6 +125,7 @@ export class SecurityService {
         this.httpHandler = { fetch: globalThis.fetch.bind(globalThis) };
       }
       this.timeoutMs = opts.timeoutMs ?? 15000;
+      this.customCacheTtlMs = opts.cacheTtlMs;
     } else {
       this.baseUrl = (baseUrlOrOptions ?? defaultUrl).trim().replace(/\/+$/, '');
       this.httpHandler = maybeHandler ?? { fetch: globalThis.fetch.bind(globalThis) };
@@ -121,7 +134,41 @@ export class SecurityService {
   }
 
   /**
-   * Registers a user in ms-security with role DONANTE.
+   * Resolves the effective cache TTL in milliseconds (defaults to ROLE_CACHE_TTL_MS or 5 minutes = 300,000 ms).
+   */
+  public getEffectiveCacheTtlMs(): number {
+    if (this.customCacheTtlMs !== undefined) {
+      return this.customCacheTtlMs;
+    }
+    return getRoleCacheTtlMs();
+  }
+
+  /**
+   * Invalidates the cached profile/role for a specific token.
+   */
+  public invalidateTokenCache(token: string): void {
+    const cleanToken = token.trim();
+    if (cleanToken) {
+      this.profileCache.delete(cleanToken);
+    }
+  }
+
+  /**
+   * Clears all cached user profiles and roles.
+   */
+  public clearProfileCache(): void {
+    this.profileCache.clear();
+  }
+
+  /**
+   * Returns current number of entries in the profile cache.
+   */
+  public getCacheSize(): number {
+    return this.profileCache.size;
+  }
+
+  /**
+   * Registers a user in ms-security with role DONANTE (or specified role).
    * POST /api/auth/registro
    */
   public async registerUser(payload: RegisterUserPayload): Promise<SecurityAuthResponse> {
@@ -189,6 +236,7 @@ export class SecurityService {
           email: resolvedEmail,
           nombre: resolvedNombre,
           rol: resolvedRol,
+          roles: loginRes.usuario.roles ?? [resolvedRol],
           ...(resolvedDoc ? { documento: resolvedDoc } : {}),
           ...(resolvedTipoDoc ? { tipo_documento: resolvedTipoDoc } : {}),
         },
@@ -247,13 +295,34 @@ export class SecurityService {
   }
 
   /**
-   * Retrieves user profile from ms-security using Bearer token.
+   * Retrieves user profile and role from ms-security using Bearer token.
+   * Caches the resolved profile & role in memory for ROLE_CACHE_TTL_MS (default 5 minutes)
+   * so consecutive requests do not overload the ms-security database.
    * GET /api/auth/perfil
    */
-  public async getUserProfile(token: string): Promise<SecurityUser> {
+  public async getUserProfile(
+    token: string,
+    options?: { bypassCache?: boolean | undefined }
+  ): Promise<SecurityUser> {
     const cleanToken = token.trim();
     if (!cleanToken) {
       throw new UnauthorizedError('Token de autenticación requerido');
+    }
+
+    const ttlMs = this.getEffectiveCacheTtlMs();
+    const now = Date.now();
+
+    if (!options?.bypassCache && ttlMs > 0) {
+      const cached = this.profileCache.get(cleanToken);
+      if (cached) {
+        if (now < cached.expiresAt) {
+          return {
+            ...cached.user,
+            ...(cached.user.roles ? { roles: [...cached.user.roles] } : {}),
+          };
+        }
+        this.profileCache.delete(cleanToken);
+      }
     }
 
     const { status, data } = await this.makeRequest<any>('/api/auth/perfil', {
@@ -264,8 +333,22 @@ export class SecurityService {
     });
 
     if (status >= 200 && status < 300) {
-      return this.parseUserProfile(data);
+      const profile = this.parseUserProfile(data);
+      if (ttlMs > 0) {
+        this.profileCache.set(cleanToken, {
+          user: profile,
+          cachedAt: now,
+          expiresAt: now + ttlMs,
+        });
+      }
+      return {
+        ...profile,
+        ...(profile.roles ? { roles: [...profile.roles] } : {}),
+      };
     }
+
+    // Remove invalid/expired token from cache if present
+    this.profileCache.delete(cleanToken);
 
     const message = this.extractErrorMessage(data);
     if (status === 401) {
@@ -283,8 +366,11 @@ export class SecurityService {
   /**
    * Alias for getUserProfile in Spanish
    */
-  public async obtenerPerfil(token: string): Promise<SecurityUser> {
-    return this.getUserProfile(token);
+  public async obtenerPerfil(
+    token: string,
+    options?: { bypassCache?: boolean | undefined }
+  ): Promise<SecurityUser> {
+    return this.getUserProfile(token, options);
   }
 
   /**
@@ -437,6 +523,10 @@ export class SecurityService {
     if (!rawUser || typeof rawUser !== 'object' || (!rawUser.id && rawUser.id_usuario === undefined)) {
       throw new AppError('ms-security no devolvió el perfil de usuario esperado', 502);
     }
+    // If root data contains roles array while rawUser is nested, merge roles
+    if (Array.isArray(data.roles) && !Array.isArray(rawUser.roles)) {
+      return this.formatUserProfile({ ...rawUser, roles: data.roles });
+    }
     return this.formatUserProfile(rawUser);
   }
 
@@ -447,12 +537,26 @@ export class SecurityService {
       : String(raw.nombre ?? '');
     const email = String(raw.correo_usuario ?? raw.email ?? '');
 
-    let rol = 'DONANTE';
+    const extractedRoles: string[] = [];
     if (Array.isArray(raw.roles) && raw.roles.length > 0) {
-      const first = raw.roles[0];
-      rol = typeof first === 'object' && first !== null ? (first.nombre_rol || 'DONANTE') : String(first);
+      for (const item of raw.roles) {
+        if (typeof item === 'object' && item !== null) {
+          const rName = item.nombre_rol || item.rol || item.name;
+          if (rName) extractedRoles.push(String(rName).trim());
+        } else if (item) {
+          extractedRoles.push(String(item).trim());
+        }
+      }
+    }
+
+    let rol = 'DONANTE';
+    if (extractedRoles.length > 0 && extractedRoles[0]) {
+      rol = extractedRoles[0];
     } else if (raw.rol) {
-      rol = String(raw.rol);
+      rol = String(raw.rol).trim();
+      extractedRoles.push(rol);
+    } else {
+      extractedRoles.push('DONANTE');
     }
 
     const documento = raw.numero_identificacion
@@ -465,6 +569,7 @@ export class SecurityService {
       nombre: nombres,
       email,
       rol,
+      roles: extractedRoles,
       ...(documento ? { documento } : {}),
       ...(tipo_documento ? { tipo_documento } : {}),
     };

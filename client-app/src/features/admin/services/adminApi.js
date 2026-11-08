@@ -1,14 +1,33 @@
 const DEFAULT_API_BASE = import.meta.env?.VITE_API_URL || '/api';
 const FALLBACK_API_BASE = 'http://localhost:3000/api';
+const TOKEN_STORAGE_KEY = 'asisco_auth_token';
+
+/**
+ * Obtiene el token JWT activo almacenado en localStorage (si existe).
+ */
+function getStoredAuthToken() {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Ejecuta una petición HTTP contra el backend ms-donations.
+ * Adjunta automáticamente el header Authorization Bearer cuando el usuario tiene sesión activa
+ * para soportar la validación de roles (ROLE_ADMIN / ROLE_REVISOR_FISCAL) en ms-donations.
  */
 async function adminApiRequest(path, options = {}) {
+  const token = options.token || getStoredAuthToken();
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+
   const fetchConfig = {
     ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...authHeaders,
       ...(options.headers || {}),
     },
   };

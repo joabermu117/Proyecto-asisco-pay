@@ -6,16 +6,19 @@
 -- 1. Abre tu proyecto en Supabase -> SQL Editor -> New Query.
 -- 2. Reemplaza 'https://TU-BACKEND-MS-DONATIONS.onrender.com' por la URL real
 --    de tu servicio ms-donations en Render.
--- 3. Ejecuta este script.
+-- 3. Asegúrate de que el header "x-cron-secret" coincida con la variable CRON_SECRET
+--    configurada en el archivo .env de ms-donations (por defecto: 'asisco_cron_secret_2026').
+-- 4. Ejecuta este script.
 --
--- ¿Por qué funciona aunque Render apague el contenedor por inactividad?
+-- ¿Por qué funciona aunque Render apague el contenedor por inactividad y aunque RBAC esté activo?
 -- - La base de datos de Supabase NUNCA se duerme.
 -- - Primero envía un ping de "despertar" (/api/health) a las 12:58 UTC (7:58 AM Colombia)
 --   para que Render levante el contenedor (cold start).
 -- - Dos minutos después, a las 13:00 UTC (8:00 AM Colombia), dispara
---   POST /api/sponsorships/process-due con timeout de 60 segundos.
+--   POST /api/sponsorships/process-due incluyendo el header `x-cron-secret` autorizado
+--   por el middleware `requireAdminOrCronSecret`.
 -- - Además, cuando el contenedor en Render despierta, el scheduler interno de
---   src/index.ts también ejecuta automáticamente una revisión de cobros pendientes.
+--   src/index.ts también ejecuta automáticamente una revisión de cobros pendientes en memoria.
 -- =============================================================================
 
 -- 1. Habilitar las extensiones nativas de Supabase para Cron y peticiones HTTP
@@ -54,7 +57,7 @@ SELECT cron.schedule(
   $$
   SELECT net.http_post(
     url := 'https://TU-BACKEND-MS-DONATIONS.onrender.com/api/sponsorships/process-due',
-    headers := '{"Content-Type": "application/json"}'::jsonb,
+    headers := '{"Content-Type": "application/json", "x-cron-secret": "asisco_cron_secret_2026"}'::jsonb,
     body := '{}'::jsonb,
     timeout_milliseconds := 60000
   );
