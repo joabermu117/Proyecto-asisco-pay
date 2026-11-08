@@ -7,6 +7,7 @@ export interface CreateInitiativeDTO {
   meta_monto: number;
   fecha_inicio: string | Date;
   fecha_fin?: string | Date | null | undefined;
+  estado?: InitiativeStatus | undefined;
 }
 
 export interface UpdateInitiativeDTO {
@@ -64,4 +65,14 @@ export interface InitiativeDetail {
   fecha_fin: string | null;
   estado: InitiativeStatus | string;
   impactReports: InitiativeImpactReport[];
+}
+
+/** Resumen agregado de las iniciativas activas (meta anual visible en la página principal). */
+export interface InitiativeProgressSummary {
+  meta_total: number;
+  total_recaudado: number;
+  porcentaje_avance: number;
+  porcentaje_clamped: number;
+  iniciativas_activas: number;
+  iniciativas: InitiativeSummary[];
 }

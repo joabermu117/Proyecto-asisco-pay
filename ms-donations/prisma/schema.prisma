@@ -243,10 +243,12 @@ model DonationCertificate {
   donante_id                   String
   tipo_certificado             TipoCertificado
   numero_consecutivo           String          @unique
-  url_archivo                  String?
+  url_archivo                  String?         @db.Text
   firmado_por_contador         Boolean         @default(false)
   nombre_contador              String?
+  cedula_contador              String?
   tarjeta_profesional_contador String?
+  firma_contador_imagen        String?         @db.Text
   fecha_emision                DateTime        @default(now())
   fecha_firma                  DateTime?
   createdAt                    DateTime        @default(now())
@@ -259,6 +261,33 @@ model DonationCertificate {
   @@index([donacion_id])
   @@index([donante_id])
   @@index([tipo_certificado])
+}
+
+/// Configuración institucional persistente de firmantes (Revisor Fiscal y Representante Legal) y sus imágenes de firma digital.
+model CertificateSignersConfig {
+  id                                 String   @id @default("default")
+  nombre_revisor_fiscal              String
+  cargo_revisor_fiscal               String   @default("Revisor fiscal")
+  cedula_revisor_fiscal              String?
+  tarjeta_profesional_revisor_fiscal String
+  firma_revisor_fiscal_imagen        String?  @db.Text
+  nombre_representante_legal         String
+  cargo_representante_legal          String   @default("Representante legal")
+  cedula_representante_legal         String?
+  firma_representante_legal_imagen   String?  @db.Text
+  createdAt                          DateTime @default(now())
+  updatedAt                          DateTime @updatedAt
+}
+
+/// Configuración institucional general del sistema (Teléfono/WhatsApp, correo, dirección, etc.).
+model SystemConfig {
+  id                 String   @id @default("default")
+  whatsapp_number    String   @default("3104567890")
+  telefono_contacto  String?
+  correo_contacto    String?
+  direccion_contacto String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
 
 /// Bitácora de notificaciones y comunicaciones remitidas a donantes.

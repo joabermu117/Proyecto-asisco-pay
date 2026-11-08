@@ -4,7 +4,15 @@ import {
   formatCopCurrency,
   numberToSpanishWords,
 } from '../utils/numberToSpanishWords.js';
-import { BANK_ACCOUNTS } from '../data/certificatesMock.js';
+import {
+  BANK_ACCOUNTS,
+  DEFAULT_REVISOR_SIGNATURE_DATA_URL,
+  DEFAULT_REP_LEGAL_SIGNATURE_DATA_URL,
+} from '../data/certificatesMock.js';
+import {
+  decodeSignatureMetadata,
+  downloadTaxCertificatePdf,
+} from '../utils/taxCertificatePdfGenerator.js';
 import './CertificatePreview.css';
 
 const CertificatePreview = ({ formData, signersConfig }) => {
@@ -19,9 +27,80 @@ const CertificatePreview = ({ formData, signersConfig }) => {
       ? 'NIT No.'
       : 'cédula de ciudadanía No.';
 
+  const decoded = decodeSignatureMetadata(formData.url_archivo, signersConfig);
+  const rfNombre =
+    formData.nombre_contador ||
+    signersConfig?.revisorFiscal?.nombre ||
+    decoded.revisorFiscal.nombre;
+  const rfCedula =
+    formData.cedula_contador ||
+    signersConfig?.revisorFiscal?.cedulaPlaceholder ||
+    decoded.revisorFiscal.cedula;
+  const rfTarjeta =
+    formData.tarjeta_profesional_contador ||
+    signersConfig?.revisorFiscal?.tarjetaProfesionalPlaceholder ||
+    decoded.revisorFiscal.tarjetaProfesional;
+  const rfFirma =
+    formData.firma_contador_imagen ||
+    signersConfig?.revisorFiscal?.firmaImagen ||
+    decoded.revisorFiscal.firmaImagen ||
+    DEFAULT_REVISOR_SIGNATURE_DATA_URL;
+
+  const rlNombre =
+    signersConfig?.representanteLegal?.nombre ||
+    decoded.representanteLegal.nombre;
+  const rlCedula =
+    signersConfig?.representanteLegal?.cedulaPlaceholder ||
+    decoded.representanteLegal.cedula;
+  const rlFirma =
+    signersConfig?.representanteLegal?.firmaImagen ||
+    decoded.representanteLegal.firmaImagen ||
+    DEFAULT_REP_LEGAL_SIGNATURE_DATA_URL;
+
+  const now = formData.fecha_firma ? new Date(formData.fecha_firma) : new Date();
+  const validDate = Number.isNaN(now.getTime()) ? new Date() : now;
+  const expDay = validDate.getDate();
+  const expMonth = validDate.toLocaleDateString('es-CO', { month: 'long' });
+  const expYear = validDate.getFullYear();
+
+  const handleDownloadPdf = () => {
+    downloadTaxCertificatePdf({
+      consecutivo: formData.consecutivoAsignar || formData.numero,
+      donorName: formData.donante,
+      donorDocType: formData.tipoDocumento,
+      donorDocNumber: formData.documentoCompleto,
+      donationType: formData.tipo,
+      amount: formData.valorNumerico,
+      goodsDescription: formData.descripcionBienes || formData.valorOBienes,
+      accountId: formData.cuentaId,
+      fiscalPeriod: formData.periodo,
+      donationDate: formData.fechaDonacion,
+      signatureDate: formData.fecha_firma || new Date().toISOString(),
+      verificationCode: formData.codigoVerificacion,
+      isSigned: true,
+      nombreContador: rfNombre,
+      cedulaContador: rfCedula,
+      tarjetaProfesionalContador: rfTarjeta,
+      firmaContadorImagen: rfFirma,
+      urlArchivo: formData.url_archivo,
+      signersConfig,
+    });
+  };
+
   return (
     <section className="asisco-cert-preview" aria-label="Vista previa del certificado">
-      <h2 className="asisco-cert-preview__heading">VISTA PREVIA</h2>
+      <div className="asisco-cert-preview__top-bar">
+        <h2 className="asisco-cert-preview__heading">
+          VISTA PREVIA DEL CERTIFICADO CON FIRMA DIGITAL
+        </h2>
+        <button
+          type="button"
+          className="asisco-cert-preview__pdf-btn"
+          onClick={handleDownloadPdf}
+        >
+          Descargar / Imprimir PDF
+        </button>
+      </div>
 
       <div className="asisco-cert-preview__sheet">
         {/* Encabezado del documento */}
@@ -39,14 +118,14 @@ const CertificatePreview = ({ formData, signersConfig }) => {
         <div className="asisco-cert-preview__body">
           <p>
             El suscrito Contador Público{' '}
-            <strong>{signersConfig.revisorFiscal.nombre}</strong>, identificado con la
+            <strong>{rfNombre}</strong>, identificado con la
             cédula No.{' '}
             <mark className="asisco-cert-preview__placeholder">
-              {signersConfig.revisorFiscal.cedulaPlaceholder}
+              {rfCedula}
             </mark>
             , con tarjeta profesional No.{' '}
             <mark className="asisco-cert-preview__placeholder">
-              {signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder}
+              {rfTarjeta}
             </mark>
             , en calidad de Revisor Fiscal de la{' '}
             <strong>{signersConfig.entidad.nombreCompleto}</strong>, con NIT{' '}
@@ -117,22 +196,35 @@ const CertificatePreview = ({ formData, signersConfig }) => {
           </p>
 
           <p>
-            Se expide este certificado de donación a los <strong>20</strong> días del mes
-            de <strong>octubre de 2026</strong>.
+            Se expide este certificado de donación a los <strong>{expDay}</strong> días del mes
+            de <strong>{expMonth} de {expYear}</strong>.
           </p>
         </div>
 
-        {/* Firmas */}
+        {/* Firmas con imagen estampada */}
         <div className="asisco-cert-preview__signatures">
           <div className="asisco-cert-preview__signature-block">
+            <div className="asisco-cert-preview__signature-img-wrap">
+              {rfFirma && (
+                <img
+                  src={rfFirma}
+                  alt={`Firma de ${rfNombre}`}
+                  className="asisco-cert-preview__signature-img"
+                />
+              )}
+            </div>
             <div className="asisco-cert-preview__signature-line" />
             <p className="asisco-cert-preview__signer-name">
-              {signersConfig.revisorFiscal.nombre}
+              {rfNombre}
             </p>
             <p className="asisco-cert-preview__signer-meta">
               CC. No.{' '}
               <mark className="asisco-cert-preview__placeholder">
-                {signersConfig.revisorFiscal.cedulaPlaceholder}
+                {rfCedula}
+              </mark>{' '}
+              · T.P.{' '}
+              <mark className="asisco-cert-preview__placeholder">
+                {rfTarjeta}
               </mark>
             </p>
             <p className="asisco-cert-preview__signer-role">
@@ -141,14 +233,23 @@ const CertificatePreview = ({ formData, signersConfig }) => {
           </div>
 
           <div className="asisco-cert-preview__signature-block">
+            <div className="asisco-cert-preview__signature-img-wrap">
+              {rlFirma && (
+                <img
+                  src={rlFirma}
+                  alt={`Firma de ${rlNombre}`}
+                  className="asisco-cert-preview__signature-img"
+                />
+              )}
+            </div>
             <div className="asisco-cert-preview__signature-line" />
             <p className="asisco-cert-preview__signer-name">
-              {signersConfig.representanteLegal.nombre}
+              {rlNombre}
             </p>
             <p className="asisco-cert-preview__signer-meta">
               CC. No.{' '}
               <mark className="asisco-cert-preview__placeholder">
-                {signersConfig.representanteLegal.cedulaPlaceholder}
+                {rlCedula}
               </mark>
             </p>
             <p className="asisco-cert-preview__signer-role">

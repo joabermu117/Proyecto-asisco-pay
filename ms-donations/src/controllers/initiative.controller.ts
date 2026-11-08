@@ -39,6 +39,22 @@ export class InitiativeController {
   };
 
   /**
+   * GET /api/initiatives/summary
+   * Resumen público agregado en PostgreSQL de las iniciativas ACTIVAS (meta y recaudo).
+   */
+  public getActiveSummary = async (
+    _req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const summary = await this.service.getActiveSummary();
+      res.status(200).json(createSuccessResponse(summary));
+    } catch (err) {
+      next(err);
+    }
+  };
+  /**
    * Retrieves single initiative by ID with impact reports, evidences, and photos.
    */
   public getInitiativeById = async (
@@ -98,6 +114,20 @@ export class InitiativeController {
         details.push({ field: 'fecha_fin', message: 'fecha_fin must be a valid date string if provided' });
       }
 
+      let estado: EstadoIniciativa | undefined = undefined;
+      if (body['estado'] !== undefined) {
+        const rawEstado =
+          typeof body['estado'] === 'string' ? body['estado'].trim().toUpperCase() : '';
+        if (Object.values(EstadoIniciativa).includes(rawEstado as EstadoIniciativa)) {
+          estado = rawEstado as EstadoIniciativa;
+        } else {
+          details.push({
+            field: 'estado',
+            message: `estado must be one of: ${Object.values(EstadoIniciativa).join(', ')}`,
+          });
+        }
+      }
+
       if (details.length > 0) {
         throw new ValidationError('Initiative validation failed', details);
       }
@@ -108,6 +138,7 @@ export class InitiativeController {
         meta_monto: meta as number,
         fecha_inicio: String(fechaInicio),
         fecha_fin: fechaFin ? String(fechaFin) : null,
+        ...(estado ? { estado } : {}),
       };
 
       const created = await this.service.createInitiative(dto);

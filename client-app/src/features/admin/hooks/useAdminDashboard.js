@@ -2,9 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   INITIAL_CERTIFICATES,
-  INITIAL_SIGNERS_CONFIG,
+  getStoredSignersConfig,
+  setSignersConfigCache,
 } from '../../certificates/data/certificatesMock.js';
+import {
+  EVENT_SIGNERS_CONFIG_UPDATED,
+} from '../../certificates/services/signersConfigService.js';
 import { formatCopCurrency } from '../../certificates/utils/numberToSpanishWords.js';
+import {
+  encodeSignatureMetadata,
+  mapDbSignersConfigToFrontend,
+} from '../../certificates/utils/taxCertificatePdfGenerator.js';
 import {
   createAdminDonation,
   createCertificate,
@@ -21,7 +29,15 @@ import {
   fetchDonors,
   fetchEvidences,
   fetchMessages,
+  fetchSignersConfig,
   fetchSponsorships,
+  fetchSystemConfig,
+  fetchInitiatives,
+  createInitiativeApi,
+  updateInitiativeApi,
+  deleteInitiativeApi,
+  updateSystemConfigApi,
+  saveSignersConfigApi,
   signCertificate,
   updateDonation,
   updateDonor,
@@ -31,18 +47,13 @@ import {
   updateSponsorshipStatus,
 } from '../services/adminApi.js';
 import {
-  getStoredAnnualGoal,
-  saveStoredAnnualGoal,
   getStoredDonations,
   saveStoredDonations,
-  STORAGE_KEY_ANNUAL_GOAL,
   STORAGE_KEY_DONATIONS,
-  EVENT_GOAL_UPDATED,
   EVENT_DONATIONS_UPDATED,
   EVENT_WHATSAPP_UPDATED,
-  STORAGE_KEY_WHATSAPP,
-  getStoredWhatsApp,
-  saveStoredWhatsApp,
+  EVENT_INITIATIVES_UPDATED,
+  DEFAULT_WHATSAPP_NUMBER,
 } from '../../donations/services/donationsStorage.js';
 
 const STORAGE_KEY_EVIDENCES = 'asisco_evidences_bank_v1';
@@ -75,6 +86,38 @@ const maskDocument = (tipo = 'CC', num = '') => {
   return `${tipo} •••${clean.slice(-4)}`;
 };
 
+/**
+ * Si una donación tiene tanto COMPROBANTE_PAGO como CERTIFICADO_TRIBUTARIO,
+ * prioriza el registro CERTIFICADO_TRIBUTARIO (o el que ya esté firmado) para no duplicar filas
+ * en la tabla administrativa de certificados del Revisor Fiscal.
+ */
+const deduplicateCertificatesByDonation = (rawList = []) => {
+  const byDonation = new Map();
+  const withoutDonation = [];
+
+  rawList.forEach((cert) => {
+    const donId = cert.donacion_id || cert.donacion?.id || cert.donation?.id;
+    if (!donId) {
+      withoutDonation.push(cert);
+      return;
+    }
+    const existing = byDonation.get(donId);
+    if (!existing) {
+      byDonation.set(donId, cert);
+      return;
+    }
+    const certIsTax = cert.tipo_certificado === 'CERTIFICADO_TRIBUTARIO';
+    const existingIsTax = existing.tipo_certificado === 'CERTIFICADO_TRIBUTARIO';
+    if (cert.firmado_por_contador && !existing.firmado_por_contador) {
+      byDonation.set(donId, cert);
+    } else if (certIsTax && !existingIsTax) {
+      byDonation.set(donId, cert);
+    }
+  });
+
+  return [...Array.from(byDonation.values()), ...withoutDonation];
+};
+
 const normalizeCertificateRecord = (c) => {
   if (c.donante && typeof c.donante === 'string' && c.documentoMasked) {
     return c;
@@ -84,9 +127,10 @@ const normalizeCertificateRecord = (c) => {
   const tipoDoc = donor.tipo_documento || 'CC';
   const numDoc = donor.numero_documento || '';
   const monto = Number(c.monto_total || donation.monto || 0);
-  const isSigned = Boolean(c.firmado_por_contador);
+  const isSigned = Boolean(c.firmado_por_contador || c.firmado_revisor_fiscal);
   const year = c.anio_gravable || new Date().getFullYear();
-  const consecutivo = c.consecutivo || `001-${year}`;
+  const consecutivo =
+    c.numero_consecutivo || c.consecutivo || `001-${year}`;
 
   return {
     ...c,
@@ -95,6 +139,7 @@ const normalizeCertificateRecord = (c) => {
     donacion_id: c.donacion_id || donation.id,
     donante_id: c.donante_id || donor.id,
     numero: consecutivo,
+    numero_consecutivo: consecutivo,
     consecutivoAsignar: consecutivo,
     donante: donor.nombre_razon_social || 'Donante ASISCO',
     tipoDocumento: tipoDoc,
@@ -119,9 +164,9 @@ const normalizeCertificateRecord = (c) => {
     codigoVerificacion: `ASC-${consecutivo}`,
     firmado_revisor_fiscal: isSigned,
     firmado_por_contador: isSigned,
-    estado: isSigned ? 'enviado' : 'en-firma',
-    estadoLabel: isSigned ? 'Expedido' : 'En firma',
-    accionPrincipal: isSigned ? 'Ver' : 'Firmar / Ver',
+    estado: isSigned ? 'expedido' : 'en-firma',
+    estadoLabel: isSigned ? 'Firmado RF' : 'Pendiente firma RF',
+    accionPrincipal: isSigned ? 'Ver / PDF' : 'Revisar y Firmar',
   };
 };
 
@@ -182,21 +227,11 @@ export const useAdminDashboard = () => {
   const [selectedCertificate, setSelectedCertificate] = useState(
     INITIAL_CERTIFICATES[0]
   );
-  const [signersConfig, setSignersConfig] = useState(() => {
-    try {
-      const saved = localStorage.getItem('asisco_signers_config');
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore
-    }
-    return INITIAL_SIGNERS_CONFIG;
-  });
-  const [annualGoalTarget, setAnnualGoalTarget] = useState(() =>
-    getStoredAnnualGoal()
+  const [signersConfig, setSignersConfig] = useState(() =>
+    getStoredSignersConfig()
   );
-  const [whatsappNumber, setWhatsappNumber] = useState(() =>
-    getStoredWhatsApp()
-  );
+  const [initiatives, setInitiatives] = useState([]);
+  const [whatsappNumber, setWhatsappNumber] = useState(DEFAULT_WHATSAPP_NUMBER);
   const [notification, setNotification] = useState(null);
 
   // Modales globales compartidos entre todas las vistas
@@ -224,12 +259,13 @@ export const useAdminDashboard = () => {
       'evidencias',
       'mensajes',
       'certificados',
+      'iniciativas',
       'configuracion',
     ];
     return validIds.includes(segment) ? segment : 'inicio';
   }, [location.pathname]);
 
-  // Carga inicial y refresco desde ms-donations o almacenamiento local
+  // Carga inicial y refresco desde ms-donations (PostgreSQL) o almacenamiento local
   const loadDashboardData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -240,6 +276,9 @@ export const useAdminDashboard = () => {
         rawCertificates,
         rawMessages,
         rawEvidences,
+        rawSignersConfig,
+        rawSystemConfig,
+        rawInitiatives,
       ] = await Promise.all([
         fetchDonations().catch(() => null),
         fetchDonors().catch(() => null),
@@ -247,7 +286,27 @@ export const useAdminDashboard = () => {
         fetchCertificates().catch(() => null),
         fetchMessages().catch(() => null),
         fetchEvidences().catch(() => null),
+        fetchSignersConfig().catch(() => null),
+        fetchSystemConfig().catch(() => null),
+        fetchInitiatives().catch(() => null),
       ]);
+
+      if (rawSystemConfig && rawSystemConfig.whatsapp_number) {
+        setWhatsappNumber(rawSystemConfig.whatsapp_number);
+      }
+
+      if (Array.isArray(rawInitiatives)) {
+        setInitiatives(rawInitiatives);
+      }
+
+      if (rawSignersConfig && typeof rawSignersConfig === 'object') {
+        const mappedConfig = mapDbSignersConfigToFrontend(
+          rawSignersConfig,
+          getStoredSignersConfig()
+        );
+        setSignersConfig(mappedConfig);
+        setSignersConfigCache(mappedConfig);
+      }
 
       let currentDonationsList = [];
       if (Array.isArray(rawDonations) && rawDonations.length > 0) {
@@ -272,7 +331,8 @@ export const useAdminDashboard = () => {
       }
 
       if (Array.isArray(rawCertificates) && rawCertificates.length > 0) {
-        setCertificates(rawCertificates.map(normalizeCertificateRecord));
+        const deduped = deduplicateCertificatesByDonation(rawCertificates);
+        setCertificates(deduped.map(normalizeCertificateRecord));
       }
 
       if (Array.isArray(rawMessages)) {
@@ -292,16 +352,8 @@ export const useAdminDashboard = () => {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  // Sincronización reactiva entre pestañas y componentes
+  // Sincronización reactiva de donaciones (caché local del panel) y configuración institucional
   useEffect(() => {
-    const handleGoalUpdate = (e) => {
-      if (e?.detail) {
-        setAnnualGoalTarget(Number(e.detail));
-      } else {
-        setAnnualGoalTarget(getStoredAnnualGoal());
-      }
-    };
-
     const handleDonationsUpdate = (e) => {
       if (Array.isArray(e?.detail)) {
         setDonations(e.detail);
@@ -313,34 +365,33 @@ export const useAdminDashboard = () => {
     const handleWhatsAppUpdate = (e) => {
       if (e?.detail) {
         setWhatsappNumber(String(e.detail));
-      } else {
-        setWhatsappNumber(getStoredWhatsApp());
+      }
+    };
+
+    const handleSignersUpdate = (e) => {
+      if (e?.detail) {
+        setSignersConfig(e.detail);
       }
     };
 
     const handleStorage = (e) => {
-      if (e.key === STORAGE_KEY_ANNUAL_GOAL) {
-        setAnnualGoalTarget(getStoredAnnualGoal());
-      } else if (e.key === STORAGE_KEY_DONATIONS) {
+      if (e.key === STORAGE_KEY_DONATIONS) {
         setDonations(getStoredDonations());
-      } else if (e.key === STORAGE_KEY_WHATSAPP) {
-        setWhatsappNumber(getStoredWhatsApp());
       }
     };
 
-    window.addEventListener(EVENT_GOAL_UPDATED, handleGoalUpdate);
     window.addEventListener(EVENT_DONATIONS_UPDATED, handleDonationsUpdate);
     window.addEventListener(EVENT_WHATSAPP_UPDATED, handleWhatsAppUpdate);
+    window.addEventListener(EVENT_SIGNERS_CONFIG_UPDATED, handleSignersUpdate);
     window.addEventListener('storage', handleStorage);
 
     return () => {
-      window.removeEventListener(EVENT_GOAL_UPDATED, handleGoalUpdate);
       window.removeEventListener(EVENT_DONATIONS_UPDATED, handleDonationsUpdate);
       window.removeEventListener(EVENT_WHATSAPP_UPDATED, handleWhatsAppUpdate);
+      window.removeEventListener(EVENT_SIGNERS_CONFIG_UPDATED, handleSignersUpdate);
       window.removeEventListener('storage', handleStorage);
     };
   }, []);
-
   const handleSidebarNavigation = (itemId, options = {}) => {
     if (options.tab) {
       setDonationCategoryTab(options.tab);
@@ -390,6 +441,8 @@ export const useAdminDashboard = () => {
           ciudad: apiPayload.donor?.ciudad || '',
         },
       };
+    } else {
+      await loadDashboardData();
     }
 
     setDonations((prev) => {
@@ -411,6 +464,7 @@ export const useAdminDashboard = () => {
     const id = donationItem.id;
     try {
       await updateDonation(id, { estado_transaccion: 'APROBADA' });
+      await loadDashboardData();
     } catch (err) {
       console.warn('Backend offline, aprobando localmente:', err);
     }
@@ -513,7 +567,7 @@ export const useAdminDashboard = () => {
     }
   };
 
-  // --- CRUD de Certificados ---
+  // --- CRUD de Certificados y Firma del Revisor Fiscal ---
   const handleCertificateAction = (cert) => {
     setSelectedCertificate(cert);
     navigate('/admin/certificados/emitir');
@@ -546,24 +600,62 @@ export const useAdminDashboard = () => {
   };
 
   const handleSignCertificate = async (cert) => {
-    if (!cert.dbId) return;
+    const encodedFirma = encodeSignatureMetadata(signersConfig);
+    const nombreContador = signersConfig.revisorFiscal.nombre;
+    const cedulaContador = signersConfig.revisorFiscal.cedulaPlaceholder;
+    const tpContador =
+      signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder;
+    const firmaContadorImagen = signersConfig.revisorFiscal.firmaImagen;
+
     try {
-      await signCertificate(cert.dbId, {
-        nombre_contador: signersConfig.revisorFiscal.nombre,
-        tarjeta_profesional:
-          signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder,
-      });
+      if (cert.dbId) {
+        await signCertificate(cert.dbId, {
+          nombre_contador: nombreContador,
+          cedula_contador: cedulaContador,
+          tarjeta_profesional_contador: tpContador,
+          tarjeta_profesional: tpContador,
+          firma_contador_imagen: firmaContadorImagen,
+          url_archivo: encodedFirma,
+        });
+        await loadDashboardData();
+      } else {
+        setCertificates((previous) =>
+          previous.map((item) =>
+            item.id === cert.id
+              ? {
+                  ...item,
+                  firmado_revisor_fiscal: true,
+                  firmado_por_contador: true,
+                  nombre_contador: nombreContador,
+                  cedula_contador: cedulaContador,
+                  tarjeta_profesional_contador: tpContador,
+                  firma_contador_imagen: firmaContadorImagen,
+                  fecha_firma: new Date().toISOString(),
+                  url_archivo: encodedFirma,
+                  estado: 'expedido',
+                  estadoLabel: 'Firmado RF',
+                  accionPrincipal: 'Ver / PDF',
+                }
+              : item
+          )
+        );
+      }
       showToast(
-        `Certificado ${cert.numero} firmado por el Revisor Fiscal (${signersConfig.revisorFiscal.nombre}).`
+        `Certificado ${
+          cert.numero || cert.consecutivoAsignar
+        } firmado digitalmente por el Revisor Fiscal (${nombreContador}).`
       );
-      await loadDashboardData();
     } catch (error) {
       showToast(error.message || 'No se pudo firmar el certificado.');
     }
   };
 
   const handleDeleteCertificate = async (cert) => {
-    if (!cert.dbId) return;
+    if (!cert.dbId) {
+      setCertificates((prev) => prev.filter((item) => item.id !== cert.id));
+      showToast(`Certificado eliminado correctamente.`);
+      return;
+    }
     try {
       await deleteCertificate(cert.dbId);
       showToast(`Certificado eliminado correctamente.`);
@@ -574,27 +666,49 @@ export const useAdminDashboard = () => {
   };
 
   const handleSendToSignature = async (updatedForm) => {
+    const encodedFirma = encodeSignatureMetadata(signersConfig);
+    const nombreContador = signersConfig.revisorFiscal.nombre;
+    const cedulaContador = signersConfig.revisorFiscal.cedulaPlaceholder;
+    const tpContador =
+      signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder;
+    const firmaContadorImagen = signersConfig.revisorFiscal.firmaImagen;
+
     try {
-      if (updatedForm.donacion_id && updatedForm.donante_id && !updatedForm.dbId) {
+      const existingCertForDonation = updatedForm.donacion_id
+        ? certificates.find(
+            (c) => c.donacion_id === updatedForm.donacion_id && c.dbId
+          )
+        : null;
+      const targetDbId = updatedForm.dbId || existingCertForDonation?.dbId;
+
+      if (targetDbId) {
+        await signCertificate(targetDbId, {
+          nombre_contador: nombreContador,
+          cedula_contador: cedulaContador,
+          tarjeta_profesional_contador: tpContador,
+          tarjeta_profesional: tpContador,
+          firma_contador_imagen: firmaContadorImagen,
+          url_archivo: encodedFirma,
+        });
+        await loadDashboardData();
+      } else if (updatedForm.donacion_id && updatedForm.donante_id) {
         await createCertificate({
-          consecutivo:
+          numero_consecutivo:
             updatedForm.consecutivoAsignar || `CERT-${Date.now()}`,
+          consecutivo: updatedForm.consecutivoAsignar || `CERT-${Date.now()}`,
+          tipo_certificado: 'CERTIFICADO_TRIBUTARIO',
           anio_gravable:
             Number(updatedForm.periodo) || new Date().getFullYear(),
           monto_total: Number(updatedForm.valorNumerico || 100000),
           donacion_id: updatedForm.donacion_id,
           donante_id: updatedForm.donante_id,
           firmado_por_contador: true,
-          nombre_contador: signersConfig.revisorFiscal.nombre,
-          tarjeta_profesional:
-            signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder,
-        });
-        await loadDashboardData();
-      } else if (updatedForm.dbId) {
-        await signCertificate(updatedForm.dbId, {
-          nombre_contador: signersConfig.revisorFiscal.nombre,
-          tarjeta_profesional:
-            signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder,
+          nombre_contador: nombreContador,
+          cedula_contador: cedulaContador,
+          tarjeta_profesional_contador: tpContador,
+          tarjeta_profesional: tpContador,
+          firma_contador_imagen: firmaContadorImagen,
+          url_archivo: encodedFirma,
         });
         await loadDashboardData();
       } else {
@@ -603,13 +717,26 @@ export const useAdminDashboard = () => {
           const updatedRecord = {
             ...updatedForm,
             numero: updatedForm.consecutivoAsignar,
+            numero_consecutivo: updatedForm.consecutivoAsignar,
+            documentoMasked: maskDocument(
+              updatedForm.tipoDocumento,
+              updatedForm.documentoCompleto
+            ),
             valorOBienes:
               updatedForm.tipo === 'Especie' && updatedForm.descripcionBienes
                 ? updatedForm.descripcionBienes
                 : formatCopCurrency(updatedForm.valorNumerico),
-            estado: 'en-firma',
-            estadoLabel: 'En firma',
-            accionPrincipal: 'Ver',
+            firmado_revisor_fiscal: true,
+            firmado_por_contador: true,
+            nombre_contador: nombreContador,
+            cedula_contador: cedulaContador,
+            tarjeta_profesional_contador: tpContador,
+            firma_contador_imagen: firmaContadorImagen,
+            fecha_firma: new Date().toISOString(),
+            url_archivo: encodedFirma,
+            estado: 'expedido',
+            estadoLabel: 'Firmado RF',
+            accionPrincipal: 'Ver / PDF',
           };
           if (!exists) return [updatedRecord, ...previous];
           return previous.map((item) =>
@@ -619,11 +746,11 @@ export const useAdminDashboard = () => {
       }
       navigate('/admin/certificados');
       showToast(
-        `Certificado ${updatedForm.consecutivoAsignar} (${updatedForm.donante}) expedido y firmado.`
+        `Certificado ${updatedForm.consecutivoAsignar} (${updatedForm.donante}) firmado por el Revisor Fiscal y guardado en la base de datos.`
       );
     } catch (error) {
       showToast(
-        error.message || 'Error al registrar el certificado en la base de datos.'
+        error.message || 'Error al firmar el certificado en la base de datos.'
       );
     }
   };
@@ -635,9 +762,20 @@ export const useAdminDashboard = () => {
   };
 
   const handleIssueFromDonorRow = (donationRow) => {
+    const existingCert = donationRow.donacion_id
+      ? certificates.find((c) => c.donacion_id === donationRow.donacion_id)
+      : null;
+
+    if (existingCert) {
+      setSelectedCertificate(existingCert);
+      navigate('/admin/certificados/emitir');
+      return;
+    }
+
     const nextSequenceNumber = String(certificates.length + 1).padStart(3, '0');
     const currentYear = new Date().getFullYear();
-    const consecutivoAsignar = `${nextSequenceNumber}-${currentYear}`;
+    const consecutivoAsignar =
+      donationRow.numero_consecutivo || `${nextSequenceNumber}-${currentYear}`;
     const docNum = donationRow.documento || '';
     const verificationSuffix = String(docNum || nextSequenceNumber)
       .replace(/\D/g, '')
@@ -649,9 +787,10 @@ export const useAdminDashboard = () => {
 
     const customCertificate = {
       id: `cert-don-${donationRow.donacion_id || Date.now()}`,
+      dbId: donationRow.certDbId || undefined,
       donacion_id: donationRow.donacion_id || null,
       donante_id: donationRow.donante_id || null,
-      numero: null,
+      numero: donationRow.numero_consecutivo || null,
       consecutivoAsignar,
       donante: donationRow.nombre || 'Donante ASISCO',
       tipoDocumento: donationRow.tipoDocumento || 'CC',
@@ -672,6 +811,8 @@ export const useAdminDashboard = () => {
           year: 'numeric',
         }),
       codigoVerificacion: `ASC-${consecutivoAsignar}-${verificationSuffix}`,
+      firmado_revisor_fiscal: Boolean(donationRow.firmado_por_contador),
+      firmado_por_contador: Boolean(donationRow.firmado_por_contador),
     };
 
     setSelectedCertificate(customCertificate);
@@ -775,29 +916,98 @@ export const useAdminDashboard = () => {
     }
   };
 
-  // --- Configuración institucional ---
-  const handleSaveSignersConfig = (updatedConfig) => {
-    setSignersConfig(updatedConfig);
+  // --- Configuración institucional (persistente únicamente en PostgreSQL) ---
+  const handleSaveSignersConfig = async (updatedConfig) => {
     try {
-      localStorage.setItem('asisco_signers_config', JSON.stringify(updatedConfig));
+      await saveSignersConfigApi({
+        nombre_revisor_fiscal: updatedConfig?.revisorFiscal?.nombre,
+        cargo_revisor_fiscal: updatedConfig?.revisorFiscal?.cargo,
+        cedula_revisor_fiscal: updatedConfig?.revisorFiscal?.cedulaPlaceholder,
+        tarjeta_profesional_revisor_fiscal:
+          updatedConfig?.revisorFiscal?.tarjetaProfesionalPlaceholder,
+        firma_revisor_fiscal_imagen: updatedConfig?.revisorFiscal?.firmaImagen,
+        nombre_representante_legal: updatedConfig?.representanteLegal?.nombre,
+        cargo_representante_legal: updatedConfig?.representanteLegal?.cargo,
+        cedula_representante_legal:
+          updatedConfig?.representanteLegal?.cedulaPlaceholder,
+        firma_representante_legal_imagen:
+          updatedConfig?.representanteLegal?.firmaImagen,
+      });
+      setSignersConfig(updatedConfig);
+      setSignersConfigCache(updatedConfig);
+      window.dispatchEvent(
+        new CustomEvent(EVENT_SIGNERS_CONFIG_UPDATED, { detail: updatedConfig })
+      );
+      showToast(
+        'Configuración del Revisor Fiscal y foto de firma digital guardadas en la base de datos.'
+      );
     } catch (err) {
-      console.warn('Error guardando signersConfig:', err);
+      showToast(err.message || 'No se pudo guardar la configuración de firmantes.');
     }
-    showToast('Configuración institucional actualizada exitosamente.');
   };
 
-  const handleSaveAnnualGoal = (newGoal) => {
-    const numeric = Number(newGoal);
-    setAnnualGoalTarget(numeric);
-    saveStoredAnnualGoal(numeric);
-  };
-
-  const handleSaveWhatsApp = (num) => {
+  const handleSaveWhatsApp = async (num) => {
     const str = String(num || '').trim();
-    setWhatsappNumber(str);
-    saveStoredWhatsApp(str);
+    try {
+      const saved = await updateSystemConfigApi({ whatsapp_number: str });
+      const persisted = saved?.whatsapp_number || str;
+      setWhatsappNumber(persisted);
+      window.dispatchEvent(
+        new CustomEvent(EVENT_WHATSAPP_UPDATED, { detail: persisted })
+      );
+      showToast('Número de WhatsApp guardado exitosamente en la base de datos.');
+    } catch (err) {
+      showToast(err.message || 'No se pudo guardar el número de WhatsApp.');
+    }
   };
 
+  // --- Iniciativas de recaudo (tabla FundraisingInitiative en PostgreSQL) ---
+  const reloadInitiatives = async () => {
+    const list = await fetchInitiatives();
+    if (Array.isArray(list)) setInitiatives(list);
+    window.dispatchEvent(new CustomEvent(EVENT_INITIATIVES_UPDATED));
+  };
+
+  const handleSaveInitiative = async (payload, initiativeId = null) => {
+    try {
+      const { estado, ...fields } = payload;
+      if (initiativeId) {
+        await updateInitiativeApi(initiativeId, { ...fields, estado });
+        showToast('Iniciativa actualizada correctamente.');
+      } else {
+        const created = await createInitiativeApi(fields);
+        if (estado && estado !== 'BORRADOR' && created?.id) {
+          await updateInitiativeApi(created.id, { estado });
+        }
+        showToast('Iniciativa creada correctamente.');
+      }
+      await reloadInitiatives();
+      return true;
+    } catch (err) {
+      showToast(err.message || 'No se pudo guardar la iniciativa.');
+      return false;
+    }
+  };
+
+  const handleChangeInitiativeStatus = async (initiativeId, estado) => {
+    try {
+      await updateInitiativeApi(initiativeId, { estado });
+      showToast(`Iniciativa marcada como ${estado.toLowerCase()}.`);
+      await reloadInitiatives();
+    } catch (err) {
+      showToast(err.message || 'No se pudo cambiar el estado de la iniciativa.');
+    }
+  };
+
+  const handleDeleteInitiative = async (initiativeId) => {
+    try {
+      await deleteInitiativeApi(initiativeId);
+      showToast('Iniciativa eliminada.');
+      await reloadInitiatives();
+    } catch (err) {
+      showToast(err.message || 'No se pudo eliminar la iniciativa.');
+    }
+  };
   const handleGenerateAnnualPadrinos = () => {
     showToast(
       'Lote de certificados anuales de padrinos preparado para revisión fiscal.'
@@ -817,7 +1027,7 @@ export const useAdminDashboard = () => {
     evidences,
     isLoading,
     signersConfig,
-    annualGoalTarget,
+    initiatives,
     whatsappNumber,
     notification,
     contactModalDonor,
@@ -854,7 +1064,9 @@ export const useAdminDashboard = () => {
     handleUpdateMessageStatus,
     handleDeleteMessage,
     handleSaveSignersConfig,
-    handleSaveAnnualGoal,
+    handleSaveInitiative,
+    handleChangeInitiativeStatus,
+    handleDeleteInitiative,
     handleSaveWhatsApp,
     handleGenerateAnnualPadrinos,
   };

@@ -1,7 +1,9 @@
 // src/services/certificate.service.ts
 import { prisma, type PrismaClient } from '../config/prisma.js';
 import {
+  TipoCertificado,
   type DonationCertificate,
+  type CertificateSignersConfig,
   type Donation,
   type Donor,
   type Prisma,
@@ -10,6 +12,7 @@ import type {
   CreateCertificateDTO,
   UpdateCertificateDTO,
   SignCertificateDTO,
+  SignersConfigDTO,
   CertificateFilterDTO,
 } from '../dtos/certificate.dto.js';
 import { NotFoundError, BadRequestError } from '../utils/errors.js';
@@ -21,6 +24,54 @@ export interface CertificateWithRelations extends DonationCertificate {
 
 export class CertificateService {
   constructor(private readonly db: PrismaClient = prisma) {}
+
+  /**
+   * Retrieves the persistent institutional signers configuration from PostgreSQL.
+   */
+  public async getSignersConfig(): Promise<CertificateSignersConfig | null> {
+    return this.db.certificateSignersConfig.findUnique({
+      where: { id: 'default' },
+    });
+  }
+
+  /**
+   * Saves or updates the persistent institutional signers configuration (Revisor Fiscal & Representante Legal)
+   * and their digital signature images in PostgreSQL.
+   */
+  public async upsertSignersConfig(
+    dto: SignersConfigDTO
+  ): Promise<CertificateSignersConfig> {
+    return this.db.certificateSignersConfig.upsert({
+      where: { id: 'default' },
+      create: {
+        id: 'default',
+        nombre_revisor_fiscal: dto.nombre_revisor_fiscal,
+        cargo_revisor_fiscal: dto.cargo_revisor_fiscal ?? 'Revisor fiscal',
+        cedula_revisor_fiscal: dto.cedula_revisor_fiscal ?? null,
+        tarjeta_profesional_revisor_fiscal: dto.tarjeta_profesional_revisor_fiscal,
+        firma_revisor_fiscal_imagen: dto.firma_revisor_fiscal_imagen ?? null,
+        nombre_representante_legal: dto.nombre_representante_legal,
+        cargo_representante_legal: dto.cargo_representante_legal ?? 'Representante legal',
+        cedula_representante_legal: dto.cedula_representante_legal ?? null,
+        firma_representante_legal_imagen: dto.firma_representante_legal_imagen ?? null,
+      },
+      update: {
+        nombre_revisor_fiscal: dto.nombre_revisor_fiscal,
+        cargo_revisor_fiscal: dto.cargo_revisor_fiscal ?? 'Revisor fiscal',
+        cedula_revisor_fiscal: dto.cedula_revisor_fiscal ?? null,
+        tarjeta_profesional_revisor_fiscal: dto.tarjeta_profesional_revisor_fiscal,
+        ...(dto.firma_revisor_fiscal_imagen !== undefined
+          ? { firma_revisor_fiscal_imagen: dto.firma_revisor_fiscal_imagen }
+          : {}),
+        nombre_representante_legal: dto.nombre_representante_legal,
+        cargo_representante_legal: dto.cargo_representante_legal ?? 'Representante legal',
+        cedula_representante_legal: dto.cedula_representante_legal ?? null,
+        ...(dto.firma_representante_legal_imagen !== undefined
+          ? { firma_representante_legal_imagen: dto.firma_representante_legal_imagen }
+          : {}),
+      },
+    });
+  }
 
   /**
    * Lists donation certificates with optional filters.
@@ -122,6 +173,11 @@ export class CertificateService {
       );
     }
 
+    let storedConfig: CertificateSignersConfig | null = null;
+    if (isSigned && (!dto.cedula_contador || !dto.firma_contador_imagen)) {
+      storedConfig = await this.getSignersConfig().catch(() => null);
+    }
+
     const fechaFirma = dto.fecha_firma
       ? new Date(dto.fecha_firma)
       : isSigned
@@ -137,7 +193,13 @@ export class CertificateService {
         url_archivo: dto.url_archivo ?? null,
         firmado_por_contador: isSigned,
         nombre_contador: dto.nombre_contador ?? null,
+        cedula_contador:
+          dto.cedula_contador ?? storedConfig?.cedula_revisor_fiscal ?? null,
         tarjeta_profesional_contador: dto.tarjeta_profesional_contador ?? null,
+        firma_contador_imagen:
+          dto.firma_contador_imagen ??
+          storedConfig?.firma_revisor_fiscal_imagen ??
+          null,
         fecha_emision: dto.fecha_emision ? new Date(dto.fecha_emision) : new Date(),
         fecha_firma: fechaFirma,
       },
@@ -171,8 +233,14 @@ export class CertificateService {
     if (dto.nombre_contador !== undefined) {
       data.nombre_contador = dto.nombre_contador;
     }
+    if (dto.cedula_contador !== undefined) {
+      data.cedula_contador = dto.cedula_contador;
+    }
     if (dto.tarjeta_profesional_contador !== undefined) {
       data.tarjeta_profesional_contador = dto.tarjeta_profesional_contador;
+    }
+    if (dto.firma_contador_imagen !== undefined) {
+      data.firma_contador_imagen = dto.firma_contador_imagen;
     }
     if (dto.fecha_firma !== undefined) {
       data.fecha_firma = dto.fecha_firma ? new Date(dto.fecha_firma) : null;
@@ -190,20 +258,66 @@ export class CertificateService {
 
   /**
    * Signs a certificate with accountant credentials (Art. 125-1 E.T.).
+   * Persists nombre_contador, cedula_contador, tarjeta_profesional_contador, and firma_contador_imagen
+   * directly into DonationCertificate in PostgreSQL.
    */
   public async signCertificate(
     id: string,
     dto: SignCertificateDTO
   ): Promise<CertificateWithRelations> {
-    await this.getCertificateById(id);
+    const existing = await this.getCertificateById(id);
+    const fechaFirma = dto.fecha_firma ? new Date(dto.fecha_firma) : new Date();
+
+    const storedConfig = await this.getSignersConfig().catch(() => null);
+    const cedulaContador =
+      dto.cedula_contador ?? storedConfig?.cedula_revisor_fiscal ?? null;
+    const firmaContadorImagen =
+      dto.firma_contador_imagen ??
+      storedConfig?.firma_revisor_fiscal_imagen ??
+      null;
+
+    // Check if there is also a companion CERTIFICADO_TRIBUTARIO for the same donation
+    if (
+      existing.tipo_certificado === TipoCertificado.COMPROBANTE_PAGO &&
+      existing.donacion_id
+    ) {
+      const siblingTaxCert = await this.db.donationCertificate.findFirst({
+        where: {
+          donacion_id: existing.donacion_id,
+          tipo_certificado: TipoCertificado.CERTIFICADO_TRIBUTARIO,
+        },
+      });
+
+      if (siblingTaxCert) {
+        return this.db.donationCertificate.update({
+          where: { id: siblingTaxCert.id },
+          data: {
+            firmado_por_contador: true,
+            nombre_contador: dto.nombre_contador.trim(),
+            cedula_contador: cedulaContador,
+            tarjeta_profesional_contador: dto.tarjeta_profesional_contador.trim(),
+            firma_contador_imagen: firmaContadorImagen,
+            fecha_firma: fechaFirma,
+            ...(dto.url_archivo !== undefined ? { url_archivo: dto.url_archivo } : {}),
+          },
+          include: {
+            donacion: true,
+            donante: true,
+          },
+        });
+      }
+    }
 
     return this.db.donationCertificate.update({
       where: { id },
       data: {
+        tipo_certificado: TipoCertificado.CERTIFICADO_TRIBUTARIO,
         firmado_por_contador: true,
         nombre_contador: dto.nombre_contador.trim(),
+        cedula_contador: cedulaContador,
         tarjeta_profesional_contador: dto.tarjeta_profesional_contador.trim(),
-        fecha_firma: dto.fecha_firma ? new Date(dto.fecha_firma) : new Date(),
+        firma_contador_imagen: firmaContadorImagen,
+        fecha_firma: fechaFirma,
         ...(dto.url_archivo !== undefined ? { url_archivo: dto.url_archivo } : {}),
       },
       include: {

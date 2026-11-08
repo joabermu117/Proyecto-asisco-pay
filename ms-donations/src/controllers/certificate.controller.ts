@@ -4,6 +4,7 @@ import { certificateService, CertificateService } from '../services/certificate.
 import {
   assertValidCreateCertificateDTO,
   assertValidSignCertificateDTO,
+  assertValidSignersConfigDTO,
   type CertificateFilterDTO,
   type UpdateCertificateDTO,
 } from '../dtos/certificate.dto.js';
@@ -13,6 +14,41 @@ import { TipoCertificado } from '../generated/prisma/client.js';
 
 export class CertificateController {
   constructor(private readonly service: CertificateService = certificateService) {}
+
+  /**
+   * GET /api/certificates/signers-config
+   * Retrieves the persistent institutional signers configuration from PostgreSQL.
+   */
+  public getSignersConfig = async (
+    _req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const config = await this.service.getSignersConfig();
+      res.status(200).json(createSuccessResponse(config));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * PUT /api/certificates/signers-config
+   * Saves or updates the persistent institutional signers configuration and signature images in PostgreSQL.
+   */
+  public saveSignersConfig = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const dto = assertValidSignersConfigDTO(req.body);
+      const saved = await this.service.upsertSignersConfig(dto);
+      res.status(200).json(createSuccessResponse(saved));
+    } catch (err) {
+      next(err);
+    }
+  };
 
   /**
    * Lists donation certificates with optional query filtering
@@ -187,6 +223,13 @@ export class CertificateController {
         }
       }
 
+      if (body['cedula_contador'] !== undefined) {
+        dto.cedula_contador =
+          body['cedula_contador'] === null
+            ? null
+            : String(body['cedula_contador']).trim() || null;
+      }
+
       if (body['tarjeta_profesional_contador'] !== undefined) {
         if (body['tarjeta_profesional_contador'] === null) {
           dto.tarjeta_profesional_contador = null;
@@ -201,6 +244,13 @@ export class CertificateController {
             message: 'tarjeta_profesional_contador must be a non-empty string or null',
           });
         }
+      }
+
+      if (body['firma_contador_imagen'] !== undefined) {
+        dto.firma_contador_imagen =
+          body['firma_contador_imagen'] === null
+            ? null
+            : String(body['firma_contador_imagen']).trim() || null;
       }
 
       if (body['fecha_firma'] !== undefined) {

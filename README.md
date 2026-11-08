@@ -157,20 +157,20 @@ VITE_ROLE_DONANTE="DONANTE"
        - `/admin/padrinos` (Gestión del Plan Padrino)
        - `/admin/evidencias` (Banco de evidencias)
        - `/admin/mensajes` (Bitácora de comunicaciones)
-       - `/admin/configuracion` (Configuración institucional)
+       - `/admin/configuracion` (Configuración institucional y subida de firma digital)
      - **Vista compartida Administrador + Revisor Fiscal (`allowedRoles={[ROLES.ADMIN, ROLES.REVISOR_FISCAL]}`)**:
        - `/admin/certificados` (Listado de certificados y comprobantes pendientes de firma)
      - **Vista exclusiva del Revisor Fiscal (`allowedRoles={[ROLES.REVISOR_FISCAL]}`)**:
        - `/admin/certificados/emitir` (Vista de emisión y firma del certificado tributario)
    - **Para activar:** Quita los comentarios `/*` y `*/` alrededor de `<RoleGuard ...>` y `</RoleGuard>` en cada `<Route>`.
 
-3. **Visibilidad del botón `"Firmar RF"` en `client-app/src/features/certificates/components/CertificatesTable.jsx` (líneas 17–18)**:
-   - **Estado actual (público):**
+3. **Visibilidad y bloqueo de los botones de firma del Revisor Fiscal en `CertificatesTable.jsx` y `CertificateForm.jsx`**:
+   - En `client-app/src/features/certificates/components/CertificatesTable.jsx` (líneas 19–20) y `client-app/src/features/certificates/components/CertificateForm.jsx` (líneas 44–45):
      ```jsx
      const { isRevisorFiscal } = useAuth();
      const canSignCertificate = true; /* isRevisorFiscal; */
      ```
-   - **Para activar:** Cambia a `const canSignCertificate = isRevisorFiscal;`.
+   - **Para activar:** Cambia a `const canSignCertificate = isRevisorFiscal;` en ambos componentes.
 
 ---
 
@@ -214,6 +214,42 @@ En los archivos de rutas dentro de `ms-donations/src/routes/`:
    - `ms-donations/src/routes/evidence.routes.ts` (`GET /`, `POST /`, `PUT /:id`, `PATCH /:id`, `DELETE /:id`, subida y borrado de fotos) → Descomentar `/* requireAdmin, */`.
    - `ms-donations/src/routes/contributor-message.routes.ts` (`GET /`, `GET /:id`, `PUT /:id`, `PATCH /:id`, `PATCH /:id/status`, `DELETE /:id`) → Descomentar `/* requireAdmin, */`.
    - `ms-donations/src/routes/initiative.routes.ts` y `ms-donations/src/routes/impact-report.routes.ts` (`POST /`, `PUT /:id`, `PATCH /:id`, `DELETE /:id`) → Descomentar `/* requireAdmin, */`.
+
+6. **Configuración de Parámetros de la Página y Metas Anuales (`ms-donations/src/routes/config.routes.ts`)**:
+   - `PUT /api/config/system` (cambio del WhatsApp de atención y datos de contacto) → Descomentar `/* requireAdmin, */`.
+   - `POST /api/initiatives`, `PUT /:id`, `PATCH /:id`, `DELETE /:id` (gestión de iniciativas de recaudo desde la pestaña admin **Iniciativas**) — Descomentar `/* requireAdmin, */`.
+   - *(Las consultas `GET /api/config/system`, `GET /api/initiatives` y `GET /api/initiatives/summary` permanecen públicas para alimentar la página de inicio, la barra de meta y el botón flotante de WhatsApp).*
+
+---
+
+## Flujo de Firma Digital de Certificados Tributarios (Revisor Fiscal)
+
+1. **Generación al momento de la donación**:
+   - Cuando se aprueba una donación, el backend genera de inmediato:
+     - Un **`COMPROBANTE_PAGO`** (`REC-...`): disponible para descarga inmediata por el donante.
+     - Un **`CERTIFICADO_TRIBUTARIO`** (`CERT-...`): creado con `firmado_por_contador = false` (en estado **"Pendiente de firma del Revisor Fiscal"**).
+2. **Configuración de datos y foto de la firma digital (`/admin/configuracion`)**:
+   - En la vista `SignersConfigPage.jsx`, se configuran los datos del **Revisor Fiscal** (Nombre completo, Cédula, Tarjeta Profesional) y del **Representante Legal**, y se puede **subir una imagen/foto de la firma** (`.png`, `.jpg`, `.webp`, `.svg`), la cual se optimiza automáticamente y se estampa sobre la línea de firma de cada certificado.
+3. **Firma por parte del Revisor Fiscal (`/admin/certificados` y `/admin/certificados/emitir`)**:
+   - El Revisor Fiscal revisa los certificados en estado **"Pendiente firma RF"** y los firma desde la tabla (`"Firmar RF"`) o desde la vista de previsualización (`"Firmar como Revisor Fiscal y expedir"`).
+   - Al firmar (`PATCH /api/certificates/:id/sign`), el certificado pasa a `firmado_por_contador = true`, registra `nombre_contador`, `tarjeta_profesional_contador`, `fecha_firma` y persiste la foto de la firma digital en `url_archivo`.
+4. **Descarga por el Donante (`/mi-cuenta?tab=certificados`)**:
+   - Mientras `firmado_por_contador` es `false`, el portal del donante muestra el certificado como **"Pendiente de firma del Revisor Fiscal"**.
+   - Una vez firmado, cambia a **"Firmado por Revisor Fiscal"** y habilita el botón **"Descargar Certificado Firmado (PDF)"**, generando el documento oficial Ley 1819 de 2016 con la foto de la firma del Revisor Fiscal pegada en el certificado.
+
+---
+
+## Configuración Institucional Persistente y Metas Anuales (PostgreSQL)
+
+El sistema cuenta con persistencia directa en base de datos para los parámetros clave de la plataforma:
+
+1. **Tabla `SystemConfig` (`/api/config/system`)**:
+   - Almacena el número oficial de **WhatsApp de atención y contacto** (`whatsapp_number`), teléfonos, correos y dirección institucional.
+   - Cualquier actualización realizada por el administrador en `/admin/configuracion` se guarda en PostgreSQL y se sincroniza en vivo con el botón flotante de WhatsApp, el header y el footer para todos los usuarios.
+
+2. **Iniciativas de recaudo (tabla `FundraisingInitiative`, `/api/initiatives`)**:
+   - Reemplaza a la antigua tabla `AnnualGoal` (eliminada con la migración `20261108020000_drop_annual_goal`). La meta pública es la suma de `meta_monto` de las iniciativas en estado `ACTIVA` y el avance es la suma de su `monto_recaudado`, agregados en PostgreSQL por `GET /api/initiatives/summary`.
+   - Se administran en la pestaña **Iniciativas** del panel admin (`/admin/iniciativas`); ya no existe campo de meta en `/admin/configuracion`.
 
 ---
 

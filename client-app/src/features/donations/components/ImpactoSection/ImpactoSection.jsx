@@ -8,7 +8,7 @@ import {
   SportIcon,
   PaletteIcon,
 } from '../../../../components/ui/Icons.jsx';
-import { useAnnualGoal } from '../../services/donationsStorage.js';
+import { useFundraisingProgress } from '../../services/donationsStorage.js';
 
 /**
  * Sección de impacto y transparencia.
@@ -21,7 +21,9 @@ const ImpactoSection = () => {
     percentage,
     clampedPercentage,
     currentYear,
-  } = useAnnualGoal();
+    initiatives,
+    hasActiveInitiatives,
+  } = useFundraisingProgress();
 
   return (
     <section aria-label="Impacto y transparencia">
@@ -136,7 +138,8 @@ const ImpactoSection = () => {
             </article>
           </div>
 
-          {/* Box de Meta de Recaudación */}
+          {/* Box de Meta de Recaudación: se alimenta de las iniciativas activas (BD) */}
+          {hasActiveInitiatives && (
           <div className={styles.goalCard}>
             <div className={styles.goalInfo}>
               <span className={styles.goalBadge}>META DE RECAUDACIÓN {currentYear}</span>
@@ -144,7 +147,7 @@ const ImpactoSection = () => {
                 {formattedRecaudado} de {formattedGoal}
               </h3>
               <p className={styles.goalSubtitle}>
-                La fundación define la meta y actualiza el avance cada mes.
+                {initiatives.map((i) => i.titulo).join(' · ')}
               </p>
             </div>
 
@@ -166,6 +169,7 @@ const ImpactoSection = () => {
               </span>
             </div>
           </div>
+          )}
         </div>
       </div>
     </section>

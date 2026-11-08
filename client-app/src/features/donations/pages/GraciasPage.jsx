@@ -12,6 +12,8 @@ import {
   syncWompiTransaction,
 } from '../services/donationApi.js';
 import { downloadDonationReceiptPdf } from '../utils/receiptPdfGenerator.js';
+import { downloadTaxCertificatePdf } from '../../certificates/utils/taxCertificatePdfGenerator.js';
+import { getStoredSignersConfig } from '../../certificates/data/certificatesMock.js';
 import { useAuth } from '../../auth/context/AuthContext.jsx';
 
 const PAYMENT_METHOD_LABELS = {
@@ -64,8 +66,8 @@ function loadSavedDonationSnapshot() {
  * Página de confirmación y verificación de pago con Wompi (/donar/gracias).
  * - Recibe el retorno desde Wompi (?id=<wompi_tx_id>&ref=<reference>).
  * - Sincroniza el estado real de la transacción servidor a servidor contra el API de Wompi,
- *   garantizando que se emitan el COMPROBANTE_PAGO y el CERTIFICADO_TRIBUTARIO incluso antes
- *   de desplegar públicamente el webhook (/api/webhooks/wompi).
+ *   garantizando que se emitan el COMPROBANTE_PAGO y el CERTIFICADO_TRIBUTARIO (pendiente de firma RF)
+ *   incluso antes de desplegar públicamente el webhook (/api/webhooks/wompi).
  */
 const GraciasPage = () => {
   const { isAuthenticated } = useAuth();
@@ -195,6 +197,7 @@ const GraciasPage = () => {
     fetchedRecord?.taxCertificate ||
     fetchedRecord?.certificates?.find((c) => c.tipo_certificado === 'CERTIFICADO_TRIBUTARIO') ||
     null;
+  const isTaxSigned = Boolean(taxCertFromFetch?.firmado_por_contador);
 
   const transactionStatus =
     fetchedRecord?.estado_transaccion ||
@@ -313,7 +316,7 @@ const GraciasPage = () => {
   const handleDownload = () => {
     if (!isApproved) return;
     downloadDonationReceiptPdf({
-      receiptNumber: receiptNumber || 'CERT-EMITIDO',
+      receiptNumber: receiptNumber || 'REC-EMITIDO',
       reference: activeReference || 'ASISCO-MON',
       issueDate: rawDate,
       donationTypeLabel: donationType,
@@ -327,6 +330,43 @@ const GraciasPage = () => {
       donorPhone: phone,
       wantsCertificate,
       taxCertificateNumber,
+    });
+  };
+
+  const handleDownloadSignedTaxCert = () => {
+    if (!isApproved || !isTaxSigned || !taxCertFromFetch) return;
+    const signersConfig = getStoredSignersConfig();
+    downloadTaxCertificatePdf({
+      consecutivo: taxCertFromFetch.numero_consecutivo || 'CERT-ASISCO',
+      periodo:
+        taxCertFromFetch.anio_gravable || new Date(rawDate).getFullYear(),
+      fechaDonacion: rawDate,
+      fechaFirma:
+        taxCertFromFetch.fecha_firma ||
+        taxCertFromFetch.updatedAt ||
+        new Date().toISOString(),
+      donorName: fullName,
+      donorDocType: docType,
+      donorDocNumber: docNumber,
+      donationType: 'Dinero',
+      amount,
+      accountId: 'davivienda-corriente',
+      verificationCode: `ASC-${taxCertFromFetch.numero_consecutivo || 'CERT'}`,
+      isSigned: true,
+      nombreContador:
+        taxCertFromFetch.nombre_contador ||
+        signersConfig.revisorFiscal.nombre,
+      cedulaContador:
+        taxCertFromFetch.cedula_contador ||
+        signersConfig.revisorFiscal.cedulaPlaceholder,
+      tarjetaProfesionalContador:
+        taxCertFromFetch.tarjeta_profesional_contador ||
+        signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder,
+      firmaContadorImagen:
+        taxCertFromFetch.firma_contador_imagen ||
+        signersConfig.revisorFiscal.firmaImagen,
+      urlArchivo: taxCertFromFetch.url_archivo,
+      signersConfig,
     });
   };
 
@@ -476,7 +516,7 @@ const GraciasPage = () => {
           {/* Tracker del certificado (visible cuando quiere certificado y está aprobada o pendiente) */}
           {wantsCertificate !== false && !isDeclined && (
             <div className={styles.trackerSection}>
-              <h2 className={styles.trackerTitle}>Tu certificado de donación</h2>
+              <h2 className={styles.trackerTitle}>Tu certificado tributario de donación</h2>
               <div className={styles.trackerList}>
                 <div className={styles.trackerItem}>
                   <div
@@ -502,24 +542,49 @@ const GraciasPage = () => {
                 <div className={styles.trackerItem}>
                   <div
                     className={`${styles.trackerIcon} ${
-                      isApproved ? styles.trackerIconActive : styles.trackerIconPending
+                      isTaxSigned
+                        ? styles.trackerIconDone
+                        : isApproved
+                        ? styles.trackerIconActive
+                        : styles.trackerIconPending
                     }`}
                     aria-hidden="true"
-                  />
+                  >
+                    {isTaxSigned && <CheckIcon size={14} strokeWidth={3} />}
+                  </div>
                   <div className={styles.trackerContent}>
-                    <p className={styles.trackerStepTitle}>En firma del revisor fiscal</p>
+                    <p className={styles.trackerStepTitle}>
+                      {isTaxSigned
+                        ? 'Firmado por el Revisor Fiscal'
+                        : 'En firma del Revisor Fiscal'}
+                    </p>
                     <p className={styles.trackerStepDesc}>
-                      Te avisamos por correo cuando esté firmado.
+                      {isTaxSigned
+                        ? `Firmado digitalmente por ${
+                            taxCertFromFetch?.nombre_contador || 'el Revisor Fiscal'
+                          }.`
+                        : 'Una vez el Revisor Fiscal lo firme en el portal administrativo, podrás descargarlo en "Mis Certificados".'}
                     </p>
                   </div>
                 </div>
 
                 <div className={styles.trackerItem}>
-                  <div className={`${styles.trackerIcon} ${styles.trackerIconPending}`} aria-hidden="true" />
+                  <div
+                    className={`${styles.trackerIcon} ${
+                      isTaxSigned ? styles.trackerIconDone : styles.trackerIconPending
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isTaxSigned && <CheckIcon size={14} strokeWidth={3} />}
+                  </div>
                   <div className={styles.trackerContent}>
-                    <p className={styles.trackerStepTitle}>Enviado a {email}</p>
+                    <p className={styles.trackerStepTitle}>
+                      {isTaxSigned
+                        ? 'Disponible en Mis Certificados'
+                        : `Disponible tras firma (${email})`}
+                    </p>
                     <p className={styles.trackerStepDesc}>
-                      En PDF, con número consecutivo oficial.
+                      En PDF oficial Ley 1819 de 2016 con firma del Revisor Fiscal.
                     </p>
                   </div>
                 </div>
@@ -530,7 +595,7 @@ const GraciasPage = () => {
           {/* Banner informativo naranja */}
           <div className={styles.infoBanner}>
             {isApproved
-              ? 'El comprobante confirma el pago en Wompi. El documento oficial para tu declaración de renta es el certificado tributario firmado por el revisor fiscal.'
+              ? 'El comprobante de pago se descarga de inmediato. El Certificado Tributario oficial para declaración de renta se habilita en tu portal ("Mis Certificados") tan pronto como el Revisor Fiscal lo firme.'
               : isPending
                 ? 'Tu pago está siendo validado con Wompi. Si ya completaste la transferencia, pulsa "Actualizar estado del pago" para sincronizar tu comprobante.'
                 : 'Puedes intentar nuevamente el pago eligiendo otro medio en la pasarela de Wompi (PSE, Nequi, Tarjeta o Bancolombia).'}
@@ -558,16 +623,29 @@ const GraciasPage = () => {
               Intentar nuevamente el pago
             </Link>
           ) : (
-            <button
-              type="button"
-              onClick={handleDownload}
-              disabled={!isApproved}
-              className={styles.downloadBtn}
-            >
-              {isApproved
-                ? 'Descargar comprobante (PDF)'
-                : 'Comprobante disponible al aprobarse el pago'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={!isApproved}
+                className={styles.downloadBtn}
+              >
+                {isApproved
+                  ? 'Descargar comprobante de pago (PDF)'
+                  : 'Comprobante disponible al aprobarse el pago'}
+              </button>
+
+              {isApproved && isTaxSigned && (
+                <button
+                  type="button"
+                  onClick={handleDownloadSignedTaxCert}
+                  className={styles.downloadBtn}
+                  style={{ marginTop: '10px', backgroundColor: '#1b6d39' }}
+                >
+                  Descargar Certificado Tributario Firmado (PDF)
+                </button>
+              )}
+            </>
           )}
 
           <Link to="/" className={styles.homeLink}>

@@ -4,6 +4,7 @@ import {
   EstadoTransaccion,
   EstadoEntrega,
   EstadoSuscripcion,
+  EstadoIniciativa,
   TipoCertificado,
   TipoDonacion,
   type Donor,
@@ -672,11 +673,24 @@ export class DonationService {
             sponsorshipId = sponsorship.id;
           }
 
+          let initiativeId: string | null = null;
+          try {
+            const activeInit = await tx.fundraisingInitiative.findFirst({
+              where: { estado: EstadoIniciativa.ACTIVA },
+              orderBy: { createdAt: 'desc' },
+            });
+            if (activeInit) {
+              initiativeId = activeInit.id;
+            }
+          } catch {
+            // fallback
+          }
+
           const newDonation = await tx.donation.create({
             data: {
               donante_id: donor.id,
               usuario_id: donor.usuario_id ?? null,
-              iniciativa_id: null,
+              iniciativa_id: initiativeId,
               suscripcion_id: sponsorshipId,
               monto: montoCOP,
               tipo:
@@ -698,6 +712,21 @@ export class DonationService {
               certificates: true,
             },
           });
+
+          if (initiativeId && montoCOP > 0) {
+            try {
+              await tx.fundraisingInitiative.update({
+                where: { id: initiativeId },
+                data: {
+                  monto_recaudado: {
+                    increment: montoCOP,
+                  },
+                },
+              });
+            } catch {
+              // Ignore if initiative update fails
+            }
+          }
 
           const certNumber = `CERT-${Date.now()}-${reference.slice(-6).replace(/[^A-Z0-9]/gi, '').toUpperCase()}`;
           const certificate = await tx.donationCertificate.create({
@@ -846,15 +875,35 @@ export class DonationService {
 
         // B. Post-Approval Operations: Accrue Initiative & Generate Certificate
         if (targetStatus === EstadoTransaccion.APROBADA) {
-          // Increment initiative funds if associated and exists
-          if (updatedDonation.iniciativa_id && updatedDonation.monto) {
+          // Increment initiative funds if associated, or associate to current active initiative
+          let targetInitiativeId = updatedDonation.iniciativa_id;
+
+          if (!targetInitiativeId && updatedDonation.monto && Number(updatedDonation.monto) > 0) {
+            try {
+              const activeInit = await tx.fundraisingInitiative.findFirst({
+                where: { estado: EstadoIniciativa.ACTIVA },
+                orderBy: { createdAt: 'desc' },
+              });
+              if (activeInit) {
+                targetInitiativeId = activeInit.id;
+                await tx.donation.update({
+                  where: { id: updatedDonation.id },
+                  data: { iniciativa_id: activeInit.id },
+                });
+              }
+            } catch {
+              // fallback
+            }
+          }
+
+          if (targetInitiativeId && updatedDonation.monto && Number(updatedDonation.monto) > 0) {
             try {
               const init = await tx.fundraisingInitiative.findUnique({
-                where: { id: updatedDonation.iniciativa_id },
+                where: { id: targetInitiativeId },
               });
               if (init) {
                 await tx.fundraisingInitiative.update({
-                  where: { id: updatedDonation.iniciativa_id },
+                  where: { id: targetInitiativeId },
                   data: {
                     monto_recaudado: {
                       increment: updatedDonation.monto,

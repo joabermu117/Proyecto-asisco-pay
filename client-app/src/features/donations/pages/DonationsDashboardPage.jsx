@@ -44,6 +44,30 @@ const formatDate = (dateStr) => {
   });
 };
 
+const resolveDonationCertificateInfo = (item) => {
+  const certs = Array.isArray(item.certificates) ? item.certificates : [];
+  const taxCert = certs.find(
+    (c) => c.tipo_certificado === 'CERTIFICADO_TRIBUTARIO'
+  );
+  const receiptCert = certs.find(
+    (c) => c.tipo_certificado === 'COMPROBANTE_PAGO'
+  );
+  const targetCert = taxCert || receiptCert || null;
+  const isSigned = Boolean(
+    taxCert?.firmado_por_contador || receiptCert?.firmado_por_contador
+  );
+  const isPendingSignature =
+    !isSigned && Boolean(taxCert || item.requiere_certificado);
+
+  return {
+    certDbId: targetCert?.id || null,
+    numero_consecutivo:
+      taxCert?.numero_consecutivo || receiptCert?.numero_consecutivo || null,
+    isSigned,
+    isPendingSignature,
+  };
+};
+
 const DonationsDashboardPage = ({
   activeCategoryTab = 'monetarias',
   onChangeCategoryTab,
@@ -295,6 +319,8 @@ const DonationsDashboardPage = ({
                   filteredMonetary.map((item) => {
                     const donor = item.donante || {};
                     const donorName = donor.nombre_razon_social || 'Donante ASISCO';
+                    const certInfo = resolveDonationCertificateInfo(item);
+
                     return (
                       <tr key={item.id}>
                         <th>
@@ -339,7 +365,20 @@ const DonationsDashboardPage = ({
                         <td className="asisco-donors-table__date">
                           {formatDate(item.createdAt)}
                         </td>
-                        <td>{renderTransactionBadge(item.estado_transaccion)}</td>
+                        <td>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                            {renderTransactionBadge(item.estado_transaccion)}
+                            {certInfo.isSigned ? (
+                              <span style={{ fontSize: '0.73rem', color: '#1b6d39', fontWeight: 600 }}>
+                                ✓ Certificado firmado RF
+                              </span>
+                            ) : certInfo.isPendingSignature ? (
+                              <span style={{ fontSize: '0.73rem', color: '#b45309', fontWeight: 600 }}>
+                                ⏳ Pendiente firma RF
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
                         <td>
                           <div className="asisco-donors-table__actions">
                             {item.estado_transaccion === 'PENDIENTE' && onApproveDonation && (
@@ -375,6 +414,9 @@ const DonationsDashboardPage = ({
                                 onIssueCertificateFromDonor({
                                   donacion_id: item.id,
                                   donante_id: donor.id || item.donante_id,
+                                  certDbId: certInfo.certDbId,
+                                  numero_consecutivo: certInfo.numero_consecutivo,
+                                  firmado_por_contador: certInfo.isSigned,
                                   nombre: donorName,
                                   documento: donor.numero_documento || '',
                                   tipoDocumento: donor.tipo_documento || 'CC',
@@ -384,7 +426,11 @@ const DonationsDashboardPage = ({
                                 })
                               }
                             >
-                              Certificar
+                              {certInfo.isSigned
+                                ? 'Ver Certificado'
+                                : certInfo.isPendingSignature
+                                ? 'Firmar Certificado'
+                                : 'Certificar'}
                             </Button>
                             {onDeleteDonation && (
                               <Button
@@ -456,6 +502,8 @@ const DonationsDashboardPage = ({
                   inKindDonations.map((item) => {
                     const donor = item.donante || {};
                     const donorName = donor.nombre_razon_social || 'Donante en Especie';
+                    const certInfo = resolveDonationCertificateInfo(item);
+
                     return (
                       <tr key={item.id}>
                         <th>
@@ -525,6 +573,9 @@ const DonationsDashboardPage = ({
                                 onIssueCertificateFromDonor({
                                   donacion_id: item.id,
                                   donante_id: donor.id || item.donante_id,
+                                  certDbId: certInfo.certDbId,
+                                  numero_consecutivo: certInfo.numero_consecutivo,
+                                  firmado_por_contador: certInfo.isSigned,
                                   nombre: donorName,
                                   documento: donor.numero_documento || '',
                                   tipoDocumento: donor.tipo_documento || 'NIT',
@@ -535,7 +586,11 @@ const DonationsDashboardPage = ({
                                 })
                               }
                             >
-                              Certificar
+                              {certInfo.isSigned
+                                ? 'Ver Certificado'
+                                : certInfo.isPendingSignature
+                                ? 'Firmar Certificado'
+                                : 'Certificar'}
                             </Button>
                           </div>
                         </td>

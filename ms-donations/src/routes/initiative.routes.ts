@@ -16,6 +16,14 @@ initiativeRouter.get('/', (req, res, next) =>
 );
 
 /**
+ * GET /api/initiatives/summary
+ * Resumen agregado (meta total, recaudado, porcentaje) de las iniciativas ACTIVAS. (Público)
+ * Debe declararse antes de '/:id'.
+ */
+initiativeRouter.get('/summary', (req, res, next) =>
+  initiativeController.getActiveSummary(req, res, next)
+);
+/**
  * POST /api/initiatives
  * Creates a new fundraising campaign.
  * Returns HTTP 201 with created initiative record.
