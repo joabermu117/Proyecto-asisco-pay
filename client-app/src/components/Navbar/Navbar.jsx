@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import styles from './Navbar.module.css';
-import logoAsisco from '../../assets/logo-asiscoup.png';
+import logoAsisco from '../../assets/logo-asiscoup-navbar.png';
 import { useAuth } from '../../features/auth/context/AuthContext.jsx';
 
 /**

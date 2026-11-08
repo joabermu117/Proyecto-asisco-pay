@@ -111,7 +111,7 @@ const ImpactoSection = () => {
               </div>
               <h3 className={styles.categoryTitle}>Estimulación temprana</h3>
               <p className={styles.categoryText}>
-                Acompañamiento a bebés y niños pequeños y orientación a sus familias.
+                Acompañamiento a personas con síndrome de Down y orientación a sus familias.
               </p>
             </article>
 

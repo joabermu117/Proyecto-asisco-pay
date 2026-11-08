@@ -115,7 +115,7 @@ export const INVESTMENT_CATEGORIES = [
   {
     id: 'stimulation',
     title: 'Estimulación temprana',
-    description: 'Acompañamiento a bebés y niños pequeños y orientación a sus familias.',
+    description: 'Acompañamiento a personas con síndrome de Down y orientación a sus familias.',
     color: 'naranja',
     icon: 'star',
   },
