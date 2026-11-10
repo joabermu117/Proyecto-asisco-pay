@@ -1,19 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Button from '../../../components/ui/Button.jsx';
-import KpiCard from '../../../components/ui/KpiCard.jsx';
-import FilterPills from '../../../components/ui/FilterPills.jsx';
-import Pagination from '../../../components/ui/Pagination.jsx';
-import SearchInput from '../../../components/ui/SearchInput.jsx';
-import { HeartIcon, PlusIcon } from '../../../components/ui/Icons.jsx';
-import CertificatesTable from '../../certificates/components/CertificatesTable.jsx';
-import { CERTIFICATE_FILTER_TABS } from '../../certificates/data/certificatesMock.js';
-import { usePaginatedResource } from '../hooks/usePaginatedResource.js';
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Button from "../../../components/ui/Button.jsx";
+import FilterPills from "../../../components/ui/FilterPills.jsx";
+import { HeartIcon, PlusIcon } from "../../../components/ui/Icons.jsx";
+import KpiCard from "../../../components/ui/KpiCard.jsx";
+import Pagination from "../../../components/ui/Pagination.jsx";
+import SearchInput from "../../../components/ui/SearchInput.jsx";
+import CertificatesTable from "../../certificates/components/CertificatesTable.jsx";
+import { CERTIFICATE_FILTER_TABS } from "../../certificates/data/certificatesMock.js";
+import "../../certificates/pages/CertificatesListPage.css";
+import { normalizeCertificateRecord } from "../hooks/useAdminDashboard.js";
+import { usePaginatedResource } from "../hooks/usePaginatedResource.js";
 import {
   fetchCertificatesPage,
   fetchCertificatesStats,
-} from '../services/adminApi.js';
-import { normalizeCertificateRecord } from '../hooks/useAdminDashboard.js';
-import '../../certificates/pages/CertificatesListPage.css';
+} from "../services/adminApi.js";
 
 /**
  * Vista de Certificados de Donación (/admin/certificados).
@@ -29,15 +29,15 @@ const CertificatesListPage = ({
   onNewCertificate,
   onGenerateAnnualPadrinos,
 }) => {
-  const [activeFilter, setActiveFilter] = useState('todos');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState("todos");
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Filtros pasados al servidor con deduplicación SQL en backend
   const filters = useMemo(() => {
     const f = { deduplicar: true };
-    if (activeFilter === 'expedido') {
+    if (activeFilter === "expedido") {
       f.firmado_por_contador = true;
-    } else if (activeFilter === 'en-firma') {
+    } else if (activeFilter === "en-firma") {
       f.firmado_por_contador = false;
     }
     if (searchQuery.trim()) {
@@ -82,14 +82,23 @@ const CertificatesListPage = ({
         porEmitir: 0,
         enFirma,
         expedidos,
-        ultimoConsecutivo: s.ultimo_consecutivo || `${String(totalCount || 1).padStart(3, '0')}-${new Date().getFullYear()}`,
+        ultimoConsecutivo:
+          s.ultimo_consecutivo ||
+          `${String(totalCount || 1).padStart(3, "0")}-${new Date().getFullYear()}`,
       });
     } catch {
-      if (Array.isArray(fallbackCertificates) && fallbackCertificates.length > 0) {
-        const expedidos = fallbackCertificates.filter((c) => Boolean(c.firmado_por_contador || c.firmado_revisor_fiscal)).length;
+      if (
+        Array.isArray(fallbackCertificates) &&
+        fallbackCertificates.length > 0
+      ) {
+        const expedidos = fallbackCertificates.filter((c) =>
+          Boolean(c.firmado_por_contador || c.firmado_revisor_fiscal),
+        ).length;
         setStats({
           total: fallbackCertificates.length,
-          porEmitir: fallbackCertificates.filter((c) => c.estado === 'por-emitir').length,
+          porEmitir: fallbackCertificates.filter(
+            (c) => c.estado === "por-emitir",
+          ).length,
           enFirma: fallbackCertificates.length - expedidos,
           expedidos,
           ultimoConsecutivo: `00${fallbackCertificates.length}-${new Date().getFullYear()}`,
@@ -107,7 +116,11 @@ const CertificatesListPage = ({
     if (Array.isArray(rawCertificatesData) && rawCertificatesData.length > 0) {
       return rawCertificatesData.map(normalizeCertificateRecord);
     }
-    if (rawCertificatesData?.length === 0 && total === 0 && fallbackCertificates.length > 0) {
+    if (
+      rawCertificatesData?.length === 0 &&
+      total === 0 &&
+      fallbackCertificates.length > 0
+    ) {
       return fallbackCertificates.map(normalizeCertificateRecord);
     }
     return [];
@@ -140,7 +153,7 @@ const CertificatesListPage = ({
         </div>
 
         <div className="asisco-certs-page__cta-group">
-          <Button
+          {/* <Button
             variant="outline"
             icon={<HeartIcon size={17} />}
             onClick={onGenerateAnnualPadrinos}
@@ -153,7 +166,7 @@ const CertificatesListPage = ({
             onClick={onNewCertificate}
           >
             Nuevo certificado
-          </Button>
+          </Button> */}
         </div>
       </header>
 

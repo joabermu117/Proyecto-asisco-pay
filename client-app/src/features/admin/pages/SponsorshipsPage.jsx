@@ -1,9 +1,6 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import Badge from '../../../components/ui/Badge.jsx';
-import Button from '../../../components/ui/Button.jsx';
-import KpiCard from '../../../components/ui/KpiCard.jsx';
-import Pagination from '../../../components/ui/Pagination.jsx';
-import SearchInput from '../../../components/ui/SearchInput.jsx';
+import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
+import Badge from "../../../components/ui/Badge.jsx";
+import Button from "../../../components/ui/Button.jsx";
 import {
   CertificateIcon,
   ChatBubbleIcon,
@@ -12,42 +9,48 @@ import {
   HeartIcon,
   PlusIcon,
   UsersIcon,
-} from '../../../components/ui/Icons.jsx';
-import { NativeModalDialog } from '../../donations/components/DonorActionModals.jsx';
-import { usePaginatedResource } from '../hooks/usePaginatedResource.js';
+} from "../../../components/ui/Icons.jsx";
+import KpiCard from "../../../components/ui/KpiCard.jsx";
+import Pagination from "../../../components/ui/Pagination.jsx";
+import SearchInput from "../../../components/ui/SearchInput.jsx";
+import { NativeModalDialog } from "../../donations/components/DonorActionModals.jsx";
+import "../../donations/components/DonorsTable.css";
+import { usePaginatedResource } from "../hooks/usePaginatedResource.js";
 import {
+  fetchDonations,
   fetchSponsorshipsPage,
   fetchSponsorshipsStats,
-  fetchDonations,
-} from '../services/adminApi.js';
-import './SponsorshipsPage.css';
-import '../../donations/components/DonorsTable.css';
+} from "../services/adminApi.js";
+import "./SponsorshipsPage.css";
 
-const formatCop = (val) => `$ ${Number(val || 0).toLocaleString('es-CO')}`;
+const formatCop = (val) => `$ ${Number(val || 0).toLocaleString("es-CO")}`;
 
 const formatDate = (dateStr) => {
-  if (!dateStr) return '—';
+  if (!dateStr) return "—";
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return String(dateStr);
-  return d.toLocaleDateString('es-CO', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
+  return d.toLocaleDateString("es-CO", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   });
 };
 
-const getInitials = (name = '') => {
+const getInitials = (name = "") => {
   const words = String(name).trim().split(/\s+/).filter(Boolean);
   if (words.length >= 2) {
     return `${words[0][0]}${words[1][0]}`.toUpperCase();
   }
-  return String(name).slice(0, 2).toUpperCase() || 'PD';
+  return String(name).slice(0, 2).toUpperCase() || "PD";
 };
 
 const isAnnualSponsorship = (sub) => {
   if (!sub) return false;
-  if (sub.frecuencia === 'ANUAL') return true;
-  if (typeof sub.token_metodo_pago === 'string' && sub.token_metodo_pago.toUpperCase().includes('ANUAL')) {
+  if (sub.frecuencia === "ANUAL") return true;
+  if (
+    typeof sub.token_metodo_pago === "string" &&
+    sub.token_metodo_pago.toUpperCase().includes("ANUAL")
+  ) {
     return true;
   }
   return false;
@@ -76,19 +79,20 @@ const SponsorshipHistoryModal = ({
     fetchDonations({ donante_id: donorId })
       .then((res) => {
         if (!isCurrent) return;
-        const list = Array.isArray(res) ? res : (res?.data || []);
+        const list = Array.isArray(res) ? res : res?.data || [];
         const bySub = sponsorship.donations || [];
         const map = new Map();
         [...bySub, ...list].forEach((d) => {
           if (d?.id) map.set(d.id, d);
         });
         const merged = Array.from(map.values()).sort(
-          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
         );
         setHistoryList(merged);
       })
       .catch((err) => {
-        console.warn('Error fetching sponsor history on demand:', err);
+        console.warn("Error fetching sponsor history on demand:", err);
       })
       .finally(() => {
         if (isCurrent) setLoadingHistory(false);
@@ -102,11 +106,11 @@ const SponsorshipHistoryModal = ({
   if (!sponsorship) return null;
 
   const donor = sponsorship.donante || {};
-  const donorName = donor.nombre_razon_social || 'Padrino ASISCO';
+  const donorName = donor.nombre_razon_social || "Padrino ASISCO";
   const isAnnual = isAnnualSponsorship(sponsorship);
 
   const totalApproved = historyList
-    .filter((d) => d.estado_transaccion === 'APROBADA')
+    .filter((d) => d.estado_transaccion === "APROBADA")
     .reduce((acc, d) => acc + Number(d.monto || 0), 0);
 
   return (
@@ -117,9 +121,9 @@ const SponsorshipHistoryModal = ({
             Registro Histórico del Padrino · {donorName}
           </h3>
           <p className="asisco-modal__subtitle">
-            {donor.tipo_documento || 'CC'} {donor.numero_documento || ''} · Cuota{' '}
-            {isAnnual ? 'anual' : 'mensual'}: {formatCop(sponsorship.cuota_mensual)} (Día{' '}
-            {sponsorship.dia_cobro})
+            {donor.tipo_documento || "CC"} {donor.numero_documento || ""} ·
+            Cuota {isAnnual ? "anual" : "mensual"}:{" "}
+            {formatCop(sponsorship.cuota_mensual)} (Día {sponsorship.dia_cobro})
           </p>
         </div>
         <button
@@ -137,7 +141,7 @@ const SponsorshipHistoryModal = ({
           <div className="asisco-sponsorship-history__stat">
             <span>Estado Suscripción</span>
             <strong>
-              {sponsorship.estado} ({isAnnual ? 'Anual' : 'Mensual'})
+              {sponsorship.estado} ({isAnnual ? "Anual" : "Mensual"})
             </strong>
           </div>
           <div className="asisco-sponsorship-history__stat">
@@ -146,7 +150,9 @@ const SponsorshipHistoryModal = ({
           </div>
           <div className="asisco-sponsorship-history__stat">
             <span>Aportes Registrados</span>
-            <strong>{loadingHistory ? 'Cargando...' : historyList.length}</strong>
+            <strong>
+              {loadingHistory ? "Cargando..." : historyList.length}
+            </strong>
           </div>
           <div className="asisco-sponsorship-history__stat">
             <span>Vinculado Desde</span>
@@ -187,17 +193,21 @@ const SponsorshipHistoryModal = ({
               ) : (
                 historyList.map((tx) => (
                   <tr key={tx.id}>
-                    <th className="asisco-donors-table__ref">{tx.referencia}</th>
+                    <th className="asisco-donors-table__ref">
+                      {tx.referencia}
+                    </th>
                     <td>
                       <Badge
                         variant={
-                          tx.tipo === 'RECURRENTE_PADRINO' ? 'padrino' : 'unica'
+                          tx.tipo === "RECURRENTE_PADRINO" ? "padrino" : "unica"
                         }
                       >
-                        {tx.tipo === 'RECURRENTE_PADRINO'
-                          ? (tx.referencia || '').toUpperCase().startsWith('ASISCO-PADA')
-                            ? 'Padrino Anual'
-                            : 'Padrino Mensual'
+                        {tx.tipo === "RECURRENTE_PADRINO"
+                          ? (tx.referencia || "")
+                              .toUpperCase()
+                              .startsWith("ASISCO-PADA")
+                            ? "Padrino Anual"
+                            : "Padrino Mensual"
                           : tx.tipo}
                       </Badge>
                     </td>
@@ -212,11 +222,11 @@ const SponsorshipHistoryModal = ({
                     <td>
                       <Badge
                         variant={
-                          tx.estado_transaccion === 'APROBADA'
-                            ? 'activo'
-                            : tx.estado_transaccion === 'PENDIENTE'
-                            ? 'pendiente'
-                            : 'neutral'
+                          tx.estado_transaccion === "APROBADA"
+                            ? "activo"
+                            : tx.estado_transaccion === "PENDIENTE"
+                              ? "pendiente"
+                              : "neutral"
                         }
                         showDot
                       >
@@ -233,9 +243,11 @@ const SponsorshipHistoryModal = ({
                             donacion_id: tx.id,
                             donante_id: donor.id || sponsorship.donante_id,
                             nombre: donorName,
-                            documento: donor.numero_documento || '',
-                            tipoDocumento: donor.tipo_documento || 'CC',
-                            monto: Number(tx.monto || sponsorship.cuota_mensual || 100000),
+                            documento: donor.numero_documento || "",
+                            tipoDocumento: donor.tipo_documento || "CC",
+                            monto: Number(
+                              tx.monto || sponsorship.cuota_mensual || 100000,
+                            ),
                             fecha: formatDate(tx.createdAt),
                             esEspecie: false,
                           });
@@ -264,9 +276,10 @@ const SponsorshipHistoryModal = ({
                 donacion_id: latestTx.id,
                 donante_id: donor.id || sponsorship.donante_id,
                 nombre: donorName,
-                documento: donor.numero_documento || '',
-                tipoDocumento: donor.tipo_documento || 'CC',
-                monto: totalApproved || Number(sponsorship.cuota_mensual || 100000),
+                documento: donor.numero_documento || "",
+                tipoDocumento: donor.tipo_documento || "CC",
+                monto:
+                  totalApproved || Number(sponsorship.cuota_mensual || 100000),
                 fecha: formatDate(latestTx.createdAt),
                 esEspecie: false,
               });
@@ -297,15 +310,15 @@ const SponsorshipsPage = ({
   onUpdateSponsorshipStatus,
   onIssueCertificateFromDonor,
 }) => {
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('todos');
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("todos");
   const [selectedSponsorshipForHistory, setSelectedSponsorshipForHistory] =
     useState(null);
 
   // Filtros para paginación en backend
   const filters = useMemo(() => {
     const f = {};
-    if (statusFilter !== 'todos') f.estado = statusFilter;
+    if (statusFilter !== "todos") f.estado = statusFilter;
     if (search.trim()) f.search = search.trim();
     return f;
   }, [statusFilter, search]);
@@ -341,7 +354,9 @@ const SponsorshipsPage = ({
       const s = res?.data || res || {};
       const activeCount = Number(s.activas ?? s.por_estado?.ACTIVA ?? 0);
       const pausedCount = Number(s.pausadas ?? s.por_estado?.PAUSADA ?? 0);
-      const cancelledCount = Number(s.canceladas ?? s.por_estado?.CANCELADA ?? 0);
+      const cancelledCount = Number(
+        s.canceladas ?? s.por_estado?.CANCELADA ?? 0,
+      );
       setStats({
         total: Number(s.total || 0),
         activeCount,
@@ -351,17 +366,31 @@ const SponsorshipsPage = ({
         recurringDonationsCount: Number(s.total || 0),
       });
     } catch {
-      if (Array.isArray(fallbackSponsorships) && fallbackSponsorships.length > 0) {
-        const active = fallbackSponsorships.filter((s) => s.estado === 'ACTIVA');
-        const paused = fallbackSponsorships.filter((s) => s.estado === 'PAUSADA');
-        const cancelled = fallbackSponsorships.filter((s) => s.estado === 'CANCELADA');
+      if (
+        Array.isArray(fallbackSponsorships) &&
+        fallbackSponsorships.length > 0
+      ) {
+        const active = fallbackSponsorships.filter(
+          (s) => s.estado === "ACTIVA",
+        );
+        const paused = fallbackSponsorships.filter(
+          (s) => s.estado === "PAUSADA",
+        );
+        const cancelled = fallbackSponsorships.filter(
+          (s) => s.estado === "CANCELADA",
+        );
         setStats({
           total: fallbackSponsorships.length,
           activeCount: active.length,
           pausedCount: paused.length,
           cancelledCount: cancelled.length,
-          monthlyTotal: active.reduce((acc, s) => acc + Number(s.cuota_mensual || 0), 0),
-          recurringDonationsCount: fallbackDonations.filter((d) => d.tipo === 'RECURRENTE_PADRINO').length,
+          monthlyTotal: active.reduce(
+            (acc, s) => acc + Number(s.cuota_mensual || 0),
+            0,
+          ),
+          recurringDonationsCount: fallbackDonations.filter(
+            (d) => d.tipo === "RECURRENTE_PADRINO",
+          ).length,
         });
       }
     }
@@ -374,9 +403,11 @@ const SponsorshipsPage = ({
   const displayedSponsorships =
     Array.isArray(paginatedData) && paginatedData.length > 0
       ? paginatedData
-      : (paginatedData?.length === 0 && total === 0 && fallbackSponsorships.length > 0
-          ? fallbackSponsorships
-          : paginatedData || []);
+      : paginatedData?.length === 0 &&
+          total === 0 &&
+          fallbackSponsorships.length > 0
+        ? fallbackSponsorships
+        : paginatedData || [];
 
   const isLoading = isResourceLoading || externalLoading;
 
@@ -394,22 +425,25 @@ const SponsorshipsPage = ({
             Plan Padrino · Suscripciones y Registro Histórico
           </h1>
           <p className="asisco-sponsorships-page__subtitle">
-            Seguimiento de benefactores recurrentes (mensuales y anuales), estado de suscripción e
-            historial auditable de cobros en la BD
+            Seguimiento de benefactores recurrentes (mensuales y anuales),
+            estado de suscripción e historial auditable de cobros en la BD
           </p>
         </div>
 
-        <Button
+        {/* <Button
           variant="primary"
           icon={<PlusIcon size={17} />}
           onClick={onOpenRegisterDonation}
         >
           Vincular nuevo padrino
-        </Button>
+        </Button> */}
       </header>
 
       {/* Tarjetas KPI desde /sponsorships/stats */}
-      <section className="asisco-sponsorships-page__kpis" aria-label="Métricas de Plan Padrino">
+      <section
+        className="asisco-sponsorships-page__kpis"
+        aria-label="Métricas de Plan Padrino"
+      >
         <KpiCard
           value={String(stats.activeCount)}
           label="Padrinos Activos"
@@ -439,15 +473,21 @@ const SponsorshipsPage = ({
         />
       </section>
 
-      <section className="asisco-donors-card" aria-labelledby="sponsorships-table-heading">
+      <section
+        className="asisco-donors-card"
+        aria-labelledby="sponsorships-table-heading"
+      >
         <div className="asisco-donors-card__header">
           <div className="asisco-donors-card__title-block">
-            <h2 id="sponsorships-table-heading" className="asisco-donors-card__title">
+            <h2
+              id="sponsorships-table-heading"
+              className="asisco-donors-card__title"
+            >
               Padrinos Vinculados ({total})
             </h2>
             <p className="asisco-donors-card__subtitle">
-              Administra el estado de cada suscripción y consulta el historial de donaciones del
-              padrino
+              Administra el estado de cada suscripción y consulta el historial
+              de donaciones del padrino
             </p>
           </div>
 
@@ -470,7 +510,10 @@ const SponsorshipsPage = ({
                 <option value="PAUSADA">Pausada</option>
                 <option value="CANCELADA">Cancelada</option>
               </select>
-              <span className="asisco-donors-card__select-icon" aria-hidden="true">
+              <span
+                className="asisco-donors-card__select-icon"
+                aria-hidden="true"
+              >
                 <ChevronDownIcon size={15} />
               </span>
             </div>
@@ -499,21 +542,25 @@ const SponsorshipsPage = ({
               {isLoading && displayedSponsorships.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="asisco-donors-table__empty">
-                    Cargando suscripciones de Plan Padrino desde la base de datos...
+                    Cargando suscripciones de Plan Padrino desde la base de
+                    datos...
                   </td>
                 </tr>
               ) : displayedSponsorships.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="asisco-donors-table__empty">
-                    No se encontraron suscripciones de padrinos con los criterios actuales.
+                    No se encontraron suscripciones de padrinos con los
+                    criterios actuales.
                   </td>
                 </tr>
               ) : (
                 displayedSponsorships.map((sub) => {
                   const donor = sub.donante || {};
-                  const donorName = donor.nombre_razon_social || 'Padrino ASISCO';
+                  const donorName =
+                    donor.nombre_razon_social || "Padrino ASISCO";
                   const isAnnual = isAnnualSponsorship(sub);
-                  const donorTxCount = sub.donations_count ?? sub.donations?.length ?? 0;
+                  const donorTxCount =
+                    sub.donations_count ?? sub.donations?.length ?? 0;
 
                   return (
                     <tr key={sub.id}>
@@ -523,10 +570,13 @@ const SponsorshipsPage = ({
                             {getInitials(donorName)}
                           </div>
                           <div className="asisco-donors-table__donor-info">
-                            <span className="asisco-donors-table__name">{donorName}</span>
+                            <span className="asisco-donors-table__name">
+                              {donorName}
+                            </span>
                             <span className="asisco-donors-table__email">
-                              {donor.tipo_documento || 'CC'} {donor.numero_documento || ''} ·{' '}
-                              {donor.correo || ''}
+                              {donor.tipo_documento || "CC"}{" "}
+                              {donor.numero_documento || ""} ·{" "}
+                              {donor.correo || ""}
                             </span>
                           </div>
                         </div>
@@ -537,7 +587,7 @@ const SponsorshipsPage = ({
                             {formatCop(sub.cuota_mensual)}
                           </span>
                           <span className="asisco-donors-table__freq">
-                            {isAnnual ? '/año' : '/mes'}
+                            {isAnnual ? "/año" : "/mes"}
                           </span>
                         </div>
                       </td>
@@ -546,9 +596,7 @@ const SponsorshipsPage = ({
                         {formatDate(sub.fecha_inicio)}
                       </td>
                       <td>
-                        <Badge variant="padrino">
-                          {donorTxCount} cobro(s)
-                        </Badge>
+                        <Badge variant="padrino">{donorTxCount} cobro(s)</Badge>
                       </td>
                       <td>
                         <div className="asisco-donors-card__select-wrap">
@@ -556,13 +604,18 @@ const SponsorshipsPage = ({
                             aria-label={`Estado de suscripción de ${donorName}`}
                             className="asisco-donors-card__select"
                             value={sub.estado}
-                            onChange={(e) => handleStatusChange(sub.id, e.target.value)}
+                            onChange={(e) =>
+                              handleStatusChange(sub.id, e.target.value)
+                            }
                           >
                             <option value="ACTIVA">Activa</option>
                             <option value="PAUSADA">Pausada</option>
                             <option value="CANCELADA">Cancelada</option>
                           </select>
-                          <span className="asisco-donors-card__select-icon" aria-hidden="true">
+                          <span
+                            className="asisco-donors-card__select-icon"
+                            aria-hidden="true"
+                          >
                             <ChevronDownIcon size={14} />
                           </span>
                         </div>
@@ -572,7 +625,9 @@ const SponsorshipsPage = ({
                           <Button
                             variant="subtle"
                             size="sm"
-                            onClick={() => setSelectedSponsorshipForHistory(sub)}
+                            onClick={() =>
+                              setSelectedSponsorshipForHistory(sub)
+                            }
                           >
                             Historial BD
                           </Button>
