@@ -8,6 +8,8 @@ import {
   INITIAL_SIGNERS_CONFIG,
 } from '../data/certificatesMock.js';
 
+import logoAsisco from '../../../assets/logo-asiscoup.png';
+
 const SIGNATURE_META_PREFIX = 'ASISCO_SIG_V1:';
 
 /**
@@ -273,6 +275,13 @@ export function downloadTaxCertificatePdf({
   const expYear = validSignDate.getFullYear();
   const safePeriod = String(fiscalPeriod || periodo || expYear);
 
+  let logoUrl = logoAsisco;
+  try {
+    logoUrl = new URL(logoAsisco, window.location.href).href;
+  } catch {
+    // se conserva la ruta original
+  }
+
   const htmlContent = `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -332,9 +341,11 @@ export function downloadTaxCertificatePdf({
       align-items: flex-start;
       border-bottom: 2px solid #1b5e3a;
       padding-bottom: 18px;
-      margin-bottom: 28px;
+      margin-bottom: 18px;
       font-family: 'Segoe UI', system-ui, sans-serif;
     }
+    .org-logo { height: 46px; width: auto; display: block; object-fit: contain; }
+    mark { background: #fff3d6; color: #8a5300; padding: 1px 4px; border-radius: 3px; font-weight: 600; }
     .org-brand {
       max-width: 70%;
     }
@@ -371,10 +382,10 @@ export function downloadTaxCertificatePdf({
       color: #123f26;
     }
     .body-text p {
-      font-size: 14.2px;
-      line-height: 1.72;
+      font-size: 12.5px;
+      line-height: 1.5;
       text-align: justify;
-      margin-bottom: 14px;
+      margin-bottom: 9px;
       color: #1f2d24;
     }
     .certifica-heading {
@@ -384,13 +395,13 @@ export function downloadTaxCertificatePdf({
       font-weight: 800;
       letter-spacing: 0.18em;
       color: #1b5e3a;
-      margin: 22px 0;
+      margin: 14px 0;
     }
     .signatures {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 44px;
-      margin-top: 42px;
+      margin-top: 28px;
       padding-top: 12px;
       font-family: 'Segoe UI', system-ui, sans-serif;
     }
@@ -402,7 +413,7 @@ export function downloadTaxCertificatePdf({
       justify-content: flex-end;
     }
     .sig-image-wrap {
-      height: 76px;
+      height: 64px;
       display: flex;
       align-items: flex-end;
       justify-content: center;
@@ -445,7 +456,7 @@ export function downloadTaxCertificatePdf({
       letter-spacing: 0.04em;
     }
     .doc-footer {
-      margin-top: 34px;
+      margin-top: 22px;
       padding-top: 14px;
       border-top: 1px solid #dfe8e2;
       display: flex;
@@ -454,10 +465,11 @@ export function downloadTaxCertificatePdf({
       font-size: 11.5px;
       color: #5b6e62;
     }
+    @page { size: A4; margin: 14mm 16mm; }
     @media print {
       body { background: #ffffff; padding: 0; }
       .actions { display: none; }
-      .sheet { box-shadow: none; border: none; padding: 20px 28px; }
+      .sheet { box-shadow: none; border: none; padding: 0; max-width: none; }
     }
   </style>
 </head>
@@ -471,15 +483,9 @@ export function downloadTaxCertificatePdf({
 
   <div class="sheet">
     <header class="doc-header">
-      <div class="org-brand">
-        <div class="org-title">${entidad.nombreCompleto}</div>
-        <div class="org-sub">
-          NIT: ${entidad.nit} · Registro ESAL ${entidad.esalNumero} (${entidad.libroRegistro})<br/>
-          ${entidad.ciudad} · Certificado Tributario de Donación (Art. 125-1 y 257 E.T.)
-        </div>
-      </div>
+      <img class="org-logo" src="${logoUrl}" alt="ASISCO" />
       <div class="consecutivo-box">
-        <span class="consecutivo-label">Consecutivo Oficial</span>
+        <span class="consecutivo-label">Consecutivo</span>
         <strong class="consecutivo-num">${safeConsecutivo}</strong>
       </div>
     </header>
@@ -487,8 +493,8 @@ export function downloadTaxCertificatePdf({
     <div class="body-text">
       <p>
         El suscrito Contador Público <strong>${rfNombre}</strong>, identificado con la
-        cédula de ciudadanía No. <strong>${rfCedula}</strong> y portador de la tarjeta
-        profesional No. <strong>${rfTarjeta}</strong>, en calidad de Revisor Fiscal de la
+        cédula No. <mark>${rfCedula}</mark>, con tarjeta profesional No.
+        <mark>${rfTarjeta}</mark>, en calidad de Revisor Fiscal de la
         <strong>${entidad.nombreCompleto}</strong>, con NIT <strong>${entidad.nit}</strong>,
         organización sin ánimo de lucro con personería jurídica reconocida por la Cámara de
         Comercio de Manizales, Caldas, en ejercicio de la facultad conferida por los
@@ -504,49 +510,46 @@ export function downloadTaxCertificatePdf({
         !isEspecie
           ? `<p>
               Que la Asociación de Interés Social Comunitario ASISCO ha recibido de
-              <strong>${String(donorName || 'DONANTE ASISCO').toUpperCase()}</strong>, identificado(a) con
-              ${docTypeLabel} <strong>${donorDocNumber || '—'}</strong>, la suma de
-              <strong>${amountInWords} (${formattedAmount})</strong>, a título de donación
+              <strong>${String(donorName || '').toUpperCase()}</strong>, con
+              ${docTypeLabel} <strong>${donorDocNumber}</strong>, la suma de
+              <strong>${amountInWords} (${formattedAmount})</strong>, donación
               consignada en la cuenta <strong>${selectedAccount.tipoCuenta} No. ${selectedAccount.numeroCuenta}</strong>
-              del banco <strong>${selectedAccount.banco}</strong>, durante el periodo fiscal
-              <strong>${safePeriod}</strong>${effectiveDonationDate ? ` (fecha de aporte: ${effectiveDonationDate})` : ''}.
+              del banco <strong>${selectedAccount.banco}</strong>, durante el periodo
+              fiscal <strong>${safePeriod}</strong>.
             </p>`
           : `<p>
-              Que la Asociación de Interés Social Comunitario ASISCO ha recibido en calidad de
-              donación en especie de <strong>${String(donorName || 'DONANTE ASISCO').toUpperCase()}</strong>,
-              identificado(a) con ${docTypeLabel} <strong>${donorDocNumber || '—'}</strong>, los bienes
-              consistentes en <strong>${effectiveGoodsDesc || 'bienes donados en especie'}</strong>,
+              Que la Asociación de Interés Social Comunitario ASISCO ha recibido en
+              calidad de donación en especie de <strong>${String(donorName || '').toUpperCase()}</strong>,
+              con ${docTypeLabel} <strong>${donorDocNumber}</strong>, los bienes
+              consistentes en <strong>${effectiveGoodsDesc || 'bienes en especie'}</strong>,
               avaluados comercialmente en la suma de <strong>${amountInWords} (${formattedAmount})</strong>,
               recibidos a satisfacción durante el periodo fiscal <strong>${safePeriod}</strong>.
             </p>`
       }
 
       <p>
-        Que la Asociación maneja con establecimientos financieros autorizados los ingresos
-        provenientes de las donaciones recibidas.
+        Que la Asociación maneja con establecimientos financieros autorizados los
+        ingresos por donaciones.
+      </p>
+
+      <p>Que la Asociación ha presentado anualmente la declaración de renta.</p>
+
+      <p>
+        Que los recursos de esta donación fueron destinados para los programas
+        sociales que la ASOCIACIÓN DE INTERÉS SOCIAL COMUNITARIO ASISCO desarrolla en
+        la ciudad de Manizales en apoyo a las personas con síndrome de Down y sus
+        familias, como programas de educación no formal, programas de estimulación
+        temprana y programas deportivos, recreativos y culturales.
       </p>
 
       <p>
-        Que la Asociación ha presentado oportunamente su declaración de ingresos y patrimonio / renta.
+        De conformidad con lo dispuesto en la Ley 1819 de diciembre 29 de 2016, en
+        cuanto a deducciones y descuentos tributarios en el impuesto a la renta.
       </p>
 
       <p>
-        Que los recursos de esta donación fueron destinados exclusivamente para los programas
-        sociales que la ASOCIACIÓN DE INTERÉS SOCIAL COMUNITARIO ASISCO desarrolla en la ciudad
-        de Manizales en apoyo a las personas con síndrome de Down y sus familias, tales como
-        programas de educación no formal, estimulación temprana y programas deportivos,
-        recreativos y culturales.
-      </p>
-
-      <p>
-        De conformidad con lo dispuesto en la Ley 1819 del 29 de diciembre de 2016 y los
-        artículos 125-1, 125-2, 125-3 y 257 del Estatuto Tributario, este certificado constituye
-        soporte válido para la aplicación del descuento tributario sobre el impuesto de renta.
-      </p>
-
-      <p>
-        Se expide y firma digitalmente en ${entidad.ciudad}, a los <strong>${expDay}</strong> días
-        del mes de <strong>${expMonth} de ${expYear}</strong>.
+        Se expide este certificado de donación a los <strong>${expDay}</strong> días del mes
+        de <strong>${expMonth} de ${expYear}</strong>.
       </p>
     </div>
 
