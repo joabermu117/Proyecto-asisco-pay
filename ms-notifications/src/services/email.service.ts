@@ -39,6 +39,7 @@ export class EmailService {
           to: recipients,
           subject: dto.subject,
           html,
+          ...(dto.replyTo ? { replyTo: dto.replyTo } : {}),
           attachments: dto.attachments?.map((att) => ({
             filename: att.filename,
             path: att.url,

@@ -48,6 +48,15 @@ sponsorshipRouter.post(
 );
 
 /**
+ * GET /api/sponsorships/stats
+ * Aggregates active sponsorship counts and monthly recurring sums.
+ * Note: Declared BEFORE /:id to prevent routing collisions.
+ */
+sponsorshipRouter.get('/stats', (req, res, next) =>
+  sponsorshipController.getStats(req, res, next)
+);
+
+/**
  * GET /api/sponsorships/:id
  * Retrieves sponsorship details by primary key UUID.
  * [SOLO AUTENTICACIÓN ACTIVA - SIN ROL ADMIN]: Cualquier usuario autenticado puede consultar su suscripción.

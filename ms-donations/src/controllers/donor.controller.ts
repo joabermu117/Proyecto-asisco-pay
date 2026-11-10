@@ -11,15 +11,41 @@ import { createSuccessResponse } from '../dtos/common.dto.js';
 import { BadRequestError, ValidationError, type ErrorDetail } from '../utils/errors.js';
 import { TipoPersona, TipoDocumento } from '../generated/prisma/client.js';
 
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export class DonorController {
   constructor(private readonly service: DonorService = donorService) {}
 
+  private extractFilter(req: Request): DonorFilterDTO {
+    const filter: DonorFilterDTO = {};
+
+    if (typeof req.query['search'] === 'string' && req.query['search'].trim()) {
+      filter.search = req.query['search'].trim();
+    }
+    if (typeof req.query['tipo_persona'] === 'string') {
+      const upperPersona = req.query['tipo_persona'].trim().toUpperCase();
+      if (Object.values(TipoPersona).includes(upperPersona as TipoPersona)) {
+        filter.tipo_persona = upperPersona as TipoPersona;
+      }
+    }
+    if (typeof req.query['tipo_documento'] === 'string') {
+      const upperDoc = req.query['tipo_documento'].trim().toUpperCase();
+      if (Object.values(TipoDocumento).includes(upperDoc as TipoDocumento)) {
+        filter.tipo_documento = upperDoc as TipoDocumento;
+      }
+    }
+
+    return filter;
+  }
+
   /**
    * GET /api/donors
    * Lists donors with historical donations, sponsorships, certificates, and summary metrics.
-   * Supports ?search=...&tipo_persona=...&tipo_documento=...
+   * Supports ?search=...&tipo_persona=...&tipo_documento=...&page=...&limit=...
+   * Opt-in pagination: returns { data, meta: { pagination } } when page/limit are supplied,
+   * otherwise returns full array inside data.
    */
   public listDonors = async (
     req: Request,
@@ -27,26 +53,35 @@ export class DonorController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const filter: DonorFilterDTO = {};
+      const filter = this.extractFilter(req);
+      const pagination = parsePagination(req.query);
+      const result = await this.service.getAllDonors(filter, pagination);
 
-      if (typeof req.query['search'] === 'string' && req.query['search'].trim()) {
-        filter.search = req.query['search'].trim();
+      if (pagination.isPaginated && 'total' in result) {
+        const meta = buildPaginationMeta(result.total, pagination.page, pagination.limit);
+        res.status(200).json(createSuccessResponse(result.data, { pagination: meta }));
+      } else {
+        const list = Array.isArray(result) ? result : result.data;
+        res.status(200).json(createSuccessResponse(list));
       }
-      if (typeof req.query['tipo_persona'] === 'string') {
-        const upperPersona = req.query['tipo_persona'].trim().toUpperCase();
-        if (Object.values(TipoPersona).includes(upperPersona as TipoPersona)) {
-          filter.tipo_persona = upperPersona as TipoPersona;
-        }
-      }
-      if (typeof req.query['tipo_documento'] === 'string') {
-        const upperDoc = req.query['tipo_documento'].trim().toUpperCase();
-        if (Object.values(TipoDocumento).includes(upperDoc as TipoDocumento)) {
-          filter.tipo_documento = upperDoc as TipoDocumento;
-        }
-      }
+    } catch (err) {
+      next(err);
+    }
+  };
 
-      const donors = await this.service.getAllDonors(filter);
-      res.status(200).json(createSuccessResponse(donors));
+  /**
+   * GET /api/donors/stats
+   * Aggregates demographic metrics and active sponsorships count.
+   */
+  public getStats = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const filter = this.extractFilter(req);
+      const stats = await this.service.getDonorsStats(filter);
+      res.status(200).json(createSuccessResponse(stats));
     } catch (err) {
       next(err);
     }

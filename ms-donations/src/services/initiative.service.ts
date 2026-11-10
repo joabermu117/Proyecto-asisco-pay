@@ -16,15 +16,76 @@ import {
   NotFoundError,
   BadRequestError,
 } from '../utils/errors.js';
+import type { ParsedPagination } from '../utils/pagination.js';
+
+export interface InitiativeStats {
+  total: number;
+  iniciativas_activas: number;
+  meta_total: number;
+  total_recaudado: number;
+  porcentaje_avance: number;
+}
 
 export class InitiativeService {
   constructor(private readonly db: PrismaClient = prisma) {}
 
   /**
    * Lists all initiatives with computed percentage of funds raised.
+   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
    */
-  public async getAllInitiatives(filter?: { estado?: EstadoIniciativa }): Promise<InitiativeSummary[]> {
-    const whereClause = filter?.estado ? { estado: filter.estado } : {};
+  public getAllInitiatives(
+    filter?: { estado?: EstadoIniciativa },
+    pagination?: undefined
+  ): Promise<InitiativeSummary[]>;
+  public getAllInitiatives(
+    filter?: { estado?: EstadoIniciativa },
+    pagination?: ParsedPagination
+  ): Promise<{ data: InitiativeSummary[]; total: number } | InitiativeSummary[]>;
+  public async getAllInitiatives(
+    filter?: { estado?: EstadoIniciativa },
+    pagination?: ParsedPagination
+  ): Promise<{ data: InitiativeSummary[]; total: number } | InitiativeSummary[]> {
+    const whereClause: Prisma.FundraisingInitiativeWhereInput = filter?.estado ? { estado: filter.estado } : {};
+
+    if (pagination?.isPaginated) {
+      const [initiatives, total] = await Promise.all([
+        this.db.fundraisingInitiative.findMany({
+          where: whereClause,
+          include: {
+            _count: {
+              select: { donations: true, impactReports: true },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: pagination.skip,
+          take: pagination.take,
+        }),
+        this.db.fundraisingInitiative.count({ where: whereClause }),
+      ]);
+
+      const data = initiatives.map((init) => {
+        const meta = Number(init.meta_monto);
+        const recaudado = Number(init.monto_recaudado);
+        const porcentaje = meta > 0 ? Math.min(100, Math.round((recaudado / meta) * 100)) : 0;
+
+        return {
+          id: init.id,
+          titulo: init.titulo,
+          objetivo: init.objetivo,
+          meta_monto: meta,
+          monto_recaudado: recaudado,
+          porcentaje_recaudado: porcentaje,
+          fecha_inicio: init.fecha_inicio.toISOString(),
+          fecha_fin: init.fecha_fin ? init.fecha_fin.toISOString() : null,
+          estado: init.estado,
+          donaciones_count: init._count.donations,
+          reportes_count: init._count.impactReports,
+        };
+      });
+
+      return { data, total };
+    }
+
     const initiatives = await this.db.fundraisingInitiative.findMany({
       where: whereClause,
       include: {
@@ -54,6 +115,34 @@ export class InitiativeService {
         reportes_count: init._count.impactReports,
       };
     });
+  }
+
+  /**
+   * Aggregates fundraising campaign statistics across initiatives.
+   */
+  public async getInitiativesStats(): Promise<InitiativeStats> {
+    const [activasAgg, totalCount] = await Promise.all([
+      this.db.fundraisingInitiative.aggregate({
+        where: { estado: EstadoIniciativa.ACTIVA },
+        _sum: { meta_monto: true, monto_recaudado: true },
+        _count: { id: true },
+      }),
+      this.db.fundraisingInitiative.count(),
+    ]);
+
+    const metaTotal = activasAgg._sum.meta_monto ? Number(activasAgg._sum.meta_monto) : 0;
+    const totalRecaudado = activasAgg._sum.monto_recaudado
+      ? Number(activasAgg._sum.monto_recaudado)
+      : 0;
+    const porcentaje = metaTotal > 0 ? (totalRecaudado / metaTotal) * 100 : 0;
+
+    return {
+      total: totalCount,
+      iniciativas_activas: activasAgg._count.id || 0,
+      meta_total: metaTotal,
+      total_recaudado: totalRecaudado,
+      porcentaje_avance: porcentaje,
+    };
   }
 
   /**

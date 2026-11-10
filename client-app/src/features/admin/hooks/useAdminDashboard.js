@@ -33,6 +33,7 @@ import {
   fetchSponsorships,
   fetchSystemConfig,
   fetchInitiatives,
+  fetchInitiativesSummary,
   createInitiativeApi,
   updateInitiativeApi,
   deleteInitiativeApi,
@@ -47,39 +48,12 @@ import {
   updateSponsorshipStatus,
 } from '../services/adminApi.js';
 import {
-  getStoredDonations,
-  saveStoredDonations,
-  STORAGE_KEY_DONATIONS,
-  EVENT_DONATIONS_UPDATED,
   EVENT_WHATSAPP_UPDATED,
   EVENT_INITIATIVES_UPDATED,
   DEFAULT_WHATSAPP_NUMBER,
 } from '../../donations/services/donationsStorage.js';
 
-const STORAGE_KEY_EVIDENCES = 'asisco_evidences_bank_v1';
-
-const getStoredEvidences = () => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_EVIDENCES);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // ignore
-  }
-  return [];
-};
-
-const saveStoredEvidences = (list) => {
-  try {
-    localStorage.setItem(STORAGE_KEY_EVIDENCES, JSON.stringify(list));
-  } catch {
-    // ignore
-  }
-};
-
-const maskDocument = (tipo = 'CC', num = '') => {
+export const maskDocument = (tipo = 'CC', num = '') => {
   const clean = String(num).trim();
   if (!clean) return `${tipo} —`;
   if (clean.length <= 4) return `${tipo} ${clean}`;
@@ -87,11 +61,9 @@ const maskDocument = (tipo = 'CC', num = '') => {
 };
 
 /**
- * Si una donación tiene tanto COMPROBANTE_PAGO como CERTIFICADO_TRIBUTARIO,
- * prioriza el registro CERTIFICADO_TRIBUTARIO (o el que ya esté firmado) para no duplicar filas
- * en la tabla administrativa de certificados del Revisor Fiscal.
+ * Deduplica certificados por donación priorizando el certificado tributario o el ya firmado.
  */
-const deduplicateCertificatesByDonation = (rawList = []) => {
+export const deduplicateCertificatesByDonation = (rawList = []) => {
   const byDonation = new Map();
   const withoutDonation = [];
 
@@ -118,7 +90,7 @@ const deduplicateCertificatesByDonation = (rawList = []) => {
   return [...Array.from(byDonation.values()), ...withoutDonation];
 };
 
-const normalizeCertificateRecord = (c) => {
+export const normalizeCertificateRecord = (c) => {
   if (c.donante && typeof c.donante === 'string' && c.documentoMasked) {
     return c;
   }
@@ -170,45 +142,13 @@ const normalizeCertificateRecord = (c) => {
   };
 };
 
-const deriveDonorsFromDonations = (donationList = []) => {
-  const map = new Map();
-  donationList.forEach((d) => {
-    const donor = d.donante || {};
-    const key = donor.numero_documento || d.donante_id || d.id;
-    if (key && !map.has(key)) {
-      map.set(key, {
-        id: d.donante_id || `donor-${d.id}`,
-        tipo_persona: donor.tipo_documento === 'NIT' ? 'JURIDICA' : 'NATURAL',
-        tipo_documento: donor.tipo_documento || 'CC',
-        numero_documento: donor.numero_documento || '',
-        nombre_razon_social: donor.nombre_razon_social || 'Donante ASISCO',
-        correo: donor.correo || '',
-        celular: donor.celular || '3100000000',
-        ciudad: donor.ciudad || 'Manizales',
-        createdAt: d.createdAt,
-      });
-    }
-  });
-  return Array.from(map.values());
-};
-
-const deriveSponsorshipsFromDonations = (donationList = []) => {
-  return donationList
-    .filter((d) => d.tipo === 'RECURRENTE_PADRINO')
-    .map((d) => ({
-      id: `spons-${d.id}`,
-      donante_id: d.donante_id,
-      cuota_mensual: d.monto || d.cuota_mensual || 50000,
-      dia_cobro: 15,
-      estado: d.estado_transaccion === 'RECHAZADA' ? 'CANCELADA' : 'ACTIVA',
-      createdAt: d.createdAt,
-      donante: d.donante,
-    }));
-};
-
 /**
- * Hook que encapsula toda la gestión de estado, enrutamiento y llamadas CRUD al backend
+ * Hook que encapsula la gestión de navegación, estado global ligero y acciones CRUD
  * del Panel Administrativo (/admin/*).
+ *
+ * En cumplimiento de F5 (R5), se retira la descarga masiva sin límite de las 7 tablas
+ * y la serialización completa en localStorage. Cada vista paginada gestiona su ciclo de vida
+ * de manera independiente a través de `usePaginatedResource`.
  */
 export const useAdminDashboard = () => {
   const location = useLocation();
@@ -216,16 +156,17 @@ export const useAdminDashboard = () => {
 
   const [donationCategoryTab, setDonationCategoryTab] = useState('monetarias');
 
-  const [donations, setDonations] = useState(() => getStoredDonations());
+  // Listas ligeras en memoria (sin caché localStorage masivo)
+  const [donations, setDonations] = useState([]);
   const [donors, setDonors] = useState([]);
   const [sponsorships, setSponsorships] = useState([]);
-  const [certificates, setCertificates] = useState(INITIAL_CERTIFICATES);
+  const [certificates, setCertificates] = useState([]);
   const [messages, setMessages] = useState([]);
-  const [evidences, setEvidences] = useState(() => getStoredEvidences());
-  const [isLoading, setIsLoading] = useState(true);
+  const [evidences, setEvidences] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
 
   const [selectedCertificate, setSelectedCertificate] = useState(
-    INITIAL_CERTIFICATES[0]
+    INITIAL_CERTIFICATES[0] || null
   );
   const [signersConfig, setSignersConfig] = useState(() =>
     getStoredSignersConfig()
@@ -265,38 +206,22 @@ export const useAdminDashboard = () => {
     return validIds.includes(segment) ? segment : 'inicio';
   }, [location.pathname]);
 
-  // Carga inicial y refresco desde ms-donations (PostgreSQL) o almacenamiento local
+  // Carga ligera exclusiva de configuraciones globales (firmantes, WhatsApp, resumen de iniciativas)
+  // Sin descarga masiva de las 7 colecciones completas (R5)
   const loadDashboardData = useCallback(async () => {
-    setIsLoading(true);
     try {
       const [
-        rawDonations,
-        rawDonors,
-        rawSponsorships,
-        rawCertificates,
-        rawMessages,
-        rawEvidences,
         rawSignersConfig,
         rawSystemConfig,
-        rawInitiatives,
+        rawInitiativesSummary,
       ] = await Promise.all([
-        fetchDonations().catch(() => null),
-        fetchDonors().catch(() => null),
-        fetchSponsorships().catch(() => null),
-        fetchCertificates().catch(() => null),
-        fetchMessages().catch(() => null),
-        fetchEvidences().catch(() => null),
         fetchSignersConfig().catch(() => null),
         fetchSystemConfig().catch(() => null),
-        fetchInitiatives().catch(() => null),
+        fetchInitiativesSummary().catch(() => null),
       ]);
 
       if (rawSystemConfig && rawSystemConfig.whatsapp_number) {
         setWhatsappNumber(rawSystemConfig.whatsapp_number);
-      }
-
-      if (Array.isArray(rawInitiatives)) {
-        setInitiatives(rawInitiatives);
       }
 
       if (rawSignersConfig && typeof rawSignersConfig === 'object') {
@@ -307,44 +232,8 @@ export const useAdminDashboard = () => {
         setSignersConfig(mappedConfig);
         setSignersConfigCache(mappedConfig);
       }
-
-      let currentDonationsList = [];
-      if (Array.isArray(rawDonations) && rawDonations.length > 0) {
-        currentDonationsList = rawDonations;
-        setDonations(rawDonations);
-        saveStoredDonations(rawDonations);
-      } else {
-        currentDonationsList = getStoredDonations();
-        setDonations(currentDonationsList);
-      }
-
-      if (Array.isArray(rawDonors) && rawDonors.length > 0) {
-        setDonors(rawDonors);
-      } else {
-        setDonors(deriveDonorsFromDonations(currentDonationsList));
-      }
-
-      if (Array.isArray(rawSponsorships) && rawSponsorships.length > 0) {
-        setSponsorships(rawSponsorships);
-      } else {
-        setSponsorships(deriveSponsorshipsFromDonations(currentDonationsList));
-      }
-
-      if (Array.isArray(rawCertificates) && rawCertificates.length > 0) {
-        const deduped = deduplicateCertificatesByDonation(rawCertificates);
-        setCertificates(deduped.map(normalizeCertificateRecord));
-      }
-
-      if (Array.isArray(rawMessages)) {
-        setMessages(rawMessages);
-      }
-
-      if (Array.isArray(rawEvidences)) {
-        setEvidences(rawEvidences);
-        saveStoredEvidences(rawEvidences);
-      }
-    } finally {
-      setIsLoading(false);
+    } catch {
+      // Ignorar errores transitorios de configuración global
     }
   }, []);
 
@@ -352,16 +241,8 @@ export const useAdminDashboard = () => {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  // Sincronización reactiva de donaciones (caché local del panel) y configuración institucional
+  // Sincronización reactiva de eventos institucionales
   useEffect(() => {
-    const handleDonationsUpdate = (e) => {
-      if (Array.isArray(e?.detail)) {
-        setDonations(e.detail);
-      } else {
-        setDonations(getStoredDonations());
-      }
-    };
-
     const handleWhatsAppUpdate = (e) => {
       if (e?.detail) {
         setWhatsappNumber(String(e.detail));
@@ -374,24 +255,15 @@ export const useAdminDashboard = () => {
       }
     };
 
-    const handleStorage = (e) => {
-      if (e.key === STORAGE_KEY_DONATIONS) {
-        setDonations(getStoredDonations());
-      }
-    };
-
-    window.addEventListener(EVENT_DONATIONS_UPDATED, handleDonationsUpdate);
     window.addEventListener(EVENT_WHATSAPP_UPDATED, handleWhatsAppUpdate);
     window.addEventListener(EVENT_SIGNERS_CONFIG_UPDATED, handleSignersUpdate);
-    window.addEventListener('storage', handleStorage);
 
     return () => {
-      window.removeEventListener(EVENT_DONATIONS_UPDATED, handleDonationsUpdate);
       window.removeEventListener(EVENT_WHATSAPP_UPDATED, handleWhatsAppUpdate);
       window.removeEventListener(EVENT_SIGNERS_CONFIG_UPDATED, handleSignersUpdate);
-      window.removeEventListener('storage', handleStorage);
     };
   }, []);
+
   const handleSidebarNavigation = (itemId, options = {}) => {
     if (options.tab) {
       setDonationCategoryTab(options.tab);
@@ -409,7 +281,7 @@ export const useAdminDashboard = () => {
     try {
       created = await createAdminDonation(apiPayload);
     } catch (err) {
-      console.warn('Backend offline, guardando donación localmente:', err);
+      console.warn('Backend offline o error al registrar donación:', err);
     }
 
     if (!created) {
@@ -441,15 +313,9 @@ export const useAdminDashboard = () => {
           ciudad: apiPayload.donor?.ciudad || '',
         },
       };
-    } else {
-      await loadDashboardData();
     }
 
-    setDonations((prev) => {
-      const next = [created, ...prev.filter((d) => d.id !== created.id)];
-      saveStoredDonations(next);
-      return next;
-    });
+    setDonations((prev) => [created, ...prev.filter((d) => d.id !== created.id)]);
 
     showToast(
       `Donación de ${
@@ -464,18 +330,13 @@ export const useAdminDashboard = () => {
     const id = donationItem.id;
     try {
       await updateDonation(id, { estado_transaccion: 'APROBADA' });
-      await loadDashboardData();
     } catch (err) {
       console.warn('Backend offline, aprobando localmente:', err);
     }
 
-    setDonations((prev) => {
-      const next = prev.map((d) =>
-        d.id === id ? { ...d, estado_transaccion: 'APROBADA' } : d
-      );
-      saveStoredDonations(next);
-      return next;
-    });
+    setDonations((prev) =>
+      prev.map((d) => (d.id === id ? { ...d, estado_transaccion: 'APROBADA' } : d))
+    );
 
     showToast(
       `Transacción ${
@@ -488,16 +349,14 @@ export const useAdminDashboard = () => {
     try {
       await updateInKindDeliveryStatus(donationId, nextStatus);
     } catch (err) {
-      console.warn('Backend offline, actualizando estado de entrega localmente:', err);
+      console.warn('Backend offline, actualizando estado de entrega:', err);
     }
 
-    setDonations((prev) => {
-      const next = prev.map((d) =>
+    setDonations((prev) =>
+      prev.map((d) =>
         d.id === donationId ? { ...d, estado_entrega: nextStatus } : d
-      );
-      saveStoredDonations(next);
-      return next;
-    });
+      )
+    );
 
     showToast(
       `Estado logístico de la donación en especie actualizado a ${nextStatus}.`
@@ -512,15 +371,10 @@ export const useAdminDashboard = () => {
     try {
       await deleteDonation(id);
     } catch (err) {
-      console.warn('Backend offline, eliminando localmente:', err);
+      console.warn('Backend offline, eliminando:', err);
     }
 
-    setDonations((prev) => {
-      const next = prev.filter((d) => d.id !== id);
-      saveStoredDonations(next);
-      return next;
-    });
-
+    setDonations((prev) => prev.filter((d) => d.id !== id));
     showToast(`Donación eliminada correctamente.`);
   };
 
@@ -538,7 +392,6 @@ export const useAdminDashboard = () => {
           `Donante ${donorPayload.nombre_razon_social} creado en la base de datos.`
         );
       }
-      await loadDashboardData();
     } catch (error) {
       showToast(error.message || 'Error al actualizar el donante.');
     }
@@ -548,7 +401,6 @@ export const useAdminDashboard = () => {
     try {
       await deleteDonor(donor.id);
       showToast(`Donante eliminado correctamente.`);
-      await loadDashboardData();
     } catch (error) {
       showToast(error.message || 'No se pudo eliminar el donante.');
     }
@@ -559,7 +411,6 @@ export const useAdminDashboard = () => {
     try {
       await updateSponsorshipStatus(sponsorshipId, nextStatus);
       showToast(`Estado de la suscripción actualizado a ${nextStatus}.`);
-      await loadDashboardData();
     } catch (error) {
       showToast(
         error.message || 'No se pudo actualizar el estado del apadrinamiento.'
@@ -574,7 +425,7 @@ export const useAdminDashboard = () => {
   };
 
   const handleOpenNewCertificate = () => {
-    const nextSequenceNumber = String(certificates.length + 1).padStart(3, '0');
+    const nextSequenceNumber = String(Date.now()).slice(-4);
     const currentYear = new Date().getFullYear();
     const consecutivoAsignar = `${nextSequenceNumber}-${currentYear}`;
     setSelectedCertificate({
@@ -617,28 +468,6 @@ export const useAdminDashboard = () => {
           firma_contador_imagen: firmaContadorImagen,
           url_archivo: encodedFirma,
         });
-        await loadDashboardData();
-      } else {
-        setCertificates((previous) =>
-          previous.map((item) =>
-            item.id === cert.id
-              ? {
-                  ...item,
-                  firmado_revisor_fiscal: true,
-                  firmado_por_contador: true,
-                  nombre_contador: nombreContador,
-                  cedula_contador: cedulaContador,
-                  tarjeta_profesional_contador: tpContador,
-                  firma_contador_imagen: firmaContadorImagen,
-                  fecha_firma: new Date().toISOString(),
-                  url_archivo: encodedFirma,
-                  estado: 'expedido',
-                  estadoLabel: 'Firmado RF',
-                  accionPrincipal: 'Ver / PDF',
-                }
-              : item
-          )
-        );
       }
       showToast(
         `Certificado ${
@@ -659,7 +488,6 @@ export const useAdminDashboard = () => {
     try {
       await deleteCertificate(cert.dbId);
       showToast(`Certificado eliminado correctamente.`);
-      await loadDashboardData();
     } catch (error) {
       showToast(error.message || 'No se pudo eliminar el certificado.');
     }
@@ -674,15 +502,8 @@ export const useAdminDashboard = () => {
     const firmaContadorImagen = signersConfig.revisorFiscal.firmaImagen;
 
     try {
-      const existingCertForDonation = updatedForm.donacion_id
-        ? certificates.find(
-            (c) => c.donacion_id === updatedForm.donacion_id && c.dbId
-          )
-        : null;
-      const targetDbId = updatedForm.dbId || existingCertForDonation?.dbId;
-
-      if (targetDbId) {
-        await signCertificate(targetDbId, {
+      if (updatedForm.dbId) {
+        await signCertificate(updatedForm.dbId, {
           nombre_contador: nombreContador,
           cedula_contador: cedulaContador,
           tarjeta_profesional_contador: tpContador,
@@ -690,7 +511,6 @@ export const useAdminDashboard = () => {
           firma_contador_imagen: firmaContadorImagen,
           url_archivo: encodedFirma,
         });
-        await loadDashboardData();
       } else if (updatedForm.donacion_id && updatedForm.donante_id) {
         await createCertificate({
           numero_consecutivo:
@@ -709,39 +529,6 @@ export const useAdminDashboard = () => {
           tarjeta_profesional: tpContador,
           firma_contador_imagen: firmaContadorImagen,
           url_archivo: encodedFirma,
-        });
-        await loadDashboardData();
-      } else {
-        setCertificates((previous) => {
-          const exists = previous.some((item) => item.id === updatedForm.id);
-          const updatedRecord = {
-            ...updatedForm,
-            numero: updatedForm.consecutivoAsignar,
-            numero_consecutivo: updatedForm.consecutivoAsignar,
-            documentoMasked: maskDocument(
-              updatedForm.tipoDocumento,
-              updatedForm.documentoCompleto
-            ),
-            valorOBienes:
-              updatedForm.tipo === 'Especie' && updatedForm.descripcionBienes
-                ? updatedForm.descripcionBienes
-                : formatCopCurrency(updatedForm.valorNumerico),
-            firmado_revisor_fiscal: true,
-            firmado_por_contador: true,
-            nombre_contador: nombreContador,
-            cedula_contador: cedulaContador,
-            tarjeta_profesional_contador: tpContador,
-            firma_contador_imagen: firmaContadorImagen,
-            fecha_firma: new Date().toISOString(),
-            url_archivo: encodedFirma,
-            estado: 'expedido',
-            estadoLabel: 'Firmado RF',
-            accionPrincipal: 'Ver / PDF',
-          };
-          if (!exists) return [updatedRecord, ...previous];
-          return previous.map((item) =>
-            item.id === updatedForm.id ? { ...item, ...updatedRecord } : item
-          );
         });
       }
       navigate('/admin/certificados');
@@ -762,17 +549,7 @@ export const useAdminDashboard = () => {
   };
 
   const handleIssueFromDonorRow = (donationRow) => {
-    const existingCert = donationRow.donacion_id
-      ? certificates.find((c) => c.donacion_id === donationRow.donacion_id)
-      : null;
-
-    if (existingCert) {
-      setSelectedCertificate(existingCert);
-      navigate('/admin/certificados/emitir');
-      return;
-    }
-
-    const nextSequenceNumber = String(certificates.length + 1).padStart(3, '0');
+    const nextSequenceNumber = String(Date.now()).slice(-4);
     const currentYear = new Date().getFullYear();
     const consecutivoAsignar =
       donationRow.numero_consecutivo || `${nextSequenceNumber}-${currentYear}`;
@@ -819,15 +596,10 @@ export const useAdminDashboard = () => {
     navigate('/admin/certificados/emitir');
   };
 
-  // --- CRUD de Banco de Evidencias (Evidence & EvidencePhoto) ---
+  // --- CRUD de Banco de Evidencias ---
   const handleCreateEvidence = async (evidencePayload) => {
     try {
       const created = await createEvidence(evidencePayload);
-      setEvidences((prev) => {
-        const next = [created, ...prev.filter((ev) => ev.id !== created.id)];
-        saveStoredEvidences(next);
-        return next;
-      });
       showToast('Evidencia guardada exitosamente en la base de datos.');
       return created;
     } catch (error) {
@@ -841,11 +613,6 @@ export const useAdminDashboard = () => {
   const handleUpdateEvidence = async (evidenceId, updatePayload) => {
     try {
       const updated = await updateEvidence(evidenceId, updatePayload);
-      setEvidences((prev) => {
-        const next = prev.map((ev) => (ev.id === evidenceId ? updated : ev));
-        saveStoredEvidences(next);
-        return next;
-      });
       showToast(`Evidencia actualizada en la base de datos.`);
       return updated;
     } catch (error) {
@@ -857,11 +624,6 @@ export const useAdminDashboard = () => {
   const handleDeleteEvidence = async (evidenceId) => {
     try {
       await deleteEvidence(evidenceId);
-      setEvidences((prev) => {
-        const next = prev.filter((ev) => ev.id !== evidenceId);
-        saveStoredEvidences(next);
-        return next;
-      });
       showToast(`Evidencia eliminada de la base de datos.`);
     } catch (error) {
       showToast(error.message || 'No se pudo eliminar la evidencia.');
@@ -881,7 +643,6 @@ export const useAdminDashboard = () => {
       };
       if (apiBody.donante_id) {
         await createContributorMessage(apiBody);
-        await loadDashboardData();
       }
       setContactModalDonor(null);
       showToast(
@@ -900,7 +661,6 @@ export const useAdminDashboard = () => {
         nextStatus === 'ENVIADO' ? new Date().toISOString() : undefined
       );
       showToast(`Estado del mensaje actualizado a ${nextStatus}.`);
-      await loadDashboardData();
     } catch (error) {
       showToast(error.message || 'No se pudo actualizar el estado del mensaje.');
     }
@@ -910,13 +670,12 @@ export const useAdminDashboard = () => {
     try {
       await deleteContributorMessage(messageId);
       showToast(`Mensaje eliminado de la bitácora.`);
-      await loadDashboardData();
     } catch (error) {
       showToast(error.message || 'No se pudo eliminar el mensaje.');
     }
   };
 
-  // --- Configuración institucional (persistente únicamente en PostgreSQL) ---
+  // --- Configuración institucional ---
   const handleSaveSignersConfig = async (updatedConfig) => {
     try {
       await saveSignersConfigApi({
@@ -961,13 +720,7 @@ export const useAdminDashboard = () => {
     }
   };
 
-  // --- Iniciativas de recaudo (tabla FundraisingInitiative en PostgreSQL) ---
-  const reloadInitiatives = async () => {
-    const list = await fetchInitiatives();
-    if (Array.isArray(list)) setInitiatives(list);
-    window.dispatchEvent(new CustomEvent(EVENT_INITIATIVES_UPDATED));
-  };
-
+  // --- Iniciativas de recaudo ---
   const handleSaveInitiative = async (payload, initiativeId = null) => {
     try {
       const { estado, ...fields } = payload;
@@ -981,7 +734,7 @@ export const useAdminDashboard = () => {
         }
         showToast('Iniciativa creada correctamente.');
       }
-      await reloadInitiatives();
+      window.dispatchEvent(new CustomEvent(EVENT_INITIATIVES_UPDATED));
       return true;
     } catch (err) {
       showToast(err.message || 'No se pudo guardar la iniciativa.');
@@ -993,7 +746,7 @@ export const useAdminDashboard = () => {
     try {
       await updateInitiativeApi(initiativeId, { estado });
       showToast(`Iniciativa marcada como ${estado.toLowerCase()}.`);
-      await reloadInitiatives();
+      window.dispatchEvent(new CustomEvent(EVENT_INITIATIVES_UPDATED));
     } catch (err) {
       showToast(err.message || 'No se pudo cambiar el estado de la iniciativa.');
     }
@@ -1003,11 +756,12 @@ export const useAdminDashboard = () => {
     try {
       await deleteInitiativeApi(initiativeId);
       showToast('Iniciativa eliminada.');
-      await reloadInitiatives();
+      window.dispatchEvent(new CustomEvent(EVENT_INITIATIVES_UPDATED));
     } catch (err) {
       showToast(err.message || 'No se pudo eliminar la iniciativa.');
     }
   };
+
   const handleGenerateAnnualPadrinos = () => {
     showToast(
       'Lote de certificados anuales de padrinos preparado para revisión fiscal.'
@@ -1071,3 +825,5 @@ export const useAdminDashboard = () => {
     handleGenerateAnnualPadrinos,
   };
 };
+
+export default useAdminDashboard;

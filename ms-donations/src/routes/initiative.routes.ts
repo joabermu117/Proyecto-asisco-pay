@@ -23,6 +23,15 @@ initiativeRouter.get('/', (req, res, next) =>
 initiativeRouter.get('/summary', (req, res, next) =>
   initiativeController.getActiveSummary(req, res, next)
 );
+
+/**
+ * GET /api/initiatives/stats
+ * Resumen y estadísticas agregadas de iniciativas.
+ * Debe declararse antes de '/:id'.
+ */
+initiativeRouter.get('/stats', (req, res, next) =>
+  initiativeController.getStats(req, res, next)
+);
 /**
  * POST /api/initiatives
  * Creates a new fundraising campaign.

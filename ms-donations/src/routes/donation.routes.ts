@@ -84,6 +84,15 @@ donationRouter.get('/reference/:reference', (req, res, next) =>
 );
 
 /**
+ * GET /api/donations/stats
+ * Retrieves aggregated donation financial and distribution statistics.
+ * Note: Declared BEFORE /:id to prevent routing collisions.
+ */
+donationRouter.get('/stats', (req, res, next) =>
+  donationController.getStats(req, res, next)
+);
+
+/**
  * GET /api/donations/:id
  * Retrieves donation details by primary key UUID.
  * [SOLO AUTENTICACIÓN ACTIVA - SIN ROL ADMIN]: Basta con estar autenticado para consultar una donación individual.

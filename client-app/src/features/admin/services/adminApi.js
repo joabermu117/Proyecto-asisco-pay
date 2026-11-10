@@ -15,11 +15,28 @@ function getStoredAuthToken() {
 }
 
 /**
- * Ejecuta una petición HTTP contra el backend ms-donations.
- * Adjunta automáticamente el header Authorization Bearer cuando el usuario tiene sesión activa
- * para soportar la validación de roles (ROLE_ADMIN / ROLE_REVISOR_FISCAL) en ms-donations.
+ * Normaliza el endpoint asegurando que no se duplique el prefijo /api
+ * cuando DEFAULT_API_BASE o FALLBACK_API_BASE ya lo incluyen.
  */
-async function adminApiRequest(path, options = {}) {
+function normalizeEndpoint(endpoint = '') {
+  if (typeof endpoint !== 'string') return '';
+  const trimmed = endpoint.trim();
+  if (trimmed.startsWith('/api/')) {
+    return trimmed.replace(/^\/api/, '');
+  }
+  if (trimmed === '/api') {
+    return '';
+  }
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+}
+
+/**
+ * Ejecuta una petición HTTP contra el backend ms-donations retornando el payload JSON completo.
+ * Adjunta automáticamente el header Authorization Bearer cuando el usuario tiene sesión activa.
+ * Soporta cancelación vía AbortController (options.signal) sin reintentos erróneos en fallback.
+ */
+async function performRequest(endpoint, options = {}) {
+  const normalizedPath = normalizeEndpoint(endpoint);
   const token = options.token || getStoredAuthToken();
   const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
@@ -34,7 +51,7 @@ async function adminApiRequest(path, options = {}) {
 
   let response;
   try {
-    response = await fetch(`${DEFAULT_API_BASE}${path}`, fetchConfig);
+    response = await fetch(`${DEFAULT_API_BASE}${normalizedPath}`, fetchConfig);
     const contentType = response.headers.get('content-type') || '';
 
     if (
@@ -42,11 +59,16 @@ async function adminApiRequest(path, options = {}) {
       response.ok &&
       contentType.includes('text/html')
     ) {
-      response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
+      response = await fetch(`${FALLBACK_API_BASE}${normalizedPath}`, fetchConfig);
     }
   } catch (networkErr) {
+    // Si la petición fue abortada intencionalmente por AbortController, propagar inmediatamente
+    if (options.signal?.aborted || networkErr?.name === 'AbortError') {
+      throw networkErr;
+    }
+
     if (DEFAULT_API_BASE === '/api') {
-      response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
+      response = await fetch(`${FALLBACK_API_BASE}${normalizedPath}`, fetchConfig);
     } else {
       throw networkErr;
     }
@@ -71,16 +93,44 @@ async function adminApiRequest(path, options = {}) {
     throw error;
   }
 
+  return json;
+}
+
+/**
+ * Ejecuta una petición HTTP y devuelve únicamente el cuerpo `data` (comportamiento legado).
+ */
+export async function adminApiRequest(path, options = {}) {
+  const json = await performRequest(path, options);
   return json?.data ?? json;
 }
 
+/**
+ * Ejecuta una petición HTTP contra ms-donations y retorna `{ data, meta }`.
+ * Cuando el backend responde `{ success: true, data: [...], meta: { pagination: ... } }`,
+ * devuelve `{ data: res.data, meta: res.meta }`.
+ */
+export async function adminApiRequestWithMeta(endpoint, options = {}) {
+  const json = await performRequest(endpoint, options);
+  return {
+    data: json?.data ?? json,
+    meta: json?.meta || null,
+  };
+}
+
+/**
+ * Construye query strings a partir de un objeto de parámetros ignorando claves reservadas.
+ */
 function buildQueryString(params = {}) {
   const searchParams = new URLSearchParams();
+  const ignoredKeys = new Set(['signal', 'token', 'headers']);
+
   Object.entries(params).forEach(([key, val]) => {
+    if (ignoredKeys.has(key)) return;
     if (val !== undefined && val !== null && String(val).trim() !== '') {
       searchParams.set(key, String(val).trim());
     }
   });
+
   const qs = searchParams.toString();
   return qs ? `?${qs}` : '';
 }
@@ -92,6 +142,24 @@ function buildQueryString(params = {}) {
 export async function fetchDonors(filters = {}) {
   return adminApiRequest(`/donors${buildQueryString(filters)}`, {
     method: 'GET',
+  });
+}
+
+export async function fetchDonorsPage(params = {}, options = {}) {
+  const signal = options.signal || params.signal;
+  return adminApiRequestWithMeta(`/donors${buildQueryString(params)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export async function fetchDonorsStats(filters = {}, options = {}) {
+  const signal = options.signal || filters.signal;
+  return adminApiRequestWithMeta(`/donors/stats${buildQueryString(filters)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -128,6 +196,24 @@ export async function deleteDonor(id) {
 export async function fetchDonations(filters = {}) {
   return adminApiRequest(`/donations${buildQueryString(filters)}`, {
     method: 'GET',
+  });
+}
+
+export async function fetchDonationsPage(params = {}, options = {}) {
+  const signal = options.signal || params.signal;
+  return adminApiRequestWithMeta(`/donations${buildQueryString(params)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export async function fetchDonationsStats(filters = {}, options = {}) {
+  const signal = options.signal || filters.signal;
+  return adminApiRequestWithMeta(`/donations/stats${buildQueryString(filters)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -184,6 +270,24 @@ export async function fetchSponsorships(filters = {}) {
   });
 }
 
+export async function fetchSponsorshipsPage(params = {}, options = {}) {
+  const signal = options.signal || params.signal;
+  return adminApiRequestWithMeta(`/sponsorships${buildQueryString(params)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export async function fetchSponsorshipsStats(filters = {}, options = {}) {
+  const signal = options.signal || filters.signal;
+  return adminApiRequestWithMeta(`/sponsorships/stats${buildQueryString(filters)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
+  });
+}
+
 export async function fetchSponsorshipById(id) {
   return adminApiRequest(`/sponsorships/${encodeURIComponent(id)}`, {
     method: 'GET',
@@ -234,6 +338,24 @@ export async function fetchCertificates(filters = {}) {
   });
 }
 
+export async function fetchCertificatesPage(params = {}, options = {}) {
+  const signal = options.signal || params.signal;
+  return adminApiRequestWithMeta(`/certificates${buildQueryString(params)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export async function fetchCertificatesStats(filters = {}, options = {}) {
+  const signal = options.signal || filters.signal;
+  return adminApiRequestWithMeta(`/certificates/stats${buildQueryString(filters)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
+  });
+}
+
 export async function createCertificate(payload) {
   return adminApiRequest('/certificates', {
     method: 'POST',
@@ -268,6 +390,24 @@ export async function deleteCertificate(id) {
 export async function fetchMessages(filters = {}) {
   return adminApiRequest(`/messages${buildQueryString(filters)}`, {
     method: 'GET',
+  });
+}
+
+export async function fetchMessagesPage(params = {}, options = {}) {
+  const signal = options.signal || params.signal;
+  return adminApiRequestWithMeta(`/contributor-messages${buildQueryString(params)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export async function fetchMessagesStats(filters = {}, options = {}) {
+  const signal = options.signal || filters.signal;
+  return adminApiRequestWithMeta(`/contributor-messages/stats${buildQueryString(filters)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -308,6 +448,24 @@ export async function deleteContributorMessage(id) {
 export async function fetchEvidences(filters = {}) {
   return adminApiRequest(`/evidences${buildQueryString(filters)}`, {
     method: 'GET',
+  });
+}
+
+export async function fetchEvidencesPage(params = {}, options = {}) {
+  const signal = options.signal || params.signal;
+  return adminApiRequestWithMeta(`/evidences${buildQueryString(params)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export async function fetchEvidencesStats(filters = {}, options = {}) {
+  const signal = options.signal || filters.signal;
+  return adminApiRequestWithMeta(`/evidences/stats${buildQueryString(filters)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -372,6 +530,24 @@ export async function fetchInitiatives(filters = {}) {
   });
 }
 
+export async function fetchInitiativesPage(params = {}, options = {}) {
+  const signal = options.signal || params.signal;
+  return adminApiRequestWithMeta(`/initiatives${buildQueryString(params)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export async function fetchInitiativesStats(filters = {}, options = {}) {
+  const signal = options.signal || filters.signal;
+  return adminApiRequestWithMeta(`/initiatives/stats${buildQueryString(filters)}`, {
+    method: 'GET',
+    ...options,
+    ...(signal ? { signal } : {}),
+  });
+}
+
 /**
  * Resumen público agregado en el backend (PostgreSQL) de las iniciativas ACTIVAS:
  * meta total, total recaudado y porcentaje de avance.
@@ -401,3 +577,13 @@ export async function deleteInitiativeApi(id) {
     method: 'DELETE',
   });
 }
+
+// Aliases de compatibilidad
+export const fetchAdminDonations = fetchDonations;
+export const fetchAdminDonors = fetchDonors;
+export const fetchAdminSponsorships = fetchSponsorships;
+export const fetchAdminCertificates = fetchCertificates;
+export const fetchAdminMessages = fetchMessages;
+export const fetchAdminEvidences = fetchEvidences;
+export const fetchAdminInitiatives = fetchInitiatives;
+
