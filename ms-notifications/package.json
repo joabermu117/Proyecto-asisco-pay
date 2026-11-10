@@ -1,7 +1,7 @@
 {
   "name": "ms-notifications",
   "version": "1.0.0",
-  "description": "Microservicio de notificaciones multicanal para el ecosistema Asisco Up",
+  "description": "Microservicio de notificaciones multicanal (React Email + WebSockets) para el ecosistema Asisco Up",
   "main": "dist/index.js",
   "type": "module",
   "scripts": {
@@ -14,7 +14,8 @@
   "keywords": [
     "notifications",
     "email",
-    "fcm",
+    "websockets",
+    "socket.io",
     "resend",
     "asisco"
   ],
@@ -26,9 +27,9 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.0.1",
-    "firebase-admin": "^13.1.0",
     "react": "^19.0.0",
-    "resend": "^4.1.2"
+    "resend": "^4.1.2",
+    "socket.io": "^4.8.1"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

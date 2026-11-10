@@ -10,12 +10,29 @@ import {
 } from '../dtos/evidence.dto.js';
 import { createSuccessResponse } from '../dtos/common.dto.js';
 import { BadRequestError, ValidationError, type ErrorDetail } from '../utils/errors.js';
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 export class EvidenceController {
   constructor(private readonly service: EvidenceService = evidenceService) {}
 
+  private extractFilter(req: Request): EvidenceFilterDTO {
+    const filter: EvidenceFilterDTO = {};
+    if (
+      typeof req.query['reporte_impacto_id'] === 'string' &&
+      req.query['reporte_impacto_id'].trim()
+    ) {
+      filter.reporte_impacto_id = req.query['reporte_impacto_id'].trim();
+    }
+    if (typeof req.query['search'] === 'string' && req.query['search'].trim()) {
+      filter.search = req.query['search'].trim();
+    }
+    return filter;
+  }
+
   /**
-   * Lists evidences with optional filtering by impact report ID (?reporte_impacto_id=...) or search (?search=...).
+   * Lists evidences with optional filtering by impact report ID (?reporte_impacto_id=...), search (?search=...), or pagination (?page=...&limit=...).
+   * Opt-in pagination: returns { data, meta: { pagination } } when page/limit are provided,
+   * otherwise returns full collection array inside data.
    */
   public listEvidences = async (
     req: Request,
@@ -23,19 +40,35 @@ export class EvidenceController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const filter: EvidenceFilterDTO = {};
-      if (
-        typeof req.query['reporte_impacto_id'] === 'string' &&
-        req.query['reporte_impacto_id'].trim()
-      ) {
-        filter.reporte_impacto_id = req.query['reporte_impacto_id'].trim();
-      }
-      if (typeof req.query['search'] === 'string' && req.query['search'].trim()) {
-        filter.search = req.query['search'].trim();
-      }
+      const filter = this.extractFilter(req);
+      const pagination = parsePagination(req.query);
+      const result = await this.service.getAllEvidences(filter, pagination);
 
-      const evidences = await this.service.getAllEvidences(filter);
-      res.status(200).json(createSuccessResponse(evidences));
+      if (pagination.isPaginated && 'total' in result) {
+        const meta = buildPaginationMeta(result.total, pagination.page, pagination.limit);
+        res.status(200).json(createSuccessResponse(result.data, { pagination: meta }));
+      } else {
+        const list = Array.isArray(result) ? result : result.data;
+        res.status(200).json(createSuccessResponse(list));
+      }
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * GET /api/evidences/stats
+   * Aggregates total evidences and associated photos.
+   */
+  public getStats = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const filter = this.extractFilter(req);
+      const stats = await this.service.getEvidencesStats(filter);
+      res.status(200).json(createSuccessResponse(stats));
     } catch (err) {
       next(err);
     }

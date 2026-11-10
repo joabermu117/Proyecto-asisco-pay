@@ -5,9 +5,31 @@ import { assertValidCreateSponsorshipDTO } from '../dtos/sponsorship.dto.js';
 import { createSuccessResponse } from '../dtos/common.dto.js';
 import { BadRequestError, ValidationError } from '../utils/errors.js';
 import { EstadoSuscripcion } from '../generated/prisma/client.js';
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
+import type { SponsorshipFilter } from '../services/sponsorship.service.js';
 
 export class SponsorshipController {
   constructor(private readonly service: SponsorshipService = sponsorshipService) {}
+
+  private extractFilter(req: Request): SponsorshipFilter {
+    let estadoFilter: EstadoSuscripcion | undefined = undefined;
+    if (typeof req.query['estado'] === 'string') {
+      const upperEstado = req.query['estado'].trim().toUpperCase();
+      if (Object.values(EstadoSuscripcion).includes(upperEstado as EstadoSuscripcion)) {
+        estadoFilter = upperEstado as EstadoSuscripcion;
+      }
+    }
+
+    const donanteId =
+      typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()
+        ? req.query['donante_id'].trim()
+        : undefined;
+
+    return {
+      ...(estadoFilter ? { estado: estadoFilter } : {}),
+      ...(donanteId ? { donante_id: donanteId } : {}),
+    };
+  }
 
   /**
    * Registers a new Plan Padrino recurring sponsorship.
@@ -28,7 +50,9 @@ export class SponsorshipController {
   };
 
   /**
-   * Lists sponsorships with optional query filtering (?estado=ACTIVA&donante_id=...).
+   * Lists sponsorships with optional query filtering (?estado=ACTIVA&donante_id=...&page=...&limit=...).
+   * Opt-in pagination: returns { data, meta: { pagination } } when page/limit are provided,
+   * otherwise returns full array inside data.
    */
   public listSponsorships = async (
     req: Request,
@@ -36,24 +60,35 @@ export class SponsorshipController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      let estadoFilter: EstadoSuscripcion | undefined = undefined;
-      if (typeof req.query['estado'] === 'string') {
-        const upperEstado = req.query['estado'].trim().toUpperCase();
-        if (Object.values(EstadoSuscripcion).includes(upperEstado as EstadoSuscripcion)) {
-          estadoFilter = upperEstado as EstadoSuscripcion;
-        }
+      const filter = this.extractFilter(req);
+      const pagination = parsePagination(req.query);
+      const result = await this.service.getAllSponsorships(filter, pagination);
+
+      if (pagination.isPaginated && 'total' in result) {
+        const meta = buildPaginationMeta(result.total, pagination.page, pagination.limit);
+        res.status(200).json(createSuccessResponse(result.data, { pagination: meta }));
+      } else {
+        const list = Array.isArray(result) ? result : result.data;
+        res.status(200).json(createSuccessResponse(list));
       }
+    } catch (err) {
+      next(err);
+    }
+  };
 
-      const donanteId =
-        typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()
-          ? req.query['donante_id'].trim()
-          : undefined;
-
-      const sponsorships = await this.service.getAllSponsorships({
-        ...(estadoFilter ? { estado: estadoFilter } : {}),
-        ...(donanteId ? { donante_id: donanteId } : {}),
-      });
-      res.status(200).json(createSuccessResponse(sponsorships));
+  /**
+   * GET /api/sponsorships/stats
+   * Aggregates active sponsorship counts and monthly recurring sums.
+   */
+  public getStats = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const filter = this.extractFilter(req);
+      const stats = await this.service.getSponsorshipsStats(filter);
+      res.status(200).json(createSuccessResponse(stats));
     } catch (err) {
       next(err);
     }

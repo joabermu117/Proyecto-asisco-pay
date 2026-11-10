@@ -11,6 +11,7 @@ import {
 import { createSuccessResponse } from '../dtos/common.dto.js';
 import { BadRequestError, ValidationError, type ErrorDetail } from '../utils/errors.js';
 import { TipoCertificado } from '../generated/prisma/client.js';
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 export class CertificateController {
   constructor(private readonly service: CertificateService = certificateService) {}
@@ -50,9 +51,38 @@ export class CertificateController {
     }
   };
 
+  private extractFilter(req: Request): CertificateFilterDTO & { deduplicar?: boolean | undefined } {
+    const filter: CertificateFilterDTO & { deduplicar?: boolean | undefined } = {};
+
+    if (typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()) {
+      filter.donante_id = req.query['donante_id'].trim();
+    }
+    if (typeof req.query['donacion_id'] === 'string' && req.query['donacion_id'].trim()) {
+      filter.donacion_id = req.query['donacion_id'].trim();
+    }
+    if (typeof req.query['tipo_certificado'] === 'string') {
+      const upperType = req.query['tipo_certificado'].trim().toUpperCase();
+      if (Object.values(TipoCertificado).includes(upperType as TipoCertificado)) {
+        filter.tipo_certificado = upperType as TipoCertificado;
+      }
+    }
+    if (typeof req.query['firmado_por_contador'] === 'string') {
+      const rawFirmado = req.query['firmado_por_contador'].trim().toLowerCase();
+      if (rawFirmado === 'true') filter.firmado_por_contador = true;
+      if (rawFirmado === 'false') filter.firmado_por_contador = false;
+    }
+    if (req.query['deduplicar'] === 'true' || (req.query['deduplicar'] as unknown) === true) {
+      filter.deduplicar = true;
+    }
+
+    return filter;
+  }
+
   /**
    * Lists donation certificates with optional query filtering
-   * (?donante_id=...&donacion_id=...&tipo_certificado=...&firmado_por_contador=...).
+   * (?donante_id=...&donacion_id=...&tipo_certificado=...&firmado_por_contador=...&deduplicar=true&page=...&limit=...).
+   * Opt-in pagination: returns { data, meta: { pagination } } when page/limit are provided,
+   * otherwise returns full collection array inside data.
    */
   public listCertificates = async (
     req: Request,
@@ -60,28 +90,35 @@ export class CertificateController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const filter: CertificateFilterDTO = {};
+      const filter = this.extractFilter(req);
+      const pagination = parsePagination(req.query);
+      const result = await this.service.getAllCertificates(filter, pagination);
 
-      if (typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()) {
-        filter.donante_id = req.query['donante_id'].trim();
+      if (pagination.isPaginated && 'total' in result) {
+        const meta = buildPaginationMeta(result.total, pagination.page, pagination.limit);
+        res.status(200).json(createSuccessResponse(result.data, { pagination: meta }));
+      } else {
+        const list = Array.isArray(result) ? result : result.data;
+        res.status(200).json(createSuccessResponse(list));
       }
-      if (typeof req.query['donacion_id'] === 'string' && req.query['donacion_id'].trim()) {
-        filter.donacion_id = req.query['donacion_id'].trim();
-      }
-      if (typeof req.query['tipo_certificado'] === 'string') {
-        const upperType = req.query['tipo_certificado'].trim().toUpperCase();
-        if (Object.values(TipoCertificado).includes(upperType as TipoCertificado)) {
-          filter.tipo_certificado = upperType as TipoCertificado;
-        }
-      }
-      if (typeof req.query['firmado_por_contador'] === 'string') {
-        const rawFirmado = req.query['firmado_por_contador'].trim().toLowerCase();
-        if (rawFirmado === 'true') filter.firmado_por_contador = true;
-        if (rawFirmado === 'false') filter.firmado_por_contador = false;
-      }
+    } catch (err) {
+      next(err);
+    }
+  };
 
-      const certificates = await this.service.getAllCertificates(filter);
-      res.status(200).json(createSuccessResponse(certificates));
+  /**
+   * GET /api/certificates/stats
+   * Aggregates certificates metrics by signed status and type.
+   */
+  public getStats = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const filter = this.extractFilter(req);
+      const stats = await this.service.getCertificatesStats(filter);
+      res.status(200).json(createSuccessResponse(stats));
     } catch (err) {
       next(err);
     }

@@ -30,6 +30,25 @@ import {
 import { getAdminRoles, hasAnyRole } from '../config/roles.js';
 import type { SecurityUser } from './security.service.js';
 import type { UpdateMySponsorshipDto } from '../dtos/auth.dto.js';
+import type { ParsedPagination } from '../utils/pagination.js';
+
+export interface SponsorshipFilter {
+  estado?: EstadoSuscripcion | undefined;
+  donante_id?: string | undefined;
+}
+
+export interface SponsorshipStats {
+  total: number;
+  activas: number;
+  pausadas: number;
+  canceladas: number;
+  por_estado: {
+    ACTIVA: number;
+    PAUSADA: number;
+    CANCELADA: number;
+  };
+  recaudo_mensual_estimado: number;
+}
 
 export interface SponsorshipWithRelations extends Sponsorship {
   donante?: Donor | undefined;
@@ -252,11 +271,12 @@ export class SponsorshipService {
 
   /**
    * Lists sponsorships with optional filtering by status and donor ID.
+   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
    */
-  public async getAllSponsorships(filter?: {
-    estado?: EstadoSuscripcion | undefined;
-    donante_id?: string | undefined;
-  }): Promise<SponsorshipWithRelations[]> {
+  public async getAllSponsorships(
+    filter?: SponsorshipFilter,
+    pagination?: ParsedPagination
+  ): Promise<{ data: SponsorshipWithRelations[]; total: number } | SponsorshipWithRelations[]> {
     const where: Prisma.SponsorshipWhereInput = {};
 
     if (filter?.estado) {
@@ -264,6 +284,27 @@ export class SponsorshipService {
     }
     if (filter?.donante_id) {
       where.donante_id = filter.donante_id;
+    }
+
+    if (pagination?.isPaginated) {
+      const [list, total] = await Promise.all([
+        this.db.sponsorship.findMany({
+          where,
+          include: {
+            donante: true,
+            donations: {
+              orderBy: { createdAt: 'desc' },
+              take: 12,
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: pagination.skip,
+          take: pagination.take,
+        }),
+        this.db.sponsorship.count({ where }),
+      ]);
+
+      return { data: list.map((sub) => enrichSponsorshipRecord(sub)), total };
     }
 
     const list = await this.db.sponsorship.findMany({
@@ -279,6 +320,59 @@ export class SponsorshipService {
     });
 
     return list.map((sub) => enrichSponsorshipRecord(sub));
+  }
+
+  /**
+   * Aggregates active sponsorship counts and monthly recurring sums.
+   */
+  public async getSponsorshipsStats(filter?: SponsorshipFilter): Promise<SponsorshipStats> {
+    const where: Prisma.SponsorshipWhereInput = {};
+
+    if (filter?.estado) {
+      where.estado = filter.estado;
+    }
+    if (filter?.donante_id) {
+      where.donante_id = filter.donante_id;
+    }
+
+    const [total, grouped, activeSum] = await Promise.all([
+      this.db.sponsorship.count({ where }),
+      this.db.sponsorship.groupBy({
+        by: ['estado'],
+        where,
+        _count: { id: true },
+      }),
+      this.db.sponsorship.aggregate({
+        where: {
+          ...where,
+          estado: EstadoSuscripcion.ACTIVA,
+        },
+        _sum: { cuota_mensual: true },
+      }),
+    ]);
+
+    let activas = 0;
+    let pausadas = 0;
+    let canceladas = 0;
+
+    for (const g of grouped) {
+      if (g.estado === EstadoSuscripcion.ACTIVA) activas = g._count.id;
+      if (g.estado === EstadoSuscripcion.PAUSADA) pausadas = g._count.id;
+      if (g.estado === EstadoSuscripcion.CANCELADA) canceladas = g._count.id;
+    }
+
+    return {
+      total,
+      activas,
+      pausadas,
+      canceladas,
+      por_estado: {
+        ACTIVA: activas,
+        PAUSADA: pausadas,
+        CANCELADA: canceladas,
+      },
+      recaudo_mensual_estimado: Number(activeSum._sum.cuota_mensual ?? 0),
+    };
   }
 
   /**

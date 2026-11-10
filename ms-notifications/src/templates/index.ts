@@ -6,6 +6,9 @@ import { DonationThankYouEmail } from './emails/DonationThankYouEmail.js';
 import { PaymentReceiptEmail } from './emails/PaymentReceiptEmail.js';
 import { TaxCertificateEmail } from './emails/TaxCertificateEmail.js';
 import { ImpactReportEmail } from './emails/ImpactReportEmail.js';
+import { PedagogicalAssessmentEmail } from './emails/PedagogicalAssessmentEmail.js';
+import { StudentAchievementEmail } from './emails/StudentAchievementEmail.js';
+import { SupportAlertEmail } from './emails/SupportAlertEmail.js';
 
 export async function renderEmailTemplate(
   template: EmailTemplateType,
@@ -57,9 +60,56 @@ export async function renderEmailTemplate(
       });
       break;
 
+    case 'PEDAGOGICAL_ASSESSMENT':
+      element = React.createElement(PedagogicalAssessmentEmail, {
+        acudienteNombre: context.acudienteNombre || context.donorName,
+        estudianteNombre: context.estudianteNombre,
+        estudianteEdad: context.estudianteEdad,
+        estudianteDiagnostico: context.estudianteDiagnostico,
+        nivelApoyo: context.nivelApoyo,
+        tituloNivel: context.tituloNivel,
+        promedioGlobal: context.promedioGlobal,
+        porcentajeGlobal: context.porcentajeGlobal,
+        recomendacionesProfesionales: context.recomendacionesProfesionales,
+        pautasRecomendadas: context.pautasRecomendadas,
+        banderasRojas: context.banderasRojas,
+      });
+      break;
+
+    case 'STUDENT_ACHIEVEMENT':
+      element = React.createElement(StudentAchievementEmail, {
+        acudienteNombre: context.acudienteNombre || context.donorName,
+        estudianteNombre: context.estudianteNombre,
+        tituloLogro: context.tituloLogro,
+        descripcionLogro: context.descripcionLogro,
+        areaPedagogica: context.areaPedagogica,
+        fecha: context.fecha,
+        nota: context.nota,
+        estado: context.estado,
+        mensajeTallerista: context.mensajeTallerista,
+      });
+      break;
+
+    case 'SUPPORT_ALERT':
+      element = React.createElement(SupportAlertEmail, {
+        tipoAlerta: context.tipoAlerta,
+        estudianteNombre: context.estudianteNombre,
+        estudianteEdad: context.estudianteEdad,
+        estudianteDiagnostico: context.estudianteDiagnostico,
+        acudienteNombre: context.acudienteNombre,
+        acudienteCorreo: context.acudienteCorreo,
+        acudienteTelefono: context.acudienteTelefono,
+        nivelApoyo: context.nivelApoyo,
+        banderasRojas: context.banderasRojas,
+        temaConsulta: context.temaConsulta,
+        mensaje: context.mensaje,
+        respuestaTallerista: context.respuestaTallerista,
+        nombreTallerista: context.nombreTallerista,
+      });
+      break;
+
     case 'CUSTOM':
     default:
-      // Fallback a texto HTML directo o plantilla simple
       element = React.createElement(
         'div',
         {
@@ -69,7 +119,11 @@ export async function renderEmailTemplate(
             color: '#334155',
           },
         },
-        React.createElement('h2', { style: { color: '#0f766e' } }, context.title || 'Notificación ASISCO UP'),
+        React.createElement(
+          'h2',
+          { style: { color: '#0f766e' } },
+          context.title || 'Notificación ASISCO UP'
+        ),
         React.createElement('p', null, context.body || context.message || '')
       );
       break;

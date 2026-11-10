@@ -1,7 +1,8 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Badge from '../../../components/ui/Badge.jsx';
 import Button from '../../../components/ui/Button.jsx';
 import KpiCard from '../../../components/ui/KpiCard.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
 import SearchInput from '../../../components/ui/SearchInput.jsx';
 import {
   CertificateIcon,
@@ -13,6 +14,12 @@ import {
   UsersIcon,
 } from '../../../components/ui/Icons.jsx';
 import { NativeModalDialog } from '../../donations/components/DonorActionModals.jsx';
+import { usePaginatedResource } from '../hooks/usePaginatedResource.js';
+import {
+  fetchSponsorshipsPage,
+  fetchSponsorshipsStats,
+  fetchDonations,
+} from '../services/adminApi.js';
 import './SponsorshipsPage.css';
 import '../../donations/components/DonorsTable.css';
 
@@ -46,35 +53,57 @@ const isAnnualSponsorship = (sub) => {
   return false;
 };
 
+/**
+ * Modal de historial de aportes del padrino.
+ * Carga el historial de donaciones bajo demanda vía fetchDonations({ donante_id })
+ * al abrirse, eliminando la precarga masiva de todas las transacciones históricas.
+ */
 const SponsorshipHistoryModal = ({
   sponsorship,
-  allDonations = [],
   onClose,
   onIssueCertificate,
 }) => {
   const titleId = useId();
+  const [historyList, setHistoryList] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+
+  useEffect(() => {
+    if (!sponsorship) return;
+    let isCurrent = true;
+    setLoadingHistory(true);
+    const donorId = sponsorship.donante_id || sponsorship.donante?.id;
+
+    fetchDonations({ donante_id: donorId })
+      .then((res) => {
+        if (!isCurrent) return;
+        const list = Array.isArray(res) ? res : (res?.data || []);
+        const bySub = sponsorship.donations || [];
+        const map = new Map();
+        [...bySub, ...list].forEach((d) => {
+          if (d?.id) map.set(d.id, d);
+        });
+        const merged = Array.from(map.values()).sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        setHistoryList(merged);
+      })
+      .catch((err) => {
+        console.warn('Error fetching sponsor history on demand:', err);
+      })
+      .finally(() => {
+        if (isCurrent) setLoadingHistory(false);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [sponsorship]);
+
   if (!sponsorship) return null;
 
   const donor = sponsorship.donante || {};
   const donorName = donor.nombre_razon_social || 'Padrino ASISCO';
   const isAnnual = isAnnualSponsorship(sponsorship);
-
-  // Combinar donaciones directas de la suscripción y donaciones históricas del mismo donante
-  const historyList = useMemo(() => {
-    const bySub = sponsorship.donations || [];
-    const byDonor = allDonations.filter(
-      (d) =>
-        d.suscripcion_id === sponsorship.id ||
-        d.donante_id === sponsorship.donante_id
-    );
-    const map = new Map();
-    [...bySub, ...byDonor].forEach((d) => {
-      if (d?.id) map.set(d.id, d);
-    });
-    return Array.from(map.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
-  }, [sponsorship, allDonations]);
 
   const totalApproved = historyList
     .filter((d) => d.estado_transaccion === 'APROBADA')
@@ -117,7 +146,7 @@ const SponsorshipHistoryModal = ({
           </div>
           <div className="asisco-sponsorship-history__stat">
             <span>Aportes Registrados</span>
-            <strong>{historyList.length}</strong>
+            <strong>{loadingHistory ? 'Cargando...' : historyList.length}</strong>
           </div>
           <div className="asisco-sponsorship-history__stat">
             <span>Vinculado Desde</span>
@@ -143,7 +172,13 @@ const SponsorshipHistoryModal = ({
               </tr>
             </thead>
             <tbody>
-              {historyList.length === 0 ? (
+              {loadingHistory ? (
+                <tr>
+                  <td colSpan={6} className="asisco-donors-table__empty">
+                    Consultando cobros históricos bajo demanda...
+                  </td>
+                </tr>
+              ) : historyList.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="asisco-donors-table__empty">
                     No se encontraron cobros históricos para este padrino.
@@ -248,10 +283,15 @@ const SponsorshipHistoryModal = ({
   );
 };
 
+/**
+ * Vista de Plan Padrino (/admin/padrinos).
+ * Utiliza paginación en backend vía usePaginatedResource(fetchSponsorshipsPage),
+ * KPIs cargados vía fetchSponsorshipsStats, y modal de detalle con carga bajo demanda.
+ */
 const SponsorshipsPage = ({
-  sponsorships = [],
-  donations = [],
-  loading = false,
+  sponsorships: fallbackSponsorships = [],
+  donations: fallbackDonations = [],
+  loading: externalLoading = false,
   onOpenRegisterDonation,
   onOpenContactModal,
   onUpdateSponsorshipStatus,
@@ -262,44 +302,89 @@ const SponsorshipsPage = ({
   const [selectedSponsorshipForHistory, setSelectedSponsorshipForHistory] =
     useState(null);
 
-  const stats = useMemo(() => {
-    const active = sponsorships.filter((s) => s.estado === 'ACTIVA');
-    const paused = sponsorships.filter((s) => s.estado === 'PAUSADA');
-    const cancelled = sponsorships.filter((s) => s.estado === 'CANCELADA');
-    const monthlyTotal = active.reduce(
-      (acc, s) => acc + Number(s.cuota_mensual || 0),
-      0
-    );
-    const recurringDonationsCount = donations.filter(
-      (d) => d.tipo === 'RECURRENTE_PADRINO'
-    ).length;
+  // Filtros para paginación en backend
+  const filters = useMemo(() => {
+    const f = {};
+    if (statusFilter !== 'todos') f.estado = statusFilter;
+    if (search.trim()) f.search = search.trim();
+    return f;
+  }, [statusFilter, search]);
 
-    return {
-      total: sponsorships.length,
-      activeCount: active.length,
-      pausedCount: paused.length,
-      cancelledCount: cancelled.length,
-      monthlyTotal,
-      recurringDonationsCount,
-    };
-  }, [sponsorships, donations]);
+  const {
+    data: paginatedData,
+    page,
+    limit,
+    total,
+    totalPages,
+    setPage,
+    setLimit,
+    isLoading: isResourceLoading,
+    refetch,
+  } = usePaginatedResource(fetchSponsorshipsPage, {
+    initialLimit: 20,
+    filters,
+  });
 
-  const filteredSponsorships = useMemo(() => {
-    return sponsorships.filter((sub) => {
-      const matchesStatus = statusFilter === 'todos' || sub.estado === statusFilter;
-      const q = search.trim().toLowerCase();
-      if (!q) return matchesStatus;
+  // Métricas agregadas de padrinos vía /sponsorships/stats
+  const [stats, setStats] = useState({
+    total: 0,
+    activeCount: 0,
+    pausedCount: 0,
+    cancelledCount: 0,
+    monthlyTotal: 0,
+    recurringDonationsCount: 0,
+  });
 
-      const donorName = (sub.donante?.nombre_razon_social || '').toLowerCase();
-      const donorEmail = (sub.donante?.correo || '').toLowerCase();
-      const donorDoc = (sub.donante?.numero_documento || '').toLowerCase();
+  const loadStats = useCallback(async () => {
+    try {
+      const res = await fetchSponsorshipsStats();
+      const s = res?.data || res || {};
+      const activeCount = Number(s.activas ?? s.por_estado?.ACTIVA ?? 0);
+      const pausedCount = Number(s.pausadas ?? s.por_estado?.PAUSADA ?? 0);
+      const cancelledCount = Number(s.canceladas ?? s.por_estado?.CANCELADA ?? 0);
+      setStats({
+        total: Number(s.total || 0),
+        activeCount,
+        pausedCount,
+        cancelledCount,
+        monthlyTotal: Number(s.recaudo_mensual_estimado || 0),
+        recurringDonationsCount: Number(s.total || 0),
+      });
+    } catch {
+      if (Array.isArray(fallbackSponsorships) && fallbackSponsorships.length > 0) {
+        const active = fallbackSponsorships.filter((s) => s.estado === 'ACTIVA');
+        const paused = fallbackSponsorships.filter((s) => s.estado === 'PAUSADA');
+        const cancelled = fallbackSponsorships.filter((s) => s.estado === 'CANCELADA');
+        setStats({
+          total: fallbackSponsorships.length,
+          activeCount: active.length,
+          pausedCount: paused.length,
+          cancelledCount: cancelled.length,
+          monthlyTotal: active.reduce((acc, s) => acc + Number(s.cuota_mensual || 0), 0),
+          recurringDonationsCount: fallbackDonations.filter((d) => d.tipo === 'RECURRENTE_PADRINO').length,
+        });
+      }
+    }
+  }, [fallbackSponsorships, fallbackDonations]);
 
-      return (
-        matchesStatus &&
-        (donorName.includes(q) || donorEmail.includes(q) || donorDoc.includes(q))
-      );
-    });
-  }, [sponsorships, search, statusFilter]);
+  useEffect(() => {
+    loadStats();
+  }, [loadStats]);
+
+  const displayedSponsorships =
+    Array.isArray(paginatedData) && paginatedData.length > 0
+      ? paginatedData
+      : (paginatedData?.length === 0 && total === 0 && fallbackSponsorships.length > 0
+          ? fallbackSponsorships
+          : paginatedData || []);
+
+  const isLoading = isResourceLoading || externalLoading;
+
+  const handleStatusChange = async (sponsorshipId, nextStatus) => {
+    await onUpdateSponsorshipStatus?.(sponsorshipId, nextStatus);
+    refetch();
+    loadStats();
+  };
 
   return (
     <div className="asisco-sponsorships-page">
@@ -323,6 +408,7 @@ const SponsorshipsPage = ({
         </Button>
       </header>
 
+      {/* Tarjetas KPI desde /sponsorships/stats */}
       <section className="asisco-sponsorships-page__kpis" aria-label="Métricas de Plan Padrino">
         <KpiCard
           value={String(stats.activeCount)}
@@ -357,7 +443,7 @@ const SponsorshipsPage = ({
         <div className="asisco-donors-card__header">
           <div className="asisco-donors-card__title-block">
             <h2 id="sponsorships-table-heading" className="asisco-donors-card__title">
-              Padrinos Vinculados ({filteredSponsorships.length})
+              Padrinos Vinculados ({total})
             </h2>
             <p className="asisco-donors-card__subtitle">
               Administra el estado de cada suscripción y consulta el historial de donaciones del
@@ -410,27 +496,24 @@ const SponsorshipsPage = ({
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {isLoading && displayedSponsorships.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="asisco-donors-table__empty">
                     Cargando suscripciones de Plan Padrino desde la base de datos...
                   </td>
                 </tr>
-              ) : filteredSponsorships.length === 0 ? (
+              ) : displayedSponsorships.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="asisco-donors-table__empty">
                     No se encontraron suscripciones de padrinos con los criterios actuales.
                   </td>
                 </tr>
               ) : (
-                filteredSponsorships.map((sub) => {
+                displayedSponsorships.map((sub) => {
                   const donor = sub.donante || {};
                   const donorName = donor.nombre_razon_social || 'Padrino ASISCO';
                   const isAnnual = isAnnualSponsorship(sub);
-                  const donorTxCount = donations.filter(
-                    (d) =>
-                      d.suscripcion_id === sub.id || d.donante_id === sub.donante_id
-                  ).length;
+                  const donorTxCount = sub.donations_count ?? sub.donations?.length ?? 0;
 
                   return (
                     <tr key={sub.id}>
@@ -464,7 +547,7 @@ const SponsorshipsPage = ({
                       </td>
                       <td>
                         <Badge variant="padrino">
-                          {donorTxCount || (sub.donations?.length ?? 0)} cobro(s)
+                          {donorTxCount} cobro(s)
                         </Badge>
                       </td>
                       <td>
@@ -473,9 +556,7 @@ const SponsorshipsPage = ({
                             aria-label={`Estado de suscripción de ${donorName}`}
                             className="asisco-donors-card__select"
                             value={sub.estado}
-                            onChange={(e) =>
-                              onUpdateSponsorshipStatus?.(sub.id, e.target.value)
-                            }
+                            onChange={(e) => handleStatusChange(sub.id, e.target.value)}
                           >
                             <option value="ACTIVA">Activa</option>
                             <option value="PAUSADA">Pausada</option>
@@ -500,7 +581,7 @@ const SponsorshipsPage = ({
                             size="sm"
                             icon={<ChatBubbleIcon size={14} />}
                             onClick={() =>
-                              onOpenContactModal({
+                              onOpenContactModal?.({
                                 id: donor.id || sub.donante_id,
                                 donante_id: donor.id || sub.donante_id,
                                 nombre_razon_social: donorName,
@@ -520,12 +601,22 @@ const SponsorshipsPage = ({
             </tbody>
           </table>
         </div>
+
+        {/* Paginación accesible */}
+        <Pagination
+          page={page}
+          limit={limit}
+          total={total}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          onLimitChange={setLimit}
+        />
       </section>
 
+      {/* Modal de detalle: carga donaciones bajo demanda */}
       {selectedSponsorshipForHistory && (
         <SponsorshipHistoryModal
           sponsorship={selectedSponsorshipForHistory}
-          allDonations={donations}
           onClose={() => setSelectedSponsorshipForHistory(null)}
           onIssueCertificate={onIssueCertificateFromDonor}
         />

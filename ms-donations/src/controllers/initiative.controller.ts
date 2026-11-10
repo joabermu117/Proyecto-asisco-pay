@@ -5,13 +5,16 @@ import type { CreateInitiativeDTO, UpdateInitiativeDTO } from '../dtos/initiativ
 import { createSuccessResponse } from '../dtos/common.dto.js';
 import { BadRequestError, ValidationError, type ErrorDetail } from '../utils/errors.js';
 import { EstadoIniciativa } from '../generated/prisma/client.js';
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 export class InitiativeController {
   constructor(private readonly service: InitiativeService = initiativeService) {}
 
   /**
    * Lists all fundraising initiatives with progress and count aggregates.
-   * Supports optional query filtering by status (?estado=ACTIVA).
+   * Supports optional query filtering by status (?estado=ACTIVA) and pagination (?page=...&limit=...).
+   * Opt-in pagination: returns { data, meta: { pagination } } when page/limit are provided,
+   * otherwise returns full collection array inside data.
    */
   public listInitiatives = async (
     req: Request,
@@ -29,10 +32,36 @@ export class InitiativeController {
         }
       }
 
-      const initiatives = await this.service.getAllInitiatives(
-        estadoFilter ? { estado: estadoFilter } : undefined
+      const pagination = parsePagination(req.query);
+      const result = await this.service.getAllInitiatives(
+        estadoFilter ? { estado: estadoFilter } : undefined,
+        pagination
       );
-      res.status(200).json(createSuccessResponse(initiatives));
+
+      if (pagination.isPaginated && 'total' in result) {
+        const meta = buildPaginationMeta(result.total, pagination.page, pagination.limit);
+        res.status(200).json(createSuccessResponse(result.data, { pagination: meta }));
+      } else {
+        const list = Array.isArray(result) ? result : result.data;
+        res.status(200).json(createSuccessResponse(list));
+      }
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * GET /api/initiatives/stats
+   * Aggregates fundraising campaign statistics across initiatives.
+   */
+  public getStats = async (
+    _req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const stats = await this.service.getInitiativesStats();
+      res.status(200).json(createSuccessResponse(stats));
     } catch (err) {
       next(err);
     }

@@ -5,10 +5,13 @@ import { internalAuthMiddleware } from '../middlewares/api-key.middleware.js';
 
 export const notificationRouter = Router();
 
-// Endpoints protegidos para despacho
+// Endpoint directo de correo (usado por ms-donations)
 notificationRouter.post('/email', internalAuthMiddleware, notificationController.handleSendEmail);
-notificationRouter.post('/push', internalAuthMiddleware, notificationController.handleSendPush);
 
-// Endpoint de observabilidad de colas (utilizado por MessagesPage.jsx de client-app)
+// Endpoint unificado de eventos pedagógicos (EVALUACION_COMPLETADA, LOGRO_REGISTRADO, SOLICITUD_CONTACTO)
+notificationRouter.post('/eventos', internalAuthMiddleware, notificationController.handlePedagogicalEvent);
+notificationRouter.post('/events', internalAuthMiddleware, notificationController.handlePedagogicalEvent);
+
+// Endpoint de observabilidad de colas y WebSockets
 notificationRouter.get('/metrics', notificationController.handleGetMetrics);
 notificationRouter.get('/queues', notificationController.handleGetMetrics);
