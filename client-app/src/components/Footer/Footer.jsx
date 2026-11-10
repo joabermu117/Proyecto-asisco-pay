@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import styles from './Footer.module.css';
 import { CONTACT_INFO, FOOTER_LINKS } from '../../constants/siteConfig.js';
 import { ORGANIZATION_INFO } from '../../features/donations/constants/donationOptions.js';
-import footerLogo from '../../assets/logo-asisco-footer.png';
+import footerLogo from '../../assets/logo-asiscoup-navbar.png';
 
 /**
  * Footer global de ASISCO.
