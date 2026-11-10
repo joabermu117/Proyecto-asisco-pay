@@ -8,6 +8,7 @@ import {
   CameraIcon,
   ChatBubbleIcon,
   CertificateIcon,
+  TargetIcon,
   SettingsIcon,
 } from '../ui/Icons.jsx';
 import './Sidebar.css';
@@ -20,6 +21,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'evidencias', path: '/admin/evidencias', label: 'Evidencias', icon: CameraIcon },
   { id: 'mensajes', path: '/admin/mensajes', label: 'Mensajes', icon: ChatBubbleIcon },
   { id: 'certificados', path: '/admin/certificados', label: 'Certificados', icon: CertificateIcon },
+  { id: 'iniciativas', path: '/admin/iniciativas', label: 'Iniciativas', icon: TargetIcon },
 ];
 
 const Sidebar = ({ activeItem, onSelectItem, badges = {} }) => {

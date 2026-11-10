@@ -1,18 +1,23 @@
 import { useState, useEffect, useMemo } from 'react';
-import { fetchDonations } from '../../admin/services/adminApi.js';
+import {
+  fetchDonations,
+  fetchSystemConfig,
+  fetchInitiativesSummary,
+} from '../../admin/services/adminApi.js';
 
-export const STORAGE_KEY_ANNUAL_GOAL = 'asisco_annual_goal_target';
+/**
+ * Persistencia: la configuración institucional (WhatsApp, iniciativas/meta de recaudo,
+ * firmantes) vive en PostgreSQL vía ms-donations y se consulta siempre desde el backend.
+ * Aquí solo se conserva un caché local de donaciones para el modo sin conexión del panel admin.
+ */
 export const STORAGE_KEY_DONATIONS = 'asisco_donations_data';
-export const STORAGE_KEY_SIGNERS = 'asisco_signers_config';
-export const STORAGE_KEY_WHATSAPP = 'asisco_whatsapp_number';
 
-export const EVENT_GOAL_UPDATED = 'asisco:annual-goal-updated';
 export const EVENT_DONATIONS_UPDATED = 'asisco:donations-updated';
 export const EVENT_WHATSAPP_UPDATED = 'asisco:whatsapp-updated';
+export const EVENT_INITIATIVES_UPDATED = 'asisco:initiatives-updated';
 
-export const DEFAULT_ANNUAL_GOAL = 60000000;
+/** Valor de respaldo (solo en memoria) mientras llega la configuración del backend. */
 export const DEFAULT_WHATSAPP_NUMBER = '3104567890';
-
 export const DEFAULT_INITIAL_DONATIONS = [
   {
     id: 'don-1',
@@ -218,34 +223,6 @@ export const DEFAULT_INITIAL_DONATIONS = [
   },
 ];
 
-export function getStoredAnnualGoal() {
-  if (typeof window === 'undefined') return DEFAULT_ANNUAL_GOAL;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_ANNUAL_GOAL);
-    if (raw !== null && !isNaN(Number(raw)) && Number(raw) > 0) {
-      return Number(raw);
-    }
-  } catch (err) {
-    console.warn('Error reading stored annual goal:', err);
-  }
-  return DEFAULT_ANNUAL_GOAL;
-}
-
-export function saveStoredAnnualGoal(amount) {
-  const numeric = Number(amount);
-  if (isNaN(numeric) || numeric <= 0) return;
-  try {
-    localStorage.setItem(STORAGE_KEY_ANNUAL_GOAL, String(numeric));
-  } catch (err) {
-    console.warn('Error saving annual goal:', err);
-  }
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent(EVENT_GOAL_UPDATED, { detail: numeric })
-    );
-  }
-}
-
 export function cleanWhatsAppNumber(raw) {
   if (!raw) return '573104567890';
   const digits = String(raw).replace(/\D/g, '');
@@ -261,70 +238,6 @@ export function formatWhatsAppLink(
   const clean = cleanWhatsAppNumber(rawNumber);
   const textParam = defaultMessage ? `?text=${encodeURIComponent(defaultMessage)}` : '';
   return `https://wa.me/${clean}${textParam}`;
-}
-
-export function getStoredWhatsApp() {
-  if (typeof window === 'undefined') return DEFAULT_WHATSAPP_NUMBER;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_WHATSAPP);
-    if (raw && raw.trim()) {
-      return raw.trim();
-    }
-  } catch (err) {
-    console.warn('Error reading stored whatsapp:', err);
-  }
-  return DEFAULT_WHATSAPP_NUMBER;
-}
-
-export function saveStoredWhatsApp(number) {
-  if (!number) return;
-  const str = String(number).trim();
-  try {
-    localStorage.setItem(STORAGE_KEY_WHATSAPP, str);
-  } catch (err) {
-    console.warn('Error saving whatsapp:', err);
-  }
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent(EVENT_WHATSAPP_UPDATED, { detail: str })
-    );
-  }
-}
-
-export function useWhatsAppContact() {
-  const [whatsappNumber, setWhatsappNumber] = useState(() => getStoredWhatsApp());
-
-  useEffect(() => {
-    const handleUpdate = (e) => {
-      if (e?.detail) {
-        setWhatsappNumber(String(e.detail).trim());
-      } else {
-        setWhatsappNumber(getStoredWhatsApp());
-      }
-    };
-
-    const handleStorage = (e) => {
-      if (e.key === STORAGE_KEY_WHATSAPP) {
-        setWhatsappNumber(getStoredWhatsApp());
-      }
-    };
-
-    window.addEventListener(EVENT_WHATSAPP_UPDATED, handleUpdate);
-    window.addEventListener('storage', handleStorage);
-
-    return () => {
-      window.removeEventListener(EVENT_WHATSAPP_UPDATED, handleUpdate);
-      window.removeEventListener('storage', handleStorage);
-    };
-  }, []);
-
-  const whatsappLink = useMemo(() => formatWhatsAppLink(whatsappNumber), [whatsappNumber]);
-
-  return {
-    whatsappNumber,
-    whatsappLink,
-    cleanNumber: cleanWhatsAppNumber(whatsappNumber),
-  };
 }
 
 export function getStoredDonations() {
@@ -357,110 +270,82 @@ export function saveStoredDonations(donations) {
   }
 }
 
-export function calculateTotalRecaudado(donations = []) {
-  if (!Array.isArray(donations)) return 0;
-  return donations
-    .filter((d) => {
-      const status = String(d.estado_transaccion || d.estado || '').toUpperCase();
-      return (
-        status === 'APROBADA' ||
-        status === 'ENTREGADA' ||
-        status === 'ACTIVO' ||
-        status === 'ACTIVA' ||
-        (!d.estado_transaccion && !d.estado && Number(d.monto) > 0)
-      );
-    })
-    .reduce((sum, d) => {
-      const amount = Number(d.monto || d.cuota_mensual || 0);
-      return sum + (isNaN(amount) ? 0 : amount);
-    }, 0);
-}
-
 export function formatCopCurrency(val) {
   return `$ ${Number(val || 0).toLocaleString('es-CO')}`;
 }
 
 /**
- * Hook reutilizable para obtener y sincronizar la Meta Anual de Recaudación
- * y el total real recaudado según las donaciones recibidas.
+ * Número de WhatsApp institucional, leído desde la tabla SystemConfig (PostgreSQL).
+ * Se revalida al montar y cuando el admin lo actualiza en la misma sesión.
  */
-export function useAnnualGoal() {
-  const [goal, setGoal] = useState(() => getStoredAnnualGoal());
-  const [donations, setDonations] = useState(() => getStoredDonations());
-  const [isLoading, setIsLoading] = useState(false);
+export function useWhatsAppContact() {
+  const [whatsappNumber, setWhatsappNumber] = useState(DEFAULT_WHATSAPP_NUMBER);
 
   useEffect(() => {
     let isMounted = true;
 
-    const refreshData = async () => {
-      setIsLoading(true);
-      try {
-        const remote = await fetchDonations().catch(() => null);
-        if (isMounted && Array.isArray(remote) && remote.length > 0) {
-          setDonations(remote);
-          saveStoredDonations(remote);
-        } else if (isMounted) {
-          setDonations(getStoredDonations());
+    fetchSystemConfig()
+      .then((cfg) => {
+        if (isMounted && cfg && cfg.whatsapp_number) {
+          setWhatsappNumber(String(cfg.whatsapp_number).trim());
         }
-      } catch {
-        if (isMounted) {
-          setDonations(getStoredDonations());
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
+      })
+      .catch(() => {});
+
+    const handleUpdate = (e) => {
+      if (e?.detail) setWhatsappNumber(String(e.detail).trim());
     };
 
-    refreshData();
-
-    const handleGoalUpdate = (e) => {
-      if (e?.detail) {
-        setGoal(Number(e.detail));
-      } else {
-        setGoal(getStoredAnnualGoal());
-      }
-    };
-
-    const handleDonationsUpdate = (e) => {
-      if (Array.isArray(e?.detail)) {
-        setDonations(e.detail);
-      } else {
-        setDonations(getStoredDonations());
-      }
-    };
-
-    const handleStorage = (e) => {
-      if (e.key === STORAGE_KEY_ANNUAL_GOAL) {
-        setGoal(getStoredAnnualGoal());
-      } else if (e.key === STORAGE_KEY_DONATIONS) {
-        setDonations(getStoredDonations());
-      }
-    };
-
-    window.addEventListener(EVENT_GOAL_UPDATED, handleGoalUpdate);
-    window.addEventListener(EVENT_DONATIONS_UPDATED, handleDonationsUpdate);
-    window.addEventListener('storage', handleStorage);
-
+    window.addEventListener(EVENT_WHATSAPP_UPDATED, handleUpdate);
     return () => {
       isMounted = false;
-      window.removeEventListener(EVENT_GOAL_UPDATED, handleGoalUpdate);
-      window.removeEventListener(EVENT_DONATIONS_UPDATED, handleDonationsUpdate);
-      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(EVENT_WHATSAPP_UPDATED, handleUpdate);
     };
   }, []);
 
-  const recaudado = useMemo(() => calculateTotalRecaudado(donations), [donations]);
+  const whatsappLink = useMemo(() => formatWhatsAppLink(whatsappNumber), [whatsappNumber]);
 
-  const percentage = useMemo(() => {
-    if (!goal || goal <= 0) return 0;
-    return Math.round((recaudado / goal) * 100);
-  }, [recaudado, goal]);
+  return {
+    whatsappNumber,
+    whatsappLink,
+    cleanNumber: cleanWhatsAppNumber(whatsappNumber),
+  };
+}
 
-  const clampedPercentage = useMemo(() => {
-    return Math.min(100, Math.max(0, percentage));
-  }, [percentage]);
+/**
+ * Progreso de recaudo público: meta y recaudado provienen de las iniciativas ACTIVAS
+ * (tabla FundraisingInitiative), agregadas en PostgreSQL por GET /api/initiatives/summary.
+ */
+export function useFundraisingProgress() {
+  const [summary, setSummary] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const refresh = () => {
+      fetchInitiativesSummary()
+        .then((data) => {
+          if (isMounted && data && typeof data.meta_total === 'number') setSummary(data);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (isMounted) setIsLoading(false);
+        });
+    };
+
+    refresh();
+    window.addEventListener(EVENT_INITIATIVES_UPDATED, refresh);
+    return () => {
+      isMounted = false;
+      window.removeEventListener(EVENT_INITIATIVES_UPDATED, refresh);
+    };
+  }, []);
+
+  const goal = summary?.meta_total ?? 0;
+  const recaudado = summary?.total_recaudado ?? 0;
+  const percentage = summary?.porcentaje_avance ?? 0;
+  const clampedPercentage = summary?.porcentaje_clamped ?? 0;
 
   return {
     goal,
@@ -469,6 +354,8 @@ export function useAnnualGoal() {
     clampedPercentage,
     formattedGoal: formatCopCurrency(goal),
     formattedRecaudado: formatCopCurrency(recaudado),
+    initiatives: summary?.iniciativas ?? [],
+    hasActiveInitiatives: (summary?.iniciativas_activas ?? 0) > 0,
     isLoading,
     currentYear: new Date().getFullYear(),
   };

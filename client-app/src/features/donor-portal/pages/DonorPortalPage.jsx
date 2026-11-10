@@ -6,6 +6,8 @@ import styles from './DonorPortalPage.module.css';
 import KpiCard from '../../../components/ui/KpiCard.jsx';
 import Badge from '../../../components/ui/Badge.jsx';
 import { downloadDonationReceiptPdf } from '../../donations/utils/receiptPdfGenerator.js';
+import { downloadTaxCertificatePdf } from '../../certificates/utils/taxCertificatePdfGenerator.js';
+import { getStoredSignersConfig } from '../../certificates/data/certificatesMock.js';
 import {
   DollarIcon,
   HeartIcon,
@@ -148,7 +150,7 @@ export const DonorPortalPage = () => {
     );
   };
 
-  // Manejo de descarga de comprobante individual
+  // Manejo de descarga de comprobante de pago inmediato
   const handleDownloadReceipt = (donation) => {
     try {
       const receiptCert = (donation.certificates || []).find(
@@ -179,7 +181,7 @@ export const DonorPortalPage = () => {
         reference: donation.referencia,
         issueDate: donation.createdAt,
         donationTypeLabel: typeLabel,
-        paymentMethod: donation.metodo_pago || 'Wompi Colombia',
+        paymentMethod: donation.metodo_pago || donation.medio_pago || 'Wompi Colombia',
         amount: Number(donation.monto || 0),
         donorName: donor?.nombre_razon_social || user?.nombre || 'Donante ASISCO',
         donorDocType: donor?.tipo_documento || 'CC',
@@ -192,6 +194,55 @@ export const DonorPortalPage = () => {
       });
     } catch (err) {
       alert(`Error al generar comprobante: ${err.message}`);
+    }
+  };
+
+  // Manejo de descarga de Certificado Tributario Oficial firmado por el Revisor Fiscal
+  const handleDownloadTaxCertificate = (cert, matchingDonation = null) => {
+    try {
+      const signersConfig = getStoredSignersConfig();
+      const donation =
+        matchingDonation ||
+        (Array.isArray(donations)
+          ? donations.find((d) => d.id === cert.donacion_id)
+          : null) ||
+        {};
+
+      downloadTaxCertificatePdf({
+        consecutivo: cert.numero_consecutivo || 'CERT-ASISCO',
+        periodo:
+          cert.anio_gravable ||
+          (donation.createdAt
+            ? new Date(donation.createdAt).getFullYear()
+            : new Date().getFullYear()),
+        fechaDonacion:
+          donation.createdAt || cert.fecha_emision || cert.createdAt,
+        fechaFirma:
+          cert.fecha_firma || cert.updatedAt || new Date().toISOString(),
+        donorName:
+          donor?.nombre_razon_social || user?.nombre || 'Donante ASISCO',
+        donorDocType: donor?.tipo_documento || 'CC',
+        donorDocNumber: donor?.numero_documento || '',
+        donationType: donation.tipo === 'EN_ESPECIE' ? 'Especie' : 'Dinero',
+        amount: Number(cert.monto_total || donation.monto || cert.monto || 0),
+        inKindDescription: donation.descripcion_especie || '',
+        accountId: 'davivienda-corriente',
+        verificationCode: `ASC-${cert.numero_consecutivo || 'CERT'}`,
+        isSigned: Boolean(cert.firmado_por_contador),
+        nombreContador:
+          cert.nombre_contador || signersConfig.revisorFiscal.nombre,
+        cedulaContador:
+          cert.cedula_contador || signersConfig.revisorFiscal.cedulaPlaceholder,
+        tarjetaProfesionalContador:
+          cert.tarjeta_profesional_contador ||
+          signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder,
+        firmaContadorImagen:
+          cert.firma_contador_imagen || signersConfig.revisorFiscal.firmaImagen,
+        urlArchivo: cert.url_archivo,
+        signersConfig,
+      });
+    } catch (err) {
+      alert(`Error al generar el Certificado Tributario: ${err.message}`);
     }
   };
 
@@ -421,8 +472,8 @@ export const DonorPortalPage = () => {
                 <div>
                   <h2 className={styles.sectionTitle}>Historial de Donaciones</h2>
                   <p className={styles.sectionDesc}>
-                    Consulta el registro completo de tus aportes a la Fundación ASISCO y descarga tus
-                    comprobantes.
+                    Consulta el registro completo de tus aportes a la Fundación ASISCO, descarga tu
+                    comprobante de pago y consulta el estado de tu certificado tributario.
                   </p>
                 </div>
                 <Link to="/donar" className={styles.ctaBtn}>
@@ -439,7 +490,7 @@ export const DonorPortalPage = () => {
                         <th>Referencia</th>
                         <th>Tipo</th>
                         <th>Monto</th>
-                        <th>Estado</th>
+                        <th>Estado y Certificación</th>
                         <th>Acción</th>
                       </tr>
                     </thead>
@@ -469,6 +520,20 @@ export const DonorPortalPage = () => {
                             ? 'En Especie'
                             : 'Donación Única';
 
+                        const taxCert =
+                          (don.certificates || []).find(
+                            (c) => c.tipo_certificado === 'CERTIFICADO_TRIBUTARIO'
+                          ) ||
+                          allCertificates.find(
+                            (c) =>
+                              c.donacion_id === don.id &&
+                              c.tipo_certificado === 'CERTIFICADO_TRIBUTARIO'
+                          );
+                        const isTaxSigned = Boolean(taxCert?.firmado_por_contador);
+                        const isPendingTaxSignature = Boolean(
+                          (taxCert || don.requiere_certificado) && !isTaxSigned
+                        );
+
                         return (
                           <tr key={don.id || don.referencia}>
                             <td>
@@ -490,16 +555,39 @@ export const DonorPortalPage = () => {
                               </strong>
                             </td>
                             <td>
-                              <Badge variant={badgeVariant}>{status}</Badge>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                                <Badge variant={badgeVariant}>{status}</Badge>
+                                {isTaxSigned ? (
+                                  <span style={{ fontSize: '0.74rem', color: '#1b6d39', fontWeight: 600 }}>
+                                    ✓ Certificado firmado por Revisor Fiscal
+                                  </span>
+                                ) : isPendingTaxSignature ? (
+                                  <span style={{ fontSize: '0.74rem', color: '#b45309', fontWeight: 600 }}>
+                                    ⏳ Certificado en firma del Revisor Fiscal
+                                  </span>
+                                ) : null}
+                              </div>
                             </td>
                             <td>
-                              <button
-                                type="button"
-                                className={styles.tableActionBtn}
-                                onClick={() => handleDownloadReceipt(don)}
-                              >
-                                Descargar comprobante PDF
-                              </button>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-start' }}>
+                                <button
+                                  type="button"
+                                  className={styles.tableActionBtn}
+                                  onClick={() => handleDownloadReceipt(don)}
+                                >
+                                  Descargar comprobante PDF
+                                </button>
+                                {isTaxSigned && taxCert && (
+                                  <button
+                                    type="button"
+                                    className={styles.tableActionBtn}
+                                    style={{ color: '#1b6d39', fontWeight: 700 }}
+                                    onClick={() => handleDownloadTaxCertificate(taxCert, don)}
+                                  >
+                                    Descargar certificado firmado (PDF)
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -705,8 +793,9 @@ export const DonorPortalPage = () => {
               <div>
                 <h2 className={styles.sectionTitle}>Certificados Tributarios y Comprobantes</h2>
                 <p className={styles.sectionDesc}>
-                  Descarga tus certificados de donación firmados por el Revisor Fiscal y válidos ante
-                  la DIAN para el descuento tributario del 25% (Art. 257 del Estatuto Tributario).
+                  El comprobante de pago se genera de forma inmediata. El Certificado Tributario
+                  Oficial (válido ante la DIAN para el descuento del 25%, Art. 257 E.T.) se habilita
+                  para descarga tan pronto como el Revisor Fiscal lo firma digitalmente.
                 </p>
               </div>
             </div>
@@ -718,7 +807,7 @@ export const DonorPortalPage = () => {
                     <tr>
                       <th>Consecutivo</th>
                       <th>Tipo</th>
-                      <th>Fecha de Emisión</th>
+                      <th>Fecha de Emisión / Firma</th>
                       <th>Estado</th>
                       <th>Acción</th>
                     </tr>
@@ -726,9 +815,14 @@ export const DonorPortalPage = () => {
                   <tbody>
                     {allCertificates.map((cert) => {
                       const isTax = cert.tipo_certificado === 'CERTIFICADO_TRIBUTARIO';
+                      const isSigned = Boolean(cert.firmado_por_contador);
                       const label = isTax
-                        ? 'Certificado Tributario Oficial'
+                        ? 'Certificado Tributario Oficial (Ley 1819)'
                         : 'Comprobante de Pago Inmediato';
+
+                      const displayDate = isTax && isSigned && cert.fecha_firma
+                        ? cert.fecha_firma
+                        : cert.fecha_emision || cert.createdAt;
 
                       return (
                         <tr key={cert.id || cert.numero_consecutivo}>
@@ -737,49 +831,91 @@ export const DonorPortalPage = () => {
                           </td>
                           <td>{label}</td>
                           <td>
-                            {cert.fecha_emision || cert.createdAt
-                              ? new Date(cert.fecha_emision || cert.createdAt).toLocaleDateString(
-                                  'es-CO',
-                                  {
-                                    day: '2-digit',
-                                    month: 'short',
-                                    year: 'numeric',
-                                  }
-                                )
+                            {displayDate
+                              ? new Date(displayDate).toLocaleDateString('es-CO', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
                               : 'Al momento del pago'}
                           </td>
                           <td>
-                            <Badge variant={isTax ? 'activo' : 'enviado'}>
-                              {isTax ? 'Firmado por Revisor Fiscal' : 'Generado'}
-                            </Badge>
+                            {isTax ? (
+                              isSigned ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                                  <Badge variant="activo">Firmado por Revisor Fiscal</Badge>
+                                  {cert.nombre_contador && (
+                                    <span style={{ fontSize: '0.73rem', color: '#475569' }}>
+                                      RF: {cert.nombre_contador}
+                                      {cert.tarjeta_profesional_contador
+                                        ? ` (${cert.tarjeta_profesional_contador})`
+                                        : ''}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <Badge variant="pendiente">
+                                  Pendiente de firma del Revisor Fiscal
+                                </Badge>
+                              )
+                            ) : (
+                              <Badge variant="enviado">Comprobante generado</Badge>
+                            )}
                           </td>
                           <td>
-                            {cert.url_archivo ? (
-                              <a
-                                href={cert.url_archivo}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className={styles.tableActionBtn}
-                              >
-                                Descargar PDF
-                              </a>
+                            {isTax ? (
+                              isSigned ? (
+                                <button
+                                  type="button"
+                                  className={styles.tableActionBtn}
+                                  onClick={() => handleDownloadTaxCertificate(cert)}
+                                >
+                                  Descargar Certificado Firmado (PDF)
+                                </button>
+                              ) : (
+                                <span
+                                  style={{
+                                    fontSize: '0.82rem',
+                                    color: '#92400e',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  ⏳ En proceso de firma por Revisor Fiscal
+                                </span>
+                              )
                             ) : (
                               <button
                                 type="button"
                                 className={styles.tableActionBtn}
                                 onClick={() => {
-                                  // Fallback para generar comprobante dinámico si no hay URL remota
                                   const matchingDonation = donations.find(
                                     (d) => d.id === cert.donacion_id
                                   );
                                   if (matchingDonation) {
                                     handleDownloadReceipt(matchingDonation);
                                   } else {
-                                    alert('Certificado disponible para consulta y descarga.');
+                                    downloadDonationReceiptPdf({
+                                      receiptNumber: cert.numero_consecutivo,
+                                      reference: cert.referencia || 'ASISCO-DON',
+                                      issueDate: cert.fecha_emision || cert.createdAt,
+                                      donationTypeLabel: 'Donación ASISCO',
+                                      paymentMethod: 'Wompi Colombia',
+                                      amount: Number(cert.monto_total || cert.monto || 0),
+                                      donorName:
+                                        donor?.nombre_razon_social ||
+                                        user?.nombre ||
+                                        'Donante ASISCO',
+                                      donorDocType: donor?.tipo_documento || 'CC',
+                                      donorDocNumber: donor?.numero_documento || '',
+                                      donorEmail: donor?.correo || user?.email || '',
+                                      donorCity: donor?.ciudad || 'Manizales',
+                                      donorPhone: donor?.celular || '',
+                                      wantsCertificate: true,
+                                    });
                                   }
                                 }}
                               >
-                                Descargar PDF
+                                Descargar Comprobante (PDF)
                               </button>
                             )}
                           </td>
@@ -794,8 +930,8 @@ export const DonorPortalPage = () => {
                 <div className={styles.emptyIcon}>📜</div>
                 <h3 className={styles.emptyTitle}>No tienes certificados emitidos aún</h3>
                 <p className={styles.emptyText}>
-                  Tus certificados tributarios firmados se generan automáticamente y estarán listos
-                  para descargar aquí tras cada donación aprobada.
+                  Al realizar una donación se genera tu comprobante de pago de inmediato, y una vez
+                  el Revisor Fiscal firme tu certificado tributario podrás descargarlo desde aquí.
                 </p>
                 <Link to="/donar" className={styles.ctaBtn}>
                   Realizar una donación

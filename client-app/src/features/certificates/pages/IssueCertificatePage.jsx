@@ -12,8 +12,15 @@ const IssueCertificatePage = ({
   onSaveDraft,
 }) => {
   const [formData, setFormData] = useState(() => ({
+    ...initialCertificate,
     id: initialCertificate?.id || 'cert-3',
-    consecutivoAsignar: initialCertificate?.consecutivoAsignar || '013-2026',
+    dbId: initialCertificate?.dbId || null,
+    donacion_id: initialCertificate?.donacion_id || null,
+    donante_id: initialCertificate?.donante_id || null,
+    consecutivoAsignar:
+      initialCertificate?.consecutivoAsignar ||
+      initialCertificate?.numero ||
+      'TRIB-2026-013',
     donante: initialCertificate?.donante || 'Jorge Iván Salcedo',
     tipoDocumento: initialCertificate?.tipoDocumento || 'CC',
     documentoCompleto: initialCertificate?.documentoCompleto || '75.084.221',
@@ -22,10 +29,18 @@ const IssueCertificatePage = ({
     valorOBienes: initialCertificate?.valorOBienes || '$1.200.000',
     descripcionBienes: initialCertificate?.descripcionBienes || '',
     cuentaId: initialCertificate?.cuentaId || 'davivienda-corriente',
-    periodo: initialCertificate?.periodo || '2025',
-    fechaDonacion: initialCertificate?.fechaDonacion || '14 de marzo de 2025',
+    periodo: initialCertificate?.periodo || String(new Date().getFullYear()),
+    fechaDonacion: initialCertificate?.fechaDonacion || '14 de marzo de 2026',
     codigoVerificacion:
       initialCertificate?.codigoVerificacion || 'ASC-013-2026-7F3K',
+    firmado_por_contador: Boolean(
+      initialCertificate?.firmado_por_contador ||
+        initialCertificate?.firmado_revisor_fiscal
+    ),
+    firmado_revisor_fiscal: Boolean(
+      initialCertificate?.firmado_revisor_fiscal ||
+        initialCertificate?.firmado_por_contador
+    ),
   }));
 
   const handleFieldChange = (field, value) => {
@@ -49,9 +64,16 @@ const IssueCertificatePage = ({
       </div>
 
       <header className="asisco-issue-cert-page__header">
-        <h1 className="asisco-issue-cert-page__title">Emitir certificado</h1>
+        <h1 className="asisco-issue-cert-page__title">
+          {formData.firmado_por_contador
+            ? 'Certificado Tributario Firmado'
+            : 'Revisar y Firmar Certificado Tributario'}
+        </h1>
         <p className="asisco-issue-cert-page__subtitle">
-          {formData.donante} · Donación del {formData.fechaDonacion}
+          {formData.donante} · Donación del {formData.fechaDonacion} ·{' '}
+          {formData.firmado_por_contador
+            ? 'Estado: Firmado por Revisor Fiscal'
+            : 'Estado: Pendiente de firma del Revisor Fiscal'}
         </p>
       </header>
 

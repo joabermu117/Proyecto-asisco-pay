@@ -4,6 +4,7 @@ import {
   EstadoTransaccion,
   EstadoEntrega,
   EstadoSuscripcion,
+  EstadoIniciativa,
   TipoCertificado,
   TipoDonacion,
   type Donor,
@@ -37,6 +38,8 @@ import {
 import {
   encodeSponsorshipTokenMetadata,
 } from './sponsorship.service.js';
+
+import { notificationClient } from './notification-client.service.js';
 
 export type { WebhookProcessingResult };
 
@@ -672,11 +675,24 @@ export class DonationService {
             sponsorshipId = sponsorship.id;
           }
 
+          let initiativeId: string | null = null;
+          try {
+            const activeInit = await tx.fundraisingInitiative.findFirst({
+              where: { estado: EstadoIniciativa.ACTIVA },
+              orderBy: { createdAt: 'desc' },
+            });
+            if (activeInit) {
+              initiativeId = activeInit.id;
+            }
+          } catch {
+            // fallback
+          }
+
           const newDonation = await tx.donation.create({
             data: {
               donante_id: donor.id,
               usuario_id: donor.usuario_id ?? null,
-              iniciativa_id: null,
+              iniciativa_id: initiativeId,
               suscripcion_id: sponsorshipId,
               monto: montoCOP,
               tipo:
@@ -698,6 +714,21 @@ export class DonationService {
               certificates: true,
             },
           });
+
+          if (initiativeId && montoCOP > 0) {
+            try {
+              await tx.fundraisingInitiative.update({
+                where: { id: initiativeId },
+                data: {
+                  monto_recaudado: {
+                    increment: montoCOP,
+                  },
+                },
+              });
+            } catch {
+              // Ignore if initiative update fails
+            }
+          }
 
           const certNumber = `CERT-${Date.now()}-${reference.slice(-6).replace(/[^A-Z0-9]/gi, '').toUpperCase()}`;
           const certificate = await tx.donationCertificate.create({
@@ -737,6 +768,13 @@ export class DonationService {
         },
         { maxWait: 10000, timeout: 20000 }
       );
+
+      if (!createdResult.idempotentSkip) {
+        void this.dispatchDonationApprovedNotifications(
+          createdResult.updatedDonation,
+          createdResult.certificate
+        );
+      }
 
       return {
         success: true,
@@ -846,15 +884,35 @@ export class DonationService {
 
         // B. Post-Approval Operations: Accrue Initiative & Generate Certificate
         if (targetStatus === EstadoTransaccion.APROBADA) {
-          // Increment initiative funds if associated and exists
-          if (updatedDonation.iniciativa_id && updatedDonation.monto) {
+          // Increment initiative funds if associated, or associate to current active initiative
+          let targetInitiativeId = updatedDonation.iniciativa_id;
+
+          if (!targetInitiativeId && updatedDonation.monto && Number(updatedDonation.monto) > 0) {
+            try {
+              const activeInit = await tx.fundraisingInitiative.findFirst({
+                where: { estado: EstadoIniciativa.ACTIVA },
+                orderBy: { createdAt: 'desc' },
+              });
+              if (activeInit) {
+                targetInitiativeId = activeInit.id;
+                await tx.donation.update({
+                  where: { id: updatedDonation.id },
+                  data: { iniciativa_id: activeInit.id },
+                });
+              }
+            } catch {
+              // fallback
+            }
+          }
+
+          if (targetInitiativeId && updatedDonation.monto && Number(updatedDonation.monto) > 0) {
             try {
               const init = await tx.fundraisingInitiative.findUnique({
-                where: { id: updatedDonation.iniciativa_id },
+                where: { id: targetInitiativeId },
               });
               if (init) {
                 await tx.fundraisingInitiative.update({
-                  where: { id: updatedDonation.iniciativa_id },
+                  where: { id: targetInitiativeId },
                   data: {
                     monto_recaudado: {
                       increment: updatedDonation.monto,
@@ -919,6 +977,13 @@ export class DonationService {
         donation: mutationResult.updatedDonation,
         certificate: mutationResult.certificate,
       };
+    }
+
+    if (targetStatus === EstadoTransaccion.APROBADA) {
+      void this.dispatchDonationApprovedNotifications(
+        mutationResult.updatedDonation,
+        mutationResult.certificate
+      );
     }
 
     return {
@@ -1348,6 +1413,63 @@ export class DonationService {
   /**
    * Deletes a donation record by ID along with its dependent certificates and messages.
    */
+  
+  /**
+   * Dispara notificaciones asíncronas de agradecimiento y comprobante al donante
+   */
+  public async dispatchDonationApprovedNotifications(
+    donation: DonationWithRelations,
+    certificate?: DonationCertificate | null
+  ): Promise<void> {
+    try {
+      const donor = donation.donante || donation.donor;
+      if (!donor || !donor.correo) return;
+
+      const receiptNumber = certificate?.numero_consecutivo || `REC-${donation.referencia.slice(-8)}`;
+      const donorName = donor.nombre_razon_social || 'Donante';
+      const amountNum = Number(donation.monto ?? 0);
+
+      // 1. Registrar en la bitácora ContributorMessage de la BD
+      let messageRecord = null;
+      try {
+        messageRecord = await this.db.contributorMessage.create({
+          data: {
+            donante_id: donor.id,
+            donacion_id: donation.id,
+            tipo_canal: 'EMAIL',
+            asunto: `Agradecimiento y comprobante de donación (${donation.referencia})`,
+            cuerpo: `Aporte de ${amountNum.toLocaleString('es-CO')} para ${donation.iniciativa?.titulo || 'Fundación ASISCO UP'}. Comprobante: ${receiptNumber}.`,
+            estado_envio: 'PENDIENTE',
+          },
+        });
+      } catch {
+        // Continuar si ya existe o falla registro
+      }
+
+      // 2. Invocar microservicio ms-notifications: Agradecimiento
+      await notificationClient.sendDonationThankYou({
+        to: donor.correo,
+        donorName,
+        amount: amountNum,
+        reference: donation.referencia,
+        initiativeTitle: donation.iniciativa?.titulo || undefined,
+        messageId: messageRecord?.id,
+      });
+
+      // 3. Enviar comprobante de pago
+      await notificationClient.sendPaymentReceipt({
+        to: donor.correo,
+        donorName,
+        receiptNumber,
+        amount: amountNum,
+        paymentMethod: donation.medio_pago || 'Wompi',
+        messageId: messageRecord?.id,
+      });
+    } catch (notifErr) {
+      console.warn('[DonationService] Error en despacho de notificaciones a donante:', notifErr);
+    }
+  }
+
   public async deleteDonation(id: string): Promise<Donation> {
     await this.getDonationById(id);
 

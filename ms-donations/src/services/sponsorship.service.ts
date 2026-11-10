@@ -3,6 +3,7 @@ import { prisma, type PrismaClient } from '../config/prisma.js';
 import {
   EstadoSuscripcion,
   EstadoTransaccion,
+  EstadoIniciativa,
   TipoDonacion,
   type Sponsorship,
   type Donor,
@@ -177,11 +178,19 @@ export function enrichSponsorshipRecord(
 }
 
 export class SponsorshipService {
+  private _donations: DonationService | undefined;
+
   constructor(
     private readonly db: PrismaClient = prisma,
-    private readonly donations: DonationService = donationService,
+    donations?: DonationService | undefined,
     private readonly wompi: IWompiService = wompiService
-  ) {}
+  ) {
+    this._donations = donations;
+  }
+
+  private get donations(): DonationService {
+    return this._donations ?? donationService;
+  }
 
   /**
    * Registers a new recurring Plan Padrino sponsorship (monthly or annual).
@@ -720,12 +729,25 @@ export class SponsorshipService {
       installments: options?.installments ?? 1,
     });
 
+    let initiativeId: string | null = null;
+    try {
+      const activeInit = await this.db.fundraisingInitiative.findFirst({
+        where: { estado: EstadoIniciativa.ACTIVA },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (activeInit) {
+        initiativeId = activeInit.id;
+      }
+    } catch {
+      // Proceed without initiative if lookup fails
+    }
+
     // Create the Donation record in PENDIENTE state linked to this sponsorship
     const createdDonation = await this.db.donation.create({
       data: {
         donante_id: sponsorship.donante_id,
         usuario_id: sponsorship.usuario_id ?? sponsorship.donante?.usuario_id ?? null,
-        iniciativa_id: null,
+        iniciativa_id: initiativeId,
         suscripcion_id: sponsorship.id,
         monto: amountCOP,
         tipo: TipoDonacion.RECURRENTE_PADRINO,

@@ -11,6 +11,38 @@ import {
 const certificateRouter = Router();
 
 /**
+ * GET /api/certificates/signers-config
+ * Retrieves the persistent institutional signers configuration (Revisor Fiscal & Representante Legal)
+ * and their digital signature images from PostgreSQL.
+ */
+certificateRouter.get(
+  '/signers-config',
+  (req, res, next) => certificateController.getSignersConfig(req, res, next)
+);
+
+/**
+ * PUT /api/certificates/signers-config
+ * Saves or updates the institutional signers configuration and signature images in PostgreSQL.
+ * [SEGURIDAD RBAC - ADMIN O REVISOR FISCAL]: Descomentar `requireAdminOrRevisorFiscal` para activar.
+ */
+certificateRouter.put(
+  '/signers-config',
+  /* requireAdminOrRevisorFiscal, */
+  (req, res, next) => certificateController.saveSignersConfig(req, res, next)
+);
+
+/**
+ * POST /api/certificates/signers-config
+ * Alternative endpoint to save institutional signers configuration in PostgreSQL.
+ * [SEGURIDAD RBAC - ADMIN O REVISOR FISCAL]: Descomentar `requireAdminOrRevisorFiscal` para activar.
+ */
+certificateRouter.post(
+  '/signers-config',
+  /* requireAdminOrRevisorFiscal, */
+  (req, res, next) => certificateController.saveSignersConfig(req, res, next)
+);
+
+/**
  * GET /api/certificates
  * Lists donation certificates with optional query filtering:
  * ?donante_id=...&donacion_id=...&tipo_certificado=...&firmado_por_contador=...
@@ -81,7 +113,7 @@ certificateRouter.patch(
 
 /**
  * PATCH /api/certificates/:id/sign
- * Signs a donation certificate with accountant details (nombre_contador, tarjeta_profesional_contador)
+ * Signs a donation certificate with accountant details (nombre_contador, cedula_contador, tarjeta_profesional_contador, firma_contador_imagen)
  * converting a payment receipt into a valid tax certificate.
  * [SEGURIDAD RBAC - REVISOR FISCAL]: Exclusivo para el rol configurado en ROLE_REVISOR_FISCAL.
  * Descomentar `requireRevisorFiscal` para activar la protección en producción.

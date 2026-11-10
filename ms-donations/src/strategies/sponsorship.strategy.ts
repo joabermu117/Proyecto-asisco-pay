@@ -64,7 +64,7 @@ export class SponsorshipDonationStrategy implements DonationStrategy {
 
     // 5. Atomic database execution block
     const executeInTx = async (activeTx: PrismaClientOrTx): Promise<{ donation: Donation; sponsorship: Sponsorship }> => {
-      const initiativeId = dto.iniciativa_id ?? null;
+      let initiativeId = dto.iniciativa_id ?? null;
       if (initiativeId) {
         try {
           const init = await activeTx.fundraisingInitiative.findUnique({
@@ -85,6 +85,18 @@ export class SponsorshipDonationStrategy implements DonationStrategy {
           }
         } catch {
           // Proceed
+        }
+      } else {
+        try {
+          const activeInit = await activeTx.fundraisingInitiative.findFirst({
+            where: { estado: EstadoIniciativa.ACTIVA },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (activeInit) {
+            initiativeId = activeInit.id;
+          }
+        } catch {
+          // Proceed without initiative if lookup fails
         }
       }
 

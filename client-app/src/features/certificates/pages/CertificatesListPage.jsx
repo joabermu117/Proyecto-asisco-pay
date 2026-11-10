@@ -24,8 +24,19 @@ const CertificatesListPage = ({
     const porEmitir = certificates.filter(
       (c) => c.estado === 'por-emitir'
     ).length;
-    const enFirma = certificates.filter((c) => c.estado === 'en-firma').length;
-    const expedidos = certificates.filter((c) => c.estado === 'enviado').length;
+    const enFirma = certificates.filter(
+      (c) =>
+        c.estado === 'en-firma' ||
+        (!c.firmado_por_contador &&
+          !c.firmado_revisor_fiscal &&
+          c.estado !== 'por-emitir')
+    ).length;
+    const expedidos = certificates.filter(
+      (c) =>
+        Boolean(c.firmado_por_contador || c.firmado_revisor_fiscal) ||
+        c.estado === 'expedido' ||
+        c.estado === 'enviado'
+    ).length;
     const withConsecutivo = certificates.find(
       (c) => c.numero || c.consecutivo_anual
     );
@@ -39,8 +50,22 @@ const CertificatesListPage = ({
 
   const filteredCertificates = useMemo(() => {
     return certificates.filter((cert) => {
-      const matchesTab =
-        activeFilter === 'todos' || cert.estado === activeFilter;
+      const isSigned = Boolean(
+        cert.firmado_por_contador ||
+          cert.firmado_revisor_fiscal ||
+          cert.estado === 'expedido' ||
+          cert.estado === 'enviado'
+      );
+
+      let matchesTab = true;
+      if (activeFilter === 'expedido') {
+        matchesTab = isSigned;
+      } else if (activeFilter === 'en-firma') {
+        matchesTab = !isSigned && cert.estado !== 'por-emitir';
+      } else if (activeFilter !== 'todos') {
+        matchesTab = cert.estado === activeFilter;
+      }
+
       const query = searchQuery.trim().toLowerCase();
       if (!query) return matchesTab;
 
@@ -66,8 +91,8 @@ const CertificatesListPage = ({
         <div className="asisco-certs-page__title-group">
           <h1 className="asisco-certs-page__title">Certificados de donación</h1>
           <p className="asisco-certs-page__subtitle">
-            Los expide el revisor fiscal según la Ley 1819 de 2016
-            (DonationCertificate).
+            Los expide y firma digitalmente el Revisor Fiscal según la Ley 1819
+            de 2016 (DonationCertificate).
           </p>
         </div>
 
@@ -101,12 +126,12 @@ const CertificatesListPage = ({
         />
         <KpiCard
           value={String(kpis.enFirma)}
-          label="En firma del revisor fiscal"
+          label="Pendientes de firma del Revisor Fiscal"
           tone="primary"
         />
         <KpiCard
           value={String(kpis.expedidos)}
-          label={`Expedidos en ${new Date().getFullYear()}`}
+          label={`Firmados y expedidos en ${new Date().getFullYear()}`}
           tone="teal"
         />
         <KpiCard

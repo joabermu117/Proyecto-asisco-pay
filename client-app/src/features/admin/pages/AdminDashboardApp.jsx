@@ -14,6 +14,7 @@ import DonorsDirectoryPage from './DonorsDirectoryPage.jsx';
 import SponsorshipsPage from './SponsorshipsPage.jsx';
 import EvidencesPage from './EvidencesPage.jsx';
 import MessagesPage from './MessagesPage.jsx';
+import InitiativesPage from './InitiativesPage.jsx';
 import { useAdminDashboard } from '../hooks/useAdminDashboard.js';
 import RoleGuard from '../../auth/components/RoleGuard.jsx';
 import { ROLES } from '../../auth/constants/roles.js';
@@ -35,7 +36,8 @@ const AdminDashboardApp = () => {
     evidences,
     isLoading,
     signersConfig,
-    annualGoalTarget,
+    initiatives,
+    whatsappNumber,
     notification,
     contactModalDonor,
     isGlobalRegisterModalOpen,
@@ -66,7 +68,10 @@ const AdminDashboardApp = () => {
     handleUpdateMessageStatus,
     handleDeleteMessage,
     handleSaveSignersConfig,
-    handleSaveAnnualGoal,
+    handleSaveWhatsApp,
+    handleSaveInitiative,
+    handleChangeInitiativeStatus,
+    handleDeleteInitiative,
     handleGenerateAnnualPadrinos,
   } = useAdminDashboard();
 
@@ -92,7 +97,6 @@ const AdminDashboardApp = () => {
               certificates={certificates}
               messages={messages}
               evidences={evidences}
-              annualGoalTarget={annualGoalTarget}
               loading={isLoading}
               onNavigate={handleSidebarNavigation}
               onOpenRegisterDonation={() => setIsGlobalRegisterModalOpen(true)}
@@ -235,15 +239,30 @@ const AdminDashboardApp = () => {
         />
 
         <Route
+          path="iniciativas"
+          element={
+            /* [SEGURIDAD RBAC - DESCOMENTAR <RoleGuard allowedRoles={[ROLES.ADMIN]}> PARA ACTIVAR] */
+            /* <RoleGuard allowedRoles={[ROLES.ADMIN]}> */
+            <InitiativesPage
+              initiatives={initiatives}
+              loading={isLoading}
+              onSaveInitiative={handleSaveInitiative}
+              onChangeInitiativeStatus={handleChangeInitiativeStatus}
+              onDeleteInitiative={handleDeleteInitiative}
+            />
+            /* </RoleGuard> */
+          }
+        />
+        <Route
           path="configuracion"
           element={
             /* [SEGURIDAD RBAC - DESCOMENTAR <RoleGuard allowedRoles={[ROLES.ADMIN]}> PARA ACTIVAR] */
             /* <RoleGuard allowedRoles={[ROLES.ADMIN]}> */
             <SignersConfigPage
               signersConfig={signersConfig}
-              annualGoalTarget={annualGoalTarget}
+              whatsappNumber={whatsappNumber}
               onSaveSignersConfig={handleSaveSignersConfig}
-              onSaveAnnualGoal={handleSaveAnnualGoal}
+              onSaveWhatsApp={handleSaveWhatsApp}
             />
             /* </RoleGuard> */
           }

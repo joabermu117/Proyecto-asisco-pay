@@ -17,11 +17,24 @@ import ImpactoPage from './features/impacto/pages/ImpactoPage.jsx';
 import DonorAuthPage from './features/auth/pages/DonorAuthPage.jsx';
 import DonorPortalPage from './features/donor-portal/pages/DonorPortalPage.jsx';
 import { AuthProvider } from './features/auth/context/AuthContext.jsx';
+import { refreshSignersConfig } from './features/certificates/services/signersConfigService.js';
 import RoleGuard from './features/auth/components/RoleGuard.jsx';
 import { ROLES } from './features/auth/constants/roles.js';
 
 import './styles/variables.css';
 import './App.css';
+
+/**
+ * Hidrata desde PostgreSQL la configuración institucional de firmantes (Revisor Fiscal,
+ * Representante Legal) para que todos los usuarios usen la misma, sin depender de localStorage.
+ */
+const InstitutionalConfigSync = () => {
+  useEffect(() => {
+    refreshSignersConfig();
+  }, []);
+
+  return null;
+};
 
 const ScrollToTop = () => {
   const { pathname, hash } = useLocation();
@@ -65,6 +78,7 @@ const PublicLayout = () => (
 const App = () => (
   <BrowserRouter>
     <AuthProvider>
+      <InstitutionalConfigSync />
       <ScrollToTop />
       <Routes>
         {/*

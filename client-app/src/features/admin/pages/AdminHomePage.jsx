@@ -15,6 +15,7 @@ import {
   CameraIcon,
 } from '../../../components/ui/Icons.jsx';
 import AnnualGoalProgress from '../../donations/components/AnnualGoalProgress.jsx';
+import { useFundraisingProgress } from '../../donations/services/donationsStorage.js';
 import './AdminHomePage.css';
 
 const formatCop = (value) => `$ ${Number(value || 0).toLocaleString('es-CO')}`;
@@ -37,12 +38,13 @@ const AdminHomePage = ({
   certificates = [],
   messages = [],
   evidences = [],
-  annualGoalTarget = 60000000,
   loading = false,
   onNavigate,
   onOpenRegisterDonation,
 }) => {
   const currentYear = new Date().getFullYear();
+  // Meta y avance provienen de las iniciativas ACTIVAS agregadas en el backend (PostgreSQL).
+  const progress = useFundraisingProgress();
 
   const metrics = useMemo(() => {
     const approvedDonations = donations.filter(
@@ -63,10 +65,6 @@ const AdminHomePage = ({
 
     const empresasCount = donors.filter((d) => d.tipo_persona === 'JURIDICA').length;
     const naturalesCount = donors.length - empresasCount;
-
-    const safeTarget = Number(annualGoalTarget) > 0 ? Number(annualGoalTarget) : 60000000;
-    const rawPercentage = Math.round((totalRecaudado / safeTarget) * 100);
-    const clampedPercentage = Math.min(100, Math.max(0, rawPercentage));
 
     const pendingCertificatesCount = certificates.filter(
       (c) => !c.firmado_por_contador
@@ -91,14 +89,11 @@ const AdminHomePage = ({
       naturalesCount,
       activeSponsorshipsCount: activeSponsorships.length,
       monthlyRecurringTotal,
-      safeTarget,
-      rawPercentage,
-      clampedPercentage,
       pendingCertificatesCount,
       pendingInKindCount,
       pendingMessagesCount,
     };
-  }, [donations, donors, sponsorships, certificates, messages, annualGoalTarget]);
+  }, [donations, donors, sponsorships, certificates, messages]);
 
   const recentDonations = useMemo(() => {
     return donations.slice(0, 5);
@@ -106,11 +101,11 @@ const AdminHomePage = ({
 
   const goalData = {
     title: `Progreso Meta Anual ${currentYear}`,
-    currentFormatted: formatCop(metrics.totalRecaudado),
-    targetFormatted: formatCop(metrics.safeTarget),
-    percentage: metrics.clampedPercentage,
+    currentFormatted: formatCop(progress.recaudado),
+    targetFormatted: formatCop(progress.goal),
+    percentage: progress.clampedPercentage,
     startLabel: `Enero ${currentYear}`,
-    endLabel: `Meta: ${formatCop(metrics.safeTarget)} · Diciembre ${currentYear}`,
+    endLabel: `Meta: ${formatCop(progress.goal)} · Diciembre ${currentYear}`,
   };
 
   const getStatusBadge = (donation) => {
@@ -204,9 +199,9 @@ const AdminHomePage = ({
           icon={<HeartIcon size={20} />}
         />
         <KpiCard
-          value={`${metrics.rawPercentage}%`}
+          value={`${progress.percentage}%`}
           label="Meta Anual Actual"
-          sublabel={`${formatCop(metrics.totalRecaudado)} de ${formatCop(metrics.safeTarget)}`}
+          sublabel={`${formatCop(progress.recaudado)} de ${formatCop(progress.goal)}`}
           tone="primary"
           icon={<TargetIcon size={20} />}
         />

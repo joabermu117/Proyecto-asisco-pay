@@ -18,6 +18,7 @@ const app = express();
 // -----------------------------------------------------------------------------
 app.use(cors());
 app.use('/api/evidences', express.json({ limit: '10mb' }));
+app.use('/api/certificates', express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // -----------------------------------------------------------------------------

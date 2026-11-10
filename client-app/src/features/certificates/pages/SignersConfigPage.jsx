@@ -1,18 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import Button from '../../../components/ui/Button.jsx';
 import {
-  getStoredWhatsApp,
-  saveStoredWhatsApp,
   cleanWhatsAppNumber,
+  DEFAULT_WHATSAPP_NUMBER,
 } from '../../donations/services/donationsStorage.js';
+import {
+  DEFAULT_REVISOR_SIGNATURE_DATA_URL,
+  DEFAULT_REP_LEGAL_SIGNATURE_DATA_URL,
+} from '../data/certificatesMock.js';
+import { processSignatureImageFile } from '../utils/taxCertificatePdfGenerator.js';
 import './SignersConfigPage.css';
 
 const SignersConfigPage = ({
   signersConfig,
-  annualGoalTarget = 60000000,
   whatsappNumber,
   onSaveSignersConfig,
-  onSaveAnnualGoal,
   onSaveWhatsApp,
 }) => {
   const [revisorNombre, setRevisorNombre] = useState(
@@ -24,22 +26,42 @@ const SignersConfigPage = ({
   const [revisorTarjeta, setRevisorTarjeta] = useState(
     signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder
   );
+  const [revisorFirma, setRevisorFirma] = useState(
+    signersConfig.revisorFiscal.firmaImagen ?? DEFAULT_REVISOR_SIGNATURE_DATA_URL
+  );
+
   const [repNombre, setRepNombre] = useState(
     signersConfig.representanteLegal.nombre
   );
   const [repCedula, setRepCedula] = useState(
     signersConfig.representanteLegal.cedulaPlaceholder
   );
-  const [goalAmount, setGoalAmount] = useState(annualGoalTarget);
-  const [whatsappVal, setWhatsappVal] = useState(() =>
-    whatsappNumber !== undefined ? whatsappNumber : getStoredWhatsApp()
+  const [repFirma, setRepFirma] = useState(
+    signersConfig.representanteLegal.firmaImagen ?? DEFAULT_REP_LEGAL_SIGNATURE_DATA_URL
+  );
+
+  const [uploadError, setUploadError] = useState('');
+  const [whatsappVal, setWhatsappVal] = useState(
+    whatsappNumber !== undefined ? whatsappNumber : DEFAULT_WHATSAPP_NUMBER
   );
 
   useEffect(() => {
-    if (annualGoalTarget) {
-      setGoalAmount(annualGoalTarget);
+    if (signersConfig?.revisorFiscal) {
+      setRevisorNombre(signersConfig.revisorFiscal.nombre || '');
+      setRevisorCedula(signersConfig.revisorFiscal.cedulaPlaceholder || '');
+      setRevisorTarjeta(signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder || '');
+      if (signersConfig.revisorFiscal.firmaImagen) {
+        setRevisorFirma(signersConfig.revisorFiscal.firmaImagen);
+      }
     }
-  }, [annualGoalTarget]);
+    if (signersConfig?.representanteLegal) {
+      setRepNombre(signersConfig.representanteLegal.nombre || '');
+      setRepCedula(signersConfig.representanteLegal.cedulaPlaceholder || '');
+      if (signersConfig.representanteLegal.firmaImagen) {
+        setRepFirma(signersConfig.representanteLegal.firmaImagen);
+      }
+    }
+  }, [signersConfig]);
 
   useEffect(() => {
     if (whatsappNumber !== undefined) {
@@ -47,31 +69,46 @@ const SignersConfigPage = ({
     }
   }, [whatsappNumber]);
 
+  const handleSignatureUpload = async (e, targetSigner) => {
+    setUploadError('');
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const dataUrl = await processSignatureImageFile(file);
+      if (targetSigner === 'revisor') {
+        setRevisorFirma(dataUrl);
+      } else {
+        setRepFirma(dataUrl);
+      }
+    } catch (err) {
+      setUploadError(err.message || 'No se pudo cargar la imagen de la firma.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     onSaveSignersConfig({
       ...signersConfig,
       revisorFiscal: {
         ...signersConfig.revisorFiscal,
-        nombre: revisorNombre,
-        cedulaPlaceholder: revisorCedula,
-        tarjetaProfesionalPlaceholder: revisorTarjeta,
+        nombre: revisorNombre.trim(),
+        cedulaPlaceholder: revisorCedula.trim(),
+        tarjetaProfesionalPlaceholder: revisorTarjeta.trim(),
+        firmaImagen: revisorFirma,
       },
       representanteLegal: {
         ...signersConfig.representanteLegal,
-        nombre: repNombre,
-        cedulaPlaceholder: repCedula,
+        nombre: repNombre.trim(),
+        cedulaPlaceholder: repCedula.trim(),
+        firmaImagen: repFirma,
       },
     });
 
-    if (onSaveAnnualGoal && Number(goalAmount) > 0) {
-      onSaveAnnualGoal(Number(goalAmount));
-    }
-
     if (onSaveWhatsApp) {
       onSaveWhatsApp(whatsappVal);
-    } else {
-      saveStoredWhatsApp(whatsappVal);
     }
   };
 
@@ -82,39 +119,12 @@ const SignersConfigPage = ({
           Configuración Institucional
         </h1>
         <p className="asisco-config-page__subtitle">
-          Administra los firmantes autorizados para certificados tributarios
-          (Ley 1819 de 2016), los parámetros anuales del dashboard y canales de contacto.
+          Administra los datos e imágenes de firma digital del Revisor Fiscal y Representante Legal
+          para los certificados tributarios (Ley 1819 de 2016), así como la canal de contacto por WhatsApp. Las metas de recaudo se gestionan en la pestaña Iniciativas.
         </p>
       </header>
 
       <form className="asisco-config-page__card" onSubmit={handleSubmit}>
-        {/* Sección 1: Meta Anual */}
-        <div className="asisco-config-page__section">
-          <h2 className="asisco-config-page__section-title">
-            Meta Anual de Recaudación ({new Date().getFullYear()})
-          </h2>
-          <div className="asisco-config-page__grid">
-            <div className="asisco-config-page__field">
-              <label className="asisco-config-page__label" htmlFor="config-goal-amount">
-                Meta objetivo anual (COP)
-              </label>
-              <input
-                id="config-goal-amount"
-                type="number"
-                min={1000000}
-                step={1000000}
-                className="asisco-config-page__input"
-                value={goalAmount}
-                onChange={(e) => setGoalAmount(e.target.value)}
-                required
-              />
-              <span className="asisco-config-page__hint">
-                Este valor se proyecta en la barra de meta pública en la página principal.
-              </span>
-            </div>
-          </div>
-        </div>
-
         {/* Sección 2: WhatsApp Institucional */}
         <div className="asisco-config-page__section">
           <h2 className="asisco-config-page__section-title">
@@ -123,7 +133,7 @@ const SignersConfigPage = ({
           <div className="asisco-config-page__grid">
             <div className="asisco-config-page__field">
               <label className="asisco-config-page__label" htmlFor="config-whatsapp-number">
-                Número de WhatsApp de la Fundación
+                Nmero de WhatsApp de la Fundación
               </label>
               <input
                 id="config-whatsapp-number"
@@ -135,21 +145,23 @@ const SignersConfigPage = ({
                 required
               />
               <span className="asisco-config-page__hint">
-                Enlace generado para el botón de la página principal: https://wa.me/{cleanWhatsAppNumber(whatsappVal)}
+                Enlace generado para el botón de la pgina principal: https://wa.me/{cleanWhatsAppNumber(whatsappVal)}
               </span>
             </div>
           </div>
         </div>
-
-        {/* Sección 3: Revisor Fiscal */}
+        {/* Sección 3: Revisor Fiscal y Foto de Firma Digital */}
         <div className="asisco-config-page__section">
-          <h2 className="asisco-config-page__section-title">Revisor Fiscal</h2>
+          <h2 className="asisco-config-page__section-title">
+            Revisor Fiscal (Firmante de Certificados Tributarios)
+          </h2>
           <div className="asisco-config-page__grid">
             <div className="asisco-config-page__field">
-              <label className="asisco-config-page__label">
-                Nombre completo
+              <label className="asisco-config-page__label" htmlFor="revisor-nombre">
+                Nombre completo del Revisor Fiscal
               </label>
               <input
+                id="revisor-nombre"
                 type="text"
                 className="asisco-config-page__input"
                 value={revisorNombre}
@@ -158,10 +170,11 @@ const SignersConfigPage = ({
               />
             </div>
             <div className="asisco-config-page__field">
-              <label className="asisco-config-page__label">
+              <label className="asisco-config-page__label" htmlFor="revisor-cedula">
                 Cédula de ciudadanía
               </label>
               <input
+                id="revisor-cedula"
                 type="text"
                 className="asisco-config-page__input"
                 value={revisorCedula}
@@ -170,10 +183,11 @@ const SignersConfigPage = ({
               />
             </div>
             <div className="asisco-config-page__field">
-              <label className="asisco-config-page__label">
-                Tarjeta Profesional
+              <label className="asisco-config-page__label" htmlFor="revisor-tarjeta">
+                Tarjeta Profesional (Contador Público)
               </label>
               <input
+                id="revisor-tarjeta"
                 type="text"
                 className="asisco-config-page__input"
                 value={revisorTarjeta}
@@ -182,19 +196,78 @@ const SignersConfigPage = ({
               />
             </div>
           </div>
+
+          {/* Cargador y vista previa de la foto de la firma del Revisor Fiscal */}
+          <div className="asisco-config-page__signature-upload">
+            <div className="asisco-config-page__signature-controls">
+              <span className="asisco-config-page__label">
+                Foto de la firma digital del Revisor Fiscal
+              </span>
+              <span className="asisco-config-page__hint">
+                Sube una foto o imagen escaneada de la firma (recomendado PNG con fondo blanco o transparente).
+                Esta firma se estampará automáticamente cada vez que el Revisor Fiscal firme un comprobante para convertirlo en certificado tributario.
+              </span>
+              {uploadError && (
+                <span className="asisco-config-page__error">{uploadError}</span>
+              )}
+              <div className="asisco-config-page__signature-btn-row">
+                <label className="asisco-config-page__file-label">
+                  Subir foto de firma (PNG / JPG)
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    className="asisco-config-page__file-input"
+                    onChange={(e) => handleSignatureUpload(e, 'revisor')}
+                  />
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRevisorFirma(DEFAULT_REVISOR_SIGNATURE_DATA_URL)}
+                >
+                  Usar firma de muestra
+                </Button>
+              </div>
+            </div>
+
+            <div className="asisco-config-page__signature-preview-card">
+              <div className="asisco-config-page__signature-img-box">
+                {revisorFirma ? (
+                  <img
+                    src={revisorFirma}
+                    alt="Firma del Revisor Fiscal"
+                    className="asisco-config-page__signature-img"
+                  />
+                ) : (
+                  <span className="asisco-config-page__signature-empty">
+                    Sin imagen de firma
+                  </span>
+                )}
+              </div>
+              <div className="asisco-config-page__signature-line" />
+              <span className="asisco-config-page__signature-name">
+                {revisorNombre || 'Revisor Fiscal'}
+              </span>
+              <span className="asisco-config-page__signature-meta">
+                C.C. {revisorCedula} · T.P. {revisorTarjeta}
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* Sección 4: Representante Legal */}
+        {/* Sección 4: Representante Legal y Foto de Firma */}
         <div className="asisco-config-page__section">
           <h2 className="asisco-config-page__section-title">
             Representante Legal
           </h2>
           <div className="asisco-config-page__grid">
             <div className="asisco-config-page__field">
-              <label className="asisco-config-page__label">
+              <label className="asisco-config-page__label" htmlFor="rep-nombre">
                 Nombre completo
               </label>
               <input
+                id="rep-nombre"
                 type="text"
                 className="asisco-config-page__input"
                 value={repNombre}
@@ -203,10 +276,11 @@ const SignersConfigPage = ({
               />
             </div>
             <div className="asisco-config-page__field">
-              <label className="asisco-config-page__label">
+              <label className="asisco-config-page__label" htmlFor="rep-cedula">
                 Cédula de ciudadanía
               </label>
               <input
+                id="rep-cedula"
                 type="text"
                 className="asisco-config-page__input"
                 value={repCedula}
@@ -215,11 +289,64 @@ const SignersConfigPage = ({
               />
             </div>
           </div>
+
+          <div className="asisco-config-page__signature-upload">
+            <div className="asisco-config-page__signature-controls">
+              <span className="asisco-config-page__label">
+                Foto de la firma del Representante Legal
+              </span>
+              <span className="asisco-config-page__hint">
+                Imagen de la firma que acompaña al Revisor Fiscal en los certificados expedidos.
+              </span>
+              <div className="asisco-config-page__signature-btn-row">
+                <label className="asisco-config-page__file-label">
+                  Subir foto de firma (PNG / JPG)
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    className="asisco-config-page__file-input"
+                    onChange={(e) => handleSignatureUpload(e, 'representante')}
+                  />
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRepFirma(DEFAULT_REP_LEGAL_SIGNATURE_DATA_URL)}
+                >
+                  Usar firma de muestra
+                </Button>
+              </div>
+            </div>
+
+            <div className="asisco-config-page__signature-preview-card">
+              <div className="asisco-config-page__signature-img-box">
+                {repFirma ? (
+                  <img
+                    src={repFirma}
+                    alt="Firma del Representante Legal"
+                    className="asisco-config-page__signature-img"
+                  />
+                ) : (
+                  <span className="asisco-config-page__signature-empty">
+                    Sin imagen de firma
+                  </span>
+                )}
+              </div>
+              <div className="asisco-config-page__signature-line" />
+              <span className="asisco-config-page__signature-name">
+                {repNombre || 'Representante Legal'}
+              </span>
+              <span className="asisco-config-page__signature-meta">
+                C.C. {repCedula}
+              </span>
+            </div>
+          </div>
         </div>
 
         <div className="asisco-config-page__actions">
           <Button type="submit" variant="primary" size="lg">
-            Guardar configuración institucional
+            Guardar configuración institucional y firmas
           </Button>
         </div>
       </form>

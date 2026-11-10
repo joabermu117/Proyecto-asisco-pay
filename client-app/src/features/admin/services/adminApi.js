@@ -212,8 +212,21 @@ export async function updateSponsorship(id, payload) {
 }
 
 // ==========================================
-// CERTIFICADOS (/api/certificates)
+// CERTIFICADOS Y CONFIGURACIÓN DE FIRMANTES (/api/certificates)
 // ==========================================
+
+export async function fetchSignersConfig() {
+  return adminApiRequest('/certificates/signers-config', {
+    method: 'GET',
+  });
+}
+
+export async function saveSignersConfigApi(payload) {
+  return adminApiRequest('/certificates/signers-config', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
 
 export async function fetchCertificates(filters = {}) {
   return adminApiRequest(`/certificates${buildQueryString(filters)}`, {
@@ -288,7 +301,6 @@ export async function deleteContributorMessage(id) {
   });
 }
 
-
 // ==========================================
 // BANCO DE EVIDENCIAS (/api/evidences)
 // ==========================================
@@ -334,6 +346,58 @@ export async function addEvidencePhoto(evidenceId, payload) {
 
 export async function deleteEvidencePhoto(photoId) {
   return adminApiRequest(`/evidences/photos/${encodeURIComponent(photoId)}`, {
+    method: 'DELETE',
+  });
+}
+export async function fetchSystemConfig() {
+  return adminApiRequest('/config/system', {
+    method: 'GET',
+  });
+}
+
+export async function updateSystemConfigApi(payload) {
+  return adminApiRequest('/config/system', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+// ==========================================
+// INICIATIVAS DE RECAUDO (/api/initiatives)
+// ==========================================
+
+export async function fetchInitiatives(filters = {}) {
+  return adminApiRequest(`/initiatives${buildQueryString(filters)}`, {
+    method: 'GET',
+  });
+}
+
+/**
+ * Resumen público agregado en el backend (PostgreSQL) de las iniciativas ACTIVAS:
+ * meta total, total recaudado y porcentaje de avance.
+ */
+export async function fetchInitiativesSummary() {
+  return adminApiRequest('/initiatives/summary', {
+    method: 'GET',
+  });
+}
+
+export async function createInitiativeApi(payload) {
+  return adminApiRequest('/initiatives', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateInitiativeApi(id, payload) {
+  return adminApiRequest(`/initiatives/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteInitiativeApi(id) {
+  return adminApiRequest(`/initiatives/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
 }

@@ -10,6 +10,7 @@ import { certificateRouter } from './certificate.routes.js';
 import { contributorMessageRouter } from './contributor-message.routes.js';
 import { impactReportRouter } from './impact-report.routes.js';
 import { evidenceRouter } from './evidence.routes.js';
+import { configRouter } from './config.routes.js';
 
 const apiRouter = Router();
 
@@ -26,6 +27,7 @@ const apiRouter = Router();
  * - /api/contributor-messages  -> contributorMessageRouter
  * - /api/impact-reports        -> impactReportRouter
  * - /api/evidences             -> evidenceRouter
+ * - /api/config                -> configRouter
  */
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/donations', donationRouter);
@@ -38,6 +40,7 @@ apiRouter.use('/messages', contributorMessageRouter);
 apiRouter.use('/contributor-messages', contributorMessageRouter);
 apiRouter.use('/impact-reports', impactReportRouter);
 apiRouter.use('/evidences', evidenceRouter);
+apiRouter.use('/config', configRouter);
 
 export {
   apiRouter,
@@ -51,6 +54,6 @@ export {
   contributorMessageRouter,
   impactReportRouter,
   evidenceRouter,
+  configRouter,
 };
 export default apiRouter;
-

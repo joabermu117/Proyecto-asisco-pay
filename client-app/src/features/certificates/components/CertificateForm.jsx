@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import Button from '../../../components/ui/Button.jsx';
 import { ChevronDownIcon } from '../../../components/ui/Icons.jsx';
 import {
@@ -7,6 +8,8 @@ import {
   parseCopInput,
 } from '../utils/numberToSpanishWords.js';
 import { BANK_ACCOUNTS, FISCAL_PERIODS } from '../data/certificatesMock.js';
+// [SEGURIDAD RBAC]: Importación lista para restringir la acción de firma al Revisor Fiscal
+import { useAuth } from '../../auth/context/AuthContext.jsx';
 import './CertificateForm.css';
 
 const CertificateForm = ({
@@ -16,8 +19,15 @@ const CertificateForm = ({
   onSubmitToSignature,
   onSaveDraft,
 }) => {
+  // [SEGURIDAD RBAC]: Descomentar `const canSignCertificate = isRevisorFiscal;` cuando se active la seguridad por roles.
+  const { isRevisorFiscal } = useAuth();
+  const canSignCertificate = true; /* isRevisorFiscal; */
+
   const valorEnLetras = numberToSpanishWords(formData.valorNumerico);
   const valorFormateado = formatCopCurrency(formData.valorNumerico);
+  const isAlreadySigned = Boolean(
+    formData.firmado_por_contador || formData.firmado_revisor_fiscal
+  );
 
   const handleAmountChange = (e) => {
     const parsed = parseCopInput(e.target.value);
@@ -29,7 +39,9 @@ const CertificateForm = ({
       className="asisco-cert-form-card"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmitToSignature();
+        if (canSignCertificate) {
+          onSubmitToSignature();
+        }
       }}
     >
       {/* Selector segmentado: Dinero / En especie */}
@@ -56,6 +68,37 @@ const CertificateForm = ({
         >
           En especie
         </button>
+      </div>
+
+      {/* Datos del Donante (editables si es nuevo certificado) */}
+      <div className="asisco-cert-form__field">
+        <label htmlFor="cert-donante" className="asisco-cert-form__label">
+          Nombre o Razón Social del Donante
+        </label>
+        <input
+          id="cert-donante"
+          type="text"
+          className="asisco-cert-form__input"
+          value={formData.donante || ''}
+          onChange={(e) => onChangeField('donante', e.target.value)}
+          placeholder="Nombre completo o empresa"
+          required
+        />
+      </div>
+
+      <div className="asisco-cert-form__field">
+        <label htmlFor="cert-documento" className="asisco-cert-form__label">
+          Documento ({formData.tipoDocumento || 'CC'})
+        </label>
+        <input
+          id="cert-documento"
+          type="text"
+          className="asisco-cert-form__input"
+          value={formData.documentoCompleto || ''}
+          onChange={(e) => onChangeField('documentoCompleto', e.target.value)}
+          placeholder="Número de identificación"
+          required
+        />
       </div>
 
       {/* Campo adicional de descripción si es En especie */}
@@ -147,29 +190,39 @@ const CertificateForm = ({
         </div>
       </div>
 
-      {/* Firmantes (Desde Configuración) */}
+      {/* Firmantes y Firma Digital (Desde Configuración) */}
       <div className="asisco-cert-form__signers-box">
         <span className="asisco-cert-form__signers-title">
-          FIRMANTES (DESDE CONFIGURACIÓN)
+          FIRMANTE AUTORIZADO (DESDE CONFIGURACIÓN)
         </span>
         <p className="asisco-cert-form__signer-line">
-          Revisor fiscal: {signersConfig.revisorFiscal.nombre}
+          <strong>Revisor Fiscal:</strong> {signersConfig.revisorFiscal.nombre} (T.P.{' '}
+          {signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder})
         </p>
         <p className="asisco-cert-form__signer-line">
-          Representante legal: {signersConfig.representanteLegal.nombre}
+          <strong>Representante Legal:</strong> {signersConfig.representanteLegal.nombre}
+        </p>
+        <p className="asisco-cert-form__signer-line" style={{ marginTop: '6px', fontSize: '0.78rem' }}>
+          <Link to="/admin/configuracion" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+            Cambiar datos del Revisor Fiscal o subir nueva foto de firma →
+          </Link>
         </p>
       </div>
 
       <p className="asisco-cert-form__consecutivo-note">
-        El consecutivo {formData.consecutivoAsignar} se asigna al expedirlo y no se puede
-        reutilizar.
+        El consecutivo <strong>{formData.consecutivoAsignar}</strong> queda habilitado en el
+        portal del donante una vez firmado por el Revisor Fiscal.
       </p>
 
       {/* Llamados a la acción (CTAs) */}
       <div className="asisco-cert-form__actions">
-        <Button type="submit" variant="primary" size="lg" fullWidth>
-          Enviar a firma del revisor fiscal
-        </Button>
+        {canSignCertificate && (
+          <Button type="submit" variant="primary" size="lg" fullWidth>
+            {isAlreadySigned
+              ? 'Actualizar firma y certificado tributario'
+              : 'Firmar y expedir certificado (Revisor Fiscal)'}
+          </Button>
+        )}
         <div className="asisco-cert-form__draft-action">
           <Button type="button" variant="link" onClick={onSaveDraft}>
             Guardar borrador

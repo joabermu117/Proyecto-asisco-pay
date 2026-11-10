@@ -42,7 +42,7 @@ export class InKindDonationStrategy implements DonationStrategy {
     // 4. Resolve DB client
     const db = tx ?? this.defaultDb;
 
-    // 5. Ensure initiative exists if initiative_id is passed
+    // 5. Ensure initiative exists if initiative_id is passed, or link to currently active initiative
     let initiativeId = dto.iniciativa_id ?? null;
     if (initiativeId) {
       try {
@@ -64,6 +64,18 @@ export class InKindDonationStrategy implements DonationStrategy {
         }
       } catch {
         // Proceed with standard relation
+      }
+    } else {
+      try {
+        const activeInit = await db.fundraisingInitiative.findFirst({
+          where: { estado: EstadoIniciativa.ACTIVA },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (activeInit) {
+          initiativeId = activeInit.id;
+        }
+      } catch {
+        // Proceed without initiative if lookup fails
       }
     }
 
