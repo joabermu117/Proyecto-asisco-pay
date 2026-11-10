@@ -9,8 +9,8 @@ import { useAuth } from '../../features/auth/context/AuthContext.jsx';
  */
 const NAV_LINKS = [
   { label: 'Donar',            to: '/donar' },
-  { label: 'Donar en especie', to: '/donar-en-especie' },
-  { label: 'Voluntariado',     to: '/voluntariado' },
+  { label: 'Donar materiales', to: '/donar-en-especie' },
+  { label: 'Donar servicios',  to: '/voluntariado' },
 ];
 
 /**
