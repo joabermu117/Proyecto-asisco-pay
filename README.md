@@ -6,7 +6,8 @@ Monorepositorio del proyecto **Asisco Pay**, compuesto por el frontend y el micr
 
 ```
 client-app/     Frontend con React + Vite
-ms-donations/   Microservicio de donaciones (Node.js + TypeScript + Prisma 7 + PostgreSQL)
+ms-donations/      Microservicio de donaciones (Node.js + TypeScript + Prisma 7 + PostgreSQL)
+ms-notifications/  Microservicio de notificaciones multicanal (Express 5 + TypeScript + Resend + Firebase FCM)
 ```
 
 ## Requisitos
@@ -73,6 +74,32 @@ Para ejecutar archivos TypeScript del microservicio:
 
 ```bash
 npx tsx archivo.ts
+```
+
+## Microservicio de Notificaciones (`ms-notifications`)
+
+Microservicio ligero independiente para envío asíncrono de correos (Resend + React Email) para Asisco Pay y notificaciones push (Firebase Cloud Messaging) para la app móvil pedagógica:
+
+1. Instala las dependencias:
+   ```bash
+   cd ms-notifications
+   npm install
+   ```
+
+2. Configura las variables de entorno:
+   ```bash
+   Copy-Item .env.example .env
+   ```
+
+3. Inicia el microservicio en desarrollo:
+   ```bash
+   npm run dev
+   ```
+   Queda escuchando en <http://localhost:3001> (monitor de colas en `/admin/queues`).
+
+4. Ejecuta las pruebas del servicio:
+   ```bash
+   npm test
 ```
 
 ---

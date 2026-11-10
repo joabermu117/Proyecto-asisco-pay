@@ -39,6 +39,8 @@ import {
   encodeSponsorshipTokenMetadata,
 } from './sponsorship.service.js';
 
+import { notificationClient } from './notification-client.service.js';
+
 export type { WebhookProcessingResult };
 
 export interface DonationWithRelations extends Donation {
@@ -767,6 +769,13 @@ export class DonationService {
         { maxWait: 10000, timeout: 20000 }
       );
 
+      if (!createdResult.idempotentSkip) {
+        void this.dispatchDonationApprovedNotifications(
+          createdResult.updatedDonation,
+          createdResult.certificate
+        );
+      }
+
       return {
         success: true,
         processed: !createdResult.idempotentSkip,
@@ -968,6 +977,13 @@ export class DonationService {
         donation: mutationResult.updatedDonation,
         certificate: mutationResult.certificate,
       };
+    }
+
+    if (targetStatus === EstadoTransaccion.APROBADA) {
+      void this.dispatchDonationApprovedNotifications(
+        mutationResult.updatedDonation,
+        mutationResult.certificate
+      );
     }
 
     return {
@@ -1397,6 +1413,63 @@ export class DonationService {
   /**
    * Deletes a donation record by ID along with its dependent certificates and messages.
    */
+  
+  /**
+   * Dispara notificaciones asíncronas de agradecimiento y comprobante al donante
+   */
+  public async dispatchDonationApprovedNotifications(
+    donation: DonationWithRelations,
+    certificate?: DonationCertificate | null
+  ): Promise<void> {
+    try {
+      const donor = donation.donante || donation.donor;
+      if (!donor || !donor.correo) return;
+
+      const receiptNumber = certificate?.numero_consecutivo || `REC-${donation.referencia.slice(-8)}`;
+      const donorName = donor.nombre_razon_social || 'Donante';
+      const amountNum = Number(donation.monto ?? 0);
+
+      // 1. Registrar en la bitácora ContributorMessage de la BD
+      let messageRecord = null;
+      try {
+        messageRecord = await this.db.contributorMessage.create({
+          data: {
+            donante_id: donor.id,
+            donacion_id: donation.id,
+            tipo_canal: 'EMAIL',
+            asunto: `Agradecimiento y comprobante de donación (${donation.referencia})`,
+            cuerpo: `Aporte de ${amountNum.toLocaleString('es-CO')} para ${donation.iniciativa?.titulo || 'Fundación ASISCO UP'}. Comprobante: ${receiptNumber}.`,
+            estado_envio: 'PENDIENTE',
+          },
+        });
+      } catch {
+        // Continuar si ya existe o falla registro
+      }
+
+      // 2. Invocar microservicio ms-notifications: Agradecimiento
+      await notificationClient.sendDonationThankYou({
+        to: donor.correo,
+        donorName,
+        amount: amountNum,
+        reference: donation.referencia,
+        initiativeTitle: donation.iniciativa?.titulo || undefined,
+        messageId: messageRecord?.id,
+      });
+
+      // 3. Enviar comprobante de pago
+      await notificationClient.sendPaymentReceipt({
+        to: donor.correo,
+        donorName,
+        receiptNumber,
+        amount: amountNum,
+        paymentMethod: donation.medio_pago || 'Wompi',
+        messageId: messageRecord?.id,
+      });
+    } catch (notifErr) {
+      console.warn('[DonationService] Error en despacho de notificaciones a donante:', notifErr);
+    }
+  }
+
   public async deleteDonation(id: string): Promise<Donation> {
     await this.getDonationById(id);
 

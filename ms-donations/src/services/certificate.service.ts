@@ -1,3 +1,4 @@
+import { notificationClient } from './notification-client.service.js';
 // src/services/certificate.service.ts
 import { prisma, type PrismaClient } from '../config/prisma.js';
 import {
@@ -289,7 +290,7 @@ export class CertificateService {
       });
 
       if (siblingTaxCert) {
-        return this.db.donationCertificate.update({
+        const res = await this.db.donationCertificate.update({
           where: { id: siblingTaxCert.id },
           data: {
             firmado_por_contador: true,
@@ -305,10 +306,12 @@ export class CertificateService {
             donante: true,
           },
         });
+        if (res?.donante?.correo) void this.dispatchTaxCertificateNotification(res);
+        return res;
       }
     }
 
-    return this.db.donationCertificate.update({
+    const finalUpdated = await this.db.donationCertificate.update({
       where: { id },
       data: {
         tipo_certificado: TipoCertificado.CERTIFICADO_TRIBUTARIO,
@@ -325,11 +328,60 @@ export class CertificateService {
         donante: true,
       },
     });
+
+    if (finalUpdated?.donante?.correo) void this.dispatchTaxCertificateNotification(finalUpdated);
+    return finalUpdated;
   }
 
   /**
    * Deletes a donation certificate by ID.
    */
+  
+  /**
+   * Dispara el correo con el certificado tributario oficial firmado
+   */
+  private async dispatchTaxCertificateNotification(
+    certificate: CertificateWithRelations
+  ): Promise<void> {
+    try {
+      const donor = certificate.donante;
+      if (!donor || !donor.correo) return;
+
+      const donorName = donor.nombre_razon_social || 'Donante';
+      const amountNum = Number(certificate.donacion?.monto ?? 0);
+
+      // Registrar en ContributorMessage
+      let messageRecord = null;
+      try {
+        messageRecord = await this.db.contributorMessage.create({
+          data: {
+            donante_id: donor.id,
+            donacion_id: certificate.donacion_id,
+            tipo_canal: 'EMAIL',
+            asunto: `Certificado Tributario Firmado ${certificate.numero_consecutivo} - ASISCO UP`,
+            cuerpo: `Certificado tributario ${certificate.numero_consecutivo} firmado por ${certificate.nombre_contador || 'Revisor Fiscal'}.`,
+            estado_envio: 'PENDIENTE',
+          },
+        });
+      } catch {
+        // Fallback
+      }
+
+      await notificationClient.sendTaxCertificate({
+        to: donor.correo,
+        donorName,
+        certificateNumber: certificate.numero_consecutivo,
+        amount: amountNum,
+        signerName: certificate.nombre_contador || 'Revisor Fiscal Autorizado',
+        signerRole: `Revisor Fiscal · TP ${certificate.tarjeta_profesional_contador || ''}`,
+        downloadUrl: certificate.url_archivo || undefined,
+        messageId: messageRecord?.id,
+      });
+    } catch (err) {
+      console.warn('[CertificateService] Error dispatching tax certificate notification:', err);
+    }
+  }
+
   public async deleteCertificate(id: string): Promise<DonationCertificate> {
     await this.getCertificateById(id);
 
