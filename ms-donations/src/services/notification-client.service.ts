@@ -165,6 +165,35 @@ export class NotificationClientService {
   }
 
   /**
+   * Dispara el correo de recordatorio de donación periódica (Plan Padrino)
+   */
+  public async sendPaymentReminder(params: {
+    to: string;
+    donorName: string;
+    amount: number;
+    frequency?: string | undefined;
+    portalUrl?: string | undefined;
+    messageId?: string | undefined;
+  }): Promise<NotificationResponse> {
+    const freqLabel = params.frequency === 'ANUAL' ? 'Anual' : 'Mensual';
+    return this.postNotification('/api/v1/notify/email', {
+      to: params.to,
+      subject: `Recordatorio de tu aporte a la Fundación ASISCO UP (${freqLabel})`,
+      template: 'CUSTOM',
+      recipientName: params.donorName,
+      messageId: params.messageId,
+      context: {
+        title: `¡Es momento de tu donación a la Fundación ASISCO UP! (${freqLabel})`,
+        body: `Hola ${params.donorName}, te recordamos que tienes programado tu aporte solidario de $${params.amount.toLocaleString('es-CO')} (${freqLabel}) para apoyar los programas sociales de la Fundación ASISCO UP. Puedes realizar tu aporte de forma segura ingresando al siguiente enlace: ${params.portalUrl || 'http://localhost:5173/donar'}`,
+        donorName: params.donorName,
+        amount: params.amount,
+        frequency: freqLabel,
+        portalUrl: params.portalUrl || 'http://localhost:5173/donar',
+      },
+    });
+  }
+
+  /**
    * Dispara una notificación push a la app pedagógica de padres de familia
    */
   public async sendPushPedagogical(params: {

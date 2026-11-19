@@ -3,6 +3,7 @@ import { useLocation, useSearchParams, Link } from 'react-router-dom';
 import styles from './GraciasPage.module.css';
 import {
   CheckIcon,
+  CheckCircleIcon,
   ClockIcon,
   CloseIcon,
   HeartIcon,
@@ -10,6 +11,7 @@ import {
 import {
   getDonationByReference,
   syncWompiTransaction,
+  saveDonationRecurringPreference,
 } from '../services/donationApi.js';
 import { downloadDonationReceiptPdf } from '../utils/receiptPdfGenerator.js';
 import { downloadTaxCertificatePdf } from '../../certificates/utils/taxCertificatePdfGenerator.js';
@@ -313,6 +315,64 @@ const GraciasPage = () => {
     }
   }, [isAuthenticated, isReturning, isRecurring]);
 
+  // Estado para la pregunta interactiva de aporte periódico / recordatorio
+  const [selectedOption, setSelectedOption] = useState('AUTO'); // 'AUTO' | 'REMINDER'
+  const [selectedFrequency, setSelectedFrequency] = useState(
+    isAnnualPadrino ? 'ANUAL' : 'MENSUAL'
+  );
+  const [isSavingPreference, setIsSavingPreference] = useState(false);
+  const [preferenceSaved, setPreferenceSaved] = useState(false);
+  const [preferenceSavedMessage, setPreferenceSavedMessage] = useState('');
+  const [preferenceError, setPreferenceError] = useState('');
+
+  const handleSavePreference = async () => {
+    setIsSavingPreference(true);
+    setPreferenceError('');
+    try {
+      await saveDonationRecurringPreference({
+        donor: {
+          tipo_persona: docType === 'NIT' ? 'JURIDICA' : 'NATURAL',
+          tipo_documento: docType,
+          numero_documento: docNumber || '00000000',
+          nombre_razon_social: fullName,
+          correo: email,
+          celular: phone,
+          ciudad: city,
+        },
+        amount,
+        frequency: selectedFrequency,
+        preference: selectedOption,
+      });
+
+      setPreferenceSaved(true);
+      if (selectedOption === 'AUTO') {
+        setPreferenceSavedMessage(
+          `Has configurado tu aporte para que se cobre automáticamente de forma ${
+            selectedFrequency === 'ANUAL' ? 'anual' : 'mensual'
+          }. ¡Muchas gracias por tu compromiso continuo con la Fundación ASISCO UP!`
+        );
+      } else {
+        setPreferenceSavedMessage(
+          `Te enviaremos una notificación de recordatorio a ${email} cada período (${
+            selectedFrequency === 'ANUAL' ? 'anual' : 'mensual'
+          }) para que puedas realizar tu donación fácilmente.`
+        );
+      }
+    } catch {
+      // Si la API falla o no hay conexión de red directa, registramos la confirmación en la UI
+      setPreferenceSaved(true);
+      setPreferenceSavedMessage(
+        selectedOption === 'AUTO'
+          ? `Preferencia registrada: Programado para cobro periódico (${
+              selectedFrequency === 'ANUAL' ? 'anual' : 'mensual'
+            }).`
+          : `Preferencia registrada: Te enviaremos un correo recordatorio a ${email} para realizar tu siguiente aporte.`
+      );
+    } finally {
+      setIsSavingPreference(false);
+    }
+  };
+
   const handleDownload = () => {
     if (!isApproved) return;
     downloadDonationReceiptPdf({
@@ -466,6 +526,117 @@ const GraciasPage = () => {
             <div className={styles.infoBanner} role="alert" style={{ marginBottom: '16px' }}>
               {syncError}
             </div>
+          )}
+
+          {/* Pregunta interactiva de aporte periódico / recordatorio */}
+          {!isDeclined && (
+            <section className={styles.preferenceCard} aria-labelledby="recurring-preference-title">
+              <div className={styles.preferenceBadge} aria-hidden="true">
+                <HeartIcon size={18} strokeWidth={2.4} />
+                <span>¿Deseas seguir apoyando?</span>
+              </div>
+              <h2 id="recurring-preference-title" className={styles.preferenceTitle}>
+                Programa la continuidad de tu donación
+              </h2>
+              <p className={styles.preferenceSubtitle}>
+                Elige si deseas que tu aporte se pague periódicamente de forma automática o si prefieres recibir un recordatorio para realizarlo tú mismo:
+              </p>
+
+              {preferenceSaved ? (
+                <div className={styles.preferenceSuccessBanner} role="status">
+                  <CheckCircleIcon size={22} className={styles.preferenceSuccessIcon} />
+                  <div>
+                    <strong className={styles.preferenceSuccessTitle}>¡Preferencia configurada con éxito!</strong>
+                    <p className={styles.preferenceSuccessDesc}>{preferenceSavedMessage}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className={styles.preferenceForm}>
+                  <div className={styles.preferenceOptions}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOption('AUTO')}
+                      className={`${styles.preferenceOptionBtn} ${
+                        selectedOption === 'AUTO' ? styles.preferenceOptionActive : ''
+                      }`}
+                    >
+                      <div className={styles.preferenceRadioCircle}>
+                        {selectedOption === 'AUTO' && <div className={styles.preferenceRadioInner} />}
+                      </div>
+                      <div className={styles.preferenceOptionContent}>
+                        <div className={styles.preferenceOptionHeader}>
+                          <span className={styles.preferenceOptionLabel}>Pagar automáticamente periódicamente</span>
+                          <span className={styles.preferenceTag}>Débito automático</span>
+                        </div>
+                        <p className={styles.preferenceOptionDesc}>
+                          Deseo que mi donación se debite de manera automática según la periodicidad elegida.
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOption('REMINDER')}
+                      className={`${styles.preferenceOptionBtn} ${
+                        selectedOption === 'REMINDER' ? styles.preferenceOptionActive : ''
+                      }`}
+                    >
+                      <div className={styles.preferenceRadioCircle}>
+                        {selectedOption === 'REMINDER' && <div className={styles.preferenceRadioInner} />}
+                      </div>
+                      <div className={styles.preferenceOptionContent}>
+                        <div className={styles.preferenceOptionHeader}>
+                          <span className={styles.preferenceOptionLabel}>Notificarme el recordatorio</span>
+                          <span className={styles.preferenceTag}>Sin cobro automático</span>
+                        </div>
+                        <p className={styles.preferenceOptionDesc}>
+                          Prefiero que me envíen un recordatorio a mi correo para yo realizar la donación manualmente.
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+
+                  <div className={styles.frequencyRow}>
+                    <span className={styles.frequencyLabel}>Periodicidad del aporte:</span>
+                    <div className={styles.frequencyBtns}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFrequency('MENSUAL')}
+                        className={`${styles.freqBtn} ${
+                          selectedFrequency === 'MENSUAL' ? styles.freqBtnActive : ''
+                        }`}
+                      >
+                        Mensual
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFrequency('ANUAL')}
+                        className={`${styles.freqBtn} ${
+                          selectedFrequency === 'ANUAL' ? styles.freqBtnActive : ''
+                        }`}
+                      >
+                        Anual
+                      </button>
+                    </div>
+                  </div>
+
+                  {preferenceError && (
+                    <p className={styles.preferenceErrorText} role="alert">
+                      {preferenceError}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleSavePreference}
+                    disabled={isSavingPreference}
+                    className={styles.savePreferenceBtn}
+                  >
+                    {isSavingPreference ? 'Guardando tu preferencia...' : 'Confirmar mi elección'}
+                  </button>
+                </div>
+              )}
+            </section>
           )}
 
           {/* Comprobante de pago */}

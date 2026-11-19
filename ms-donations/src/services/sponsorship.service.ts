@@ -22,6 +22,7 @@ import {
   type WompiCardTokenInput,
 } from './wompi.service.js';
 import { donationService, DonationService } from './donation.service.js';
+import { notificationClient } from './notification-client.service.js';
 import {
   NotFoundError,
   BadRequestError,
@@ -65,11 +66,12 @@ export interface BatchBillingExecutionSummary {
   evaluatedCount: number;
   dueCount: number;
   chargedCount: number;
+  notifiedCount?: number;
   failedCount: number;
   results: Array<{
     sponsorshipId: string;
     frecuencia: SponsorshipFrequency;
-    status: 'CHARGED' | 'SKIPPED' | 'FAILED';
+    status: 'CHARGED' | 'SKIPPED' | 'FAILED' | 'NOTIFIED';
     reference?: string | undefined;
     wompiTransactionId?: string | undefined;
     reason?: string | undefined;
@@ -802,7 +804,10 @@ export class SponsorshipService {
 
   /**
    * Batch job / Cron runner:
-   * Evaluates all active sponsorships (`MENSUAL` and `ANUAL`) and charges those that are due on `referenceDate`.
+   * Evaluates all active sponsorships (`MENSUAL` and `ANUAL`).
+   * NOTA: Por requerimiento, el cobro automático por pasarela está comentado
+   * para que el Cron solo despache la notificación/recordatorio de donación al donante
+   * sin debitar automáticamente.
    */
   public async processDueSponsorshipsBilling(options?: {
     referenceDate?: Date | undefined;
@@ -813,6 +818,7 @@ export class SponsorshipService {
 
     let dueCount = 0;
     let chargedCount = 0;
+    let notifiedCount = 0;
     let failedCount = 0;
     const results: BatchBillingExecutionSummary['results'] = [];
 
@@ -830,6 +836,10 @@ export class SponsorshipService {
 
       dueCount += 1;
       try {
+        // =========================================================================
+        // [LÓGICA DE COBRO AUTOMÁTICO COMENTADA SEGÚN REQUERIMIENTO]
+        // Se preserva intacta la lógica de cobro vía pasarela Wompi para reactivación futura:
+        /*
         const chargeRes = await this.chargeSponsorship(sub.id, {
           force: true,
           referenceDate: refDate,
@@ -842,13 +852,42 @@ export class SponsorshipService {
           reference: chargeRes.reference,
           wompiTransactionId: chargeRes.wompiTransactionId,
         });
+        */
+        // =========================================================================
+
+        // [NUEVO COMPORTAMIENTO: SOLO ENVIAR NOTIFICACIÓN DE RECORDATORIO]
+        const donorEmail = sub.donante?.correo;
+        const donorName = sub.donante?.nombre_razon_social || 'Donante ASISCO';
+        const amount = Number(sub.cuota_mensual || 0);
+
+        if (donorEmail) {
+          const frontendBaseUrl = (
+            process.env['FRONTEND_URL'] || 'http://localhost:5173'
+          ).replace(/\/+$/, '');
+
+          await notificationClient.sendPaymentReminder({
+            to: donorEmail,
+            donorName,
+            amount,
+            frequency: dueCheck.frecuencia,
+            portalUrl: `${frontendBaseUrl}/donar?amount=${amount}&mode=padrino`,
+          });
+        }
+
+        notifiedCount += 1;
+        results.push({
+          sponsorshipId: sub.id,
+          frecuencia: dueCheck.frecuencia,
+          status: 'NOTIFIED',
+          reason: `Recordatorio de aporte enviado al donante (${donorEmail || 'sin correo'})`,
+        });
       } catch (err) {
         failedCount += 1;
         results.push({
           sponsorshipId: sub.id,
           frecuencia: dueCheck.frecuencia,
           status: 'FAILED',
-          reason: err instanceof Error ? err.message : 'Error desconocido al cobrar suscripción',
+          reason: err instanceof Error ? err.message : 'Error desconocido al notificar recordatorio de suscripción',
         });
       }
     }
@@ -858,6 +897,7 @@ export class SponsorshipService {
       evaluatedCount: activeList.length,
       dueCount,
       chargedCount,
+      notifiedCount,
       failedCount,
       results,
     };

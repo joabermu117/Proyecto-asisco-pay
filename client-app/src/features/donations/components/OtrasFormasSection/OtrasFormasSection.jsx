@@ -11,7 +11,7 @@ const ICON_MAP = {
 
 /**
  * Sección "Otras formas de ayudar".
- * Presenta tarjetas para donar en especie y para el voluntariado.
+ * Presenta tarjetas para donar materiales y donar servicios.
  */
 const OtrasFormasSection = () => {
   return (
