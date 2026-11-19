@@ -1,0 +1,113 @@
+/* client-app/src/components/ui/FormField.module.css */
+.FormField_field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.FormField_labelRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.FormField_label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--color-text-dark, #1c2b2a);
+}
+.FormField_validBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: var(--color-primary-light, #e1f0ee);
+  color: var(--color-primary, #1e6b65);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.FormField_hint {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--color-text-muted, #6b7280);
+  line-height: 1.3;
+  margin-top: -2px;
+}
+.FormField_input,
+.FormField_select {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 14px;
+  border: 1.5px solid var(--color-border, #d1d5db);
+  border-radius: var(--radius-md, 10px);
+  font-family: var(--font-family, inherit);
+  font-size: 1rem;
+  color: var(--color-text-dark, #1c2b2a);
+  background-color: var(--color-white, #ffffff);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+  outline: none;
+}
+.FormField_input:focus,
+.FormField_select:focus {
+  border-color: var(--color-primary, #1e6b65);
+  box-shadow: 0 0 0 3px rgba(30, 107, 101, 0.14);
+}
+.FormField_input:disabled,
+.FormField_select:disabled {
+  background-color: #f3f4f6;
+  color: #6b7280;
+  cursor: not-allowed;
+}
+.FormField_controlInvalid,
+.FormField_input:user-invalid {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2;
+}
+.FormField_controlInvalid:focus,
+.FormField_input:user-invalid:focus {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15) !important;
+}
+.FormField_controlValid {
+  border-color: #16a34a;
+}
+.FormField_select {
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  padding-right: 38px;
+  cursor: pointer;
+}
+.FormField_errorMessage {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: #b91c1c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 2px;
+}
+.FormField_errorIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  border-radius: 50%;
+  background-color: #dc2626;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  margin-top: 1px;
+}
+textarea.FormField_input {
+  min-height: 104px;
+  resize: vertical;
+  line-height: 1.5;
+}

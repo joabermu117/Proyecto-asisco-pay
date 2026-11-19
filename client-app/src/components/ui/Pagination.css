@@ -1,0 +1,187 @@
+/* client-app/src/components/ui/Pagination.css */
+
+.asisco-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  background-color: var(--bg-surface, #ffffff);
+  border-top: 1px solid var(--border-subtle, #e3e8e6);
+  color: var(--text-secondary, #566360);
+  font-size: 0.88rem;
+  border-bottom-left-radius: var(--radius-md, 12px);
+  border-bottom-right-radius: var(--radius-md, 12px);
+  flex-wrap: wrap;
+}
+
+.asisco-pagination__info {
+  font-weight: 500;
+  color: var(--text-secondary, #566360);
+}
+
+.asisco-pagination__range,
+.asisco-pagination__total {
+  font-weight: 700;
+  color: var(--text-primary, #182220);
+}
+
+.asisco-pagination__controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.asisco-pagination__pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.asisco-pagination__item {
+  display: inline-flex;
+  align-items: center;
+}
+
+.asisco-pagination__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border-subtle, #e3e8e6);
+  background-color: var(--bg-surface, #ffffff);
+  color: var(--text-primary, #182220);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  user-select: none;
+}
+
+.asisco-pagination__btn:hover:not(:disabled) {
+  border-color: var(--color-primary, #1d635b);
+  color: var(--color-primary, #1d635b);
+  background-color: var(--color-primary-subtle, #eff7f5);
+}
+
+.asisco-pagination__btn:focus-visible {
+  outline: 2px solid var(--color-primary, #1d635b);
+  outline-offset: 2px;
+}
+
+.asisco-pagination__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background-color: var(--bg-muted, #eff2f1);
+  border-color: var(--border-subtle, #e3e8e6);
+  color: var(--text-muted, #768480);
+}
+
+.asisco-pagination__btn--page {
+  padding: 0;
+  width: 36px;
+}
+
+.asisco-pagination__btn--active {
+  background-color: var(--color-primary, #1d635b) !important;
+  color: #ffffff !important;
+  border-color: var(--color-primary, #1d635b) !important;
+  box-shadow: 0 2px 6px rgba(29, 99, 91, 0.25);
+  cursor: default;
+}
+
+.asisco-pagination__btn--nav {
+  padding: 0 12px;
+}
+
+.asisco-pagination__icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.asisco-pagination__ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 36px;
+  color: var(--text-muted, #768480);
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.asisco-pagination__page-size {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.asisco-pagination__size-label {
+  font-weight: 500;
+  color: var(--text-secondary, #566360);
+  white-space: nowrap;
+}
+
+.asisco-pagination__select {
+  padding: 6px 10px;
+  border: 1px solid var(--border-control, #8fa19d);
+  border-radius: var(--radius-sm, 8px);
+  background-color: var(--bg-surface, #ffffff);
+  color: var(--text-primary, #182220);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.asisco-pagination__select:hover {
+  border-color: var(--color-primary, #1d635b);
+}
+
+.asisco-pagination__select:focus-visible {
+  border-color: var(--color-primary, #1d635b);
+  box-shadow: 0 0 0 2px var(--color-primary-light, #e2f1ee);
+}
+
+/* Responsividad */
+@media (max-width: 768px) {
+  .asisco-pagination {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+  }
+
+  .asisco-pagination__info {
+    order: 1;
+    text-align: center;
+  }
+
+  .asisco-pagination__controls {
+    order: 2;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .asisco-pagination__btn-text {
+    display: none;
+  }
+
+  .asisco-pagination__btn--nav {
+    padding: 0 8px;
+  }
+
+  .asisco-pagination__page-size {
+    order: 3;
+    font-size: 0.82rem;
+  }
+}

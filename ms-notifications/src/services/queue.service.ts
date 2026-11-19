@@ -1,9 +1,11 @@
 // src/services/queue.service.ts
 import { EventEmitter } from 'node:events';
 
+export type QueueTaskType = 'EMAIL' | 'WEBSOCKET';
+
 export interface Task<T = any> {
   id: string;
-  type: 'EMAIL' | 'PUSH';
+  type: QueueTaskType;
   payload: T;
   attempts: number;
   maxAttempts: number;
@@ -28,11 +30,11 @@ export class InMemoryQueueService extends EventEmitter {
     this.concurrency = concurrency;
   }
 
-  public registerHandler(type: 'EMAIL' | 'PUSH', handler: TaskHandler): void {
+  public registerHandler(type: QueueTaskType, handler: TaskHandler): void {
     this.handlers.set(type, handler);
   }
 
-  public enqueue<T>(type: 'EMAIL' | 'PUSH', payload: T, maxAttempts = 3): Task<T> {
+  public enqueue<T>(type: QueueTaskType, payload: T, maxAttempts = 3): Task<T> {
     const task: Task<T> = {
       id: `task_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       type,
@@ -45,12 +47,16 @@ export class InMemoryQueueService extends EventEmitter {
 
     this.queue.push(task);
     this.emit('enqueued', task);
-    this.processNext();
+    void this.processNext();
     return task;
   }
 
   private async processNext(): Promise<void> {
-    if (this.isProcessing || this.activeCount >= this.concurrency || this.queue.length === 0) {
+    if (
+      this.isProcessing ||
+      this.activeCount >= this.concurrency ||
+      this.queue.length === 0
+    ) {
       return;
     }
 
@@ -67,7 +73,7 @@ export class InMemoryQueueService extends EventEmitter {
       task.lastError = `No handler registered for task type: ${task.type}`;
       this.failedHistory.push(task);
       this.activeCount--;
-      this.processNext();
+      void this.processNext();
       return;
     }
 
@@ -80,15 +86,17 @@ export class InMemoryQueueService extends EventEmitter {
     } catch (error: any) {
       const errorMessage = error?.message || String(error);
       task.lastError = errorMessage;
-      console.error(`[Queue] Task ${task.id} (${task.type}) failed on attempt ${task.attempts}/${task.maxAttempts}:`, errorMessage);
+      console.error(
+        `[Queue] Task ${task.id} (${task.type}) failed on attempt ${task.attempts}/${task.maxAttempts}:`,
+        errorMessage
+      );
 
       if (task.attempts < task.maxAttempts) {
-        // Reintentar con retroceso exponencial (1s, 2s, 4s...)
         const delayMs = Math.pow(2, task.attempts) * 1000;
         task.status = 'WAITING';
         setTimeout(() => {
           this.queue.push(task);
-          this.processNext();
+          void this.processNext();
         }, delayMs);
       } else {
         task.status = 'FAILED';
@@ -98,7 +106,7 @@ export class InMemoryQueueService extends EventEmitter {
       }
     } finally {
       this.activeCount--;
-      this.processNext();
+      void this.processNext();
     }
   }
 

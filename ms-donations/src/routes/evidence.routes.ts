@@ -43,6 +43,15 @@ evidenceRouter.delete(
 );
 
 /**
+ * GET /api/evidences/stats
+ * Aggregates total evidences and associated photos.
+ * Note: Declared BEFORE /:id to prevent routing collisions.
+ */
+evidenceRouter.get('/stats', (req, res, next) =>
+  evidenceController.getStats(req, res, next)
+);
+
+/**
  * GET /api/evidences/:id
  * Retrieves single evidence details with associated photos.
  */

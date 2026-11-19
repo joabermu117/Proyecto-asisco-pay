@@ -17,10 +17,20 @@ import type {
   CertificateFilterDTO,
 } from '../dtos/certificate.dto.js';
 import { NotFoundError, BadRequestError } from '../utils/errors.js';
+import type { ParsedPagination } from '../utils/pagination.js';
 
 export interface CertificateWithRelations extends DonationCertificate {
   donacion?: Donation | undefined;
   donante?: Donor | undefined;
+}
+
+export interface CertificateStats {
+  total: number;
+  firmados_contador: number;
+  por_tipo: {
+    CERTIFICADO_TRIBUTARIO: number;
+    COMPROBANTE_PAGO: number;
+  };
 }
 
 export class CertificateService {
@@ -76,10 +86,14 @@ export class CertificateService {
 
   /**
    * Lists donation certificates with optional filters.
+   * Supports deduplication (deduplicar=true) by donacion_id prioritizing signed certificates,
+   * then tax certificates, then latest emission date.
+   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
    */
   public async getAllCertificates(
-    filter?: CertificateFilterDTO
-  ): Promise<CertificateWithRelations[]> {
+    filter?: CertificateFilterDTO & { deduplicar?: boolean | undefined },
+    pagination?: ParsedPagination
+  ): Promise<{ data: CertificateWithRelations[]; total: number } | CertificateWithRelations[]> {
     const where: Prisma.DonationCertificateWhereInput = {};
 
     if (filter?.donante_id) {
@@ -95,6 +109,93 @@ export class CertificateService {
       where.firmado_por_contador = filter.firmado_por_contador;
     }
 
+    if (filter?.deduplicar) {
+      // 1. Fetch candidate certificates
+      const candidates = await this.db.donationCertificate.findMany({
+        where,
+        select: {
+          id: true,
+          donacion_id: true,
+          firmado_por_contador: true,
+          tipo_certificado: true,
+          fecha_emision: true,
+        },
+        orderBy: { fecha_emision: 'desc' },
+      });
+
+      // 2. Deduplicate prioritizing signed, then CERTIFICADO_TRIBUTARIO, then latest emission
+      const map = new Map<string, typeof candidates[0]>();
+      for (const cert of candidates) {
+        const existing = map.get(cert.donacion_id);
+        if (!existing) {
+          map.set(cert.donacion_id, cert);
+        } else {
+          // Priority 1: signed
+          if (!existing.firmado_por_contador && cert.firmado_por_contador) {
+            map.set(cert.donacion_id, cert);
+          } else if (
+            existing.firmado_por_contador === cert.firmado_por_contador &&
+            existing.tipo_certificado !== TipoCertificado.CERTIFICADO_TRIBUTARIO &&
+            cert.tipo_certificado === TipoCertificado.CERTIFICADO_TRIBUTARIO
+          ) {
+            // Priority 2: tax certificate
+            map.set(cert.donacion_id, cert);
+          }
+        }
+      }
+
+      const deduplicated = Array.from(map.values());
+      deduplicated.sort(
+        (a, b) => new Date(b.fecha_emision).getTime() - new Date(a.fecha_emision).getTime()
+      );
+
+      const total = deduplicated.length;
+
+      if (pagination?.isPaginated) {
+        const slice = deduplicated.slice(pagination.skip, pagination.skip + pagination.take);
+        const sliceIds = slice.map((c) => c.id);
+        const fullRecords = await this.db.donationCertificate.findMany({
+          where: { id: { in: sliceIds } },
+          include: {
+            donacion: true,
+            donante: true,
+          },
+        });
+        const recordMap = new Map(fullRecords.map((r) => [r.id, r]));
+        const data = sliceIds.map((id) => recordMap.get(id)!).filter(Boolean);
+        return { data, total };
+      }
+
+      const allIds = deduplicated.map((c) => c.id);
+      const fullRecords = await this.db.donationCertificate.findMany({
+        where: { id: { in: allIds } },
+        include: {
+          donacion: true,
+          donante: true,
+        },
+      });
+      const recordMap = new Map(fullRecords.map((r) => [r.id, r]));
+      const data = allIds.map((id) => recordMap.get(id)!).filter(Boolean);
+      return data;
+    }
+
+    if (pagination?.isPaginated) {
+      const [data, total] = await Promise.all([
+        this.db.donationCertificate.findMany({
+          where,
+          include: {
+            donacion: true,
+            donante: true,
+          },
+          orderBy: { fecha_emision: 'desc' },
+          skip: pagination.skip,
+          take: pagination.take,
+        }),
+        this.db.donationCertificate.count({ where }),
+      ]);
+      return { data, total };
+    }
+
     return this.db.donationCertificate.findMany({
       where,
       include: {
@@ -103,6 +204,60 @@ export class CertificateService {
       },
       orderBy: { fecha_emision: 'desc' },
     });
+  }
+
+  /**
+   * Aggregates certificates metrics by signed status and type.
+   */
+  public async getCertificatesStats(
+    filter?: CertificateFilterDTO & { deduplicar?: boolean | undefined }
+  ): Promise<CertificateStats> {
+    const where: Prisma.DonationCertificateWhereInput = {};
+
+    if (filter?.donante_id) {
+      where.donante_id = filter.donante_id;
+    }
+    if (filter?.donacion_id) {
+      where.donacion_id = filter.donacion_id;
+    }
+    if (filter?.tipo_certificado) {
+      where.tipo_certificado = filter.tipo_certificado;
+    }
+    if (filter?.firmado_por_contador !== undefined) {
+      where.firmado_por_contador = filter.firmado_por_contador;
+    }
+
+    const [total, firmadosCount, tipoGroup] = await Promise.all([
+      this.db.donationCertificate.count({ where }),
+      this.db.donationCertificate.count({
+        where: {
+          ...where,
+          firmado_por_contador: true,
+        },
+      }),
+      this.db.donationCertificate.groupBy({
+        by: ['tipo_certificado'],
+        where,
+        _count: { id: true },
+      }),
+    ]);
+
+    const por_tipo = {
+      CERTIFICADO_TRIBUTARIO: 0,
+      COMPROBANTE_PAGO: 0,
+    };
+
+    for (const g of tipoGroup) {
+      if (g.tipo_certificado in por_tipo) {
+        por_tipo[g.tipo_certificado as keyof typeof por_tipo] = g._count.id;
+      }
+    }
+
+    return {
+      total,
+      firmados_contador: firmadosCount,
+      por_tipo,
+    };
   }
 
   /**

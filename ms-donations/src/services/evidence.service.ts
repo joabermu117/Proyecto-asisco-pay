@@ -15,6 +15,7 @@ import type {
 } from '../dtos/evidence.dto.js';
 import { storageService, StorageService } from './storage.service.js';
 import { NotFoundError, BadRequestError } from '../utils/errors.js';
+import type { ParsedPagination } from '../utils/pagination.js';
 
 const DEFAULT_EVIDENCE_BANK_INITIATIVE_ID = 'init_banco_evidencias_asisco';
 const DEFAULT_EVIDENCE_BANK_REPORT_ID = 'rep_banco_evidencias_asisco';
@@ -23,6 +24,11 @@ export interface EvidenceWithRelations extends Evidence {
   reporte?: ImpactReport | undefined;
   photos?: EvidencePhoto[] | undefined;
   url_foto?: string | null | undefined;
+}
+
+export interface EvidenceStats {
+  total: number;
+  total_fotos: number;
 }
 
 export class EvidenceService {
@@ -128,8 +134,12 @@ export class EvidenceService {
 
   /**
    * Lists all evidences with optional filtering by impact report ID or search query.
+   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
    */
-  public async getAllEvidences(filter?: EvidenceFilterDTO): Promise<EvidenceWithRelations[]> {
+  public async getAllEvidences(
+    filter?: EvidenceFilterDTO,
+    pagination?: ParsedPagination
+  ): Promise<{ data: EvidenceWithRelations[]; total: number } | EvidenceWithRelations[]> {
     const where: Prisma.EvidenceWhereInput = {};
 
     if (filter?.reporte_impacto_id) {
@@ -137,7 +147,27 @@ export class EvidenceService {
     }
 
     if (filter?.search && filter.search.trim()) {
-      where.descripcion = { contains: filter.search.trim(), mode: 'insensitive' };
+      const q = filter.search.trim();
+      where.descripcion = { contains: q, mode: 'insensitive' };
+    }
+
+    if (pagination?.isPaginated) {
+      const [rows, total] = await Promise.all([
+        this.db.evidence.findMany({
+          where,
+          include: {
+            reporte: true,
+            photos: {
+              orderBy: { createdAt: 'asc' },
+            },
+          },
+          orderBy: { fecha_registro: 'desc' },
+          skip: pagination.skip,
+          take: pagination.take,
+        }),
+        this.db.evidence.count({ where }),
+      ]);
+      return { data: rows.map((r) => this.enrichEvidence(r)), total };
     }
 
     const rows = await this.db.evidence.findMany({
@@ -152,6 +182,40 @@ export class EvidenceService {
     });
 
     return rows.map((r) => this.enrichEvidence(r));
+  }
+
+  /**
+   * Aggregates evidence records count and associated photos count.
+   */
+  public async getEvidencesStats(filter?: EvidenceFilterDTO): Promise<EvidenceStats> {
+    const where: Prisma.EvidenceWhereInput = {};
+
+    if (filter?.reporte_impacto_id) {
+      where.reporte_impacto_id = filter.reporte_impacto_id;
+    }
+
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.trim();
+      where.descripcion = { contains: q, mode: 'insensitive' };
+    }
+
+    const [total, totalFotos] = await Promise.all([
+      this.db.evidence.count({ where }),
+      this.db.evidencePhoto.count(
+        Object.keys(where).length > 0
+          ? {
+              where: {
+                evidencia: where,
+              },
+            }
+          : undefined
+      ),
+    ]);
+
+    return {
+      total,
+      total_fotos: totalFotos,
+    };
   }
 
   /**

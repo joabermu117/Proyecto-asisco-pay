@@ -1,17 +1,23 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Badge from '../../../components/ui/Badge.jsx';
 import Button from '../../../components/ui/Button.jsx';
 import FilterPills from '../../../components/ui/FilterPills.jsx';
 import KpiCard from '../../../components/ui/KpiCard.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
 import SearchInput from '../../../components/ui/SearchInput.jsx';
 import {
   ChatBubbleIcon,
   CheckCircleIcon,
-  MailStepIcon,
   PlusIcon,
   ShieldIcon,
 } from '../../../components/ui/Icons.jsx';
 import { NativeModalDialog } from '../../donations/components/DonorActionModals.jsx';
+import { usePaginatedResource } from '../hooks/usePaginatedResource.js';
+import {
+  fetchMessagesPage,
+  fetchMessagesStats,
+  fetchDonorsPage,
+} from '../services/adminApi.js';
 import './MessagesPage.css';
 import '../../donations/components/DonorsTable.css';
 
@@ -31,13 +37,13 @@ const STATUS_FILTER_TABS = [
 
 /**
  * Vista de Mensajes y Comunicaciones (/admin/mensajes).
- * Pestaña 1: Bitácora real de ContributorMessage (GET/POST/PATCH/DELETE /api/messages).
- * Pestaña 2: Monitor de Colas (Bull Board) preparado para ms-notifications.
+ * Pestaña 1: Bitácora real de ContributorMessage con paginación en backend vía usePaginatedResource.
+ * Pestaña 2: Monitor de Colas (Bull Board) para ms-notifications.
  */
 const MessagesPage = ({
-  messages = [],
-  donors = [],
-  loading = false,
+  messages: fallbackMessages = [],
+  donors: propDonors = [],
+  loading: externalLoading = false,
   onSendMessage,
   onUpdateMessageStatus,
   onDeleteMessage,
@@ -51,10 +57,83 @@ const MessagesPage = ({
   const [statusFilter, setStatusFilter] = useState('todos');
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Filtros pasados al hook de paginación del servidor
+  const filters = useMemo(() => {
+    const f = {};
+    if (channelFilter !== 'todos') f.tipo_canal = channelFilter;
+    if (statusFilter !== 'todos') f.estado_envio = statusFilter;
+    if (searchQuery.trim()) f.search = searchQuery.trim();
+    return f;
+  }, [channelFilter, statusFilter, searchQuery]);
+
+  const {
+    data: paginatedData,
+    page,
+    limit,
+    total,
+    totalPages,
+    setPage,
+    setLimit,
+    isLoading: isResourceLoading,
+    refetch,
+  } = usePaginatedResource(fetchMessagesPage, {
+    initialLimit: 20,
+    filters,
+  });
+
+  // Métricas KPI cargadas desde endpoint dedicado /contributor-messages/stats
+  const [stats, setStats] = useState({
+    total: 0,
+    enviados: 0,
+    pendientes: 0,
+    fallidos: 0,
+  });
+
+  const loadStats = useCallback(async () => {
+    try {
+      const res = await fetchMessagesStats();
+      const s = res?.data || res || {};
+      setStats({
+        total: Number(s.total ?? 0),
+        enviados: Number(s.enviados ?? s.por_estado_envio?.ENVIADO ?? 0),
+        pendientes: Number(s.pendientes ?? s.por_estado_envio?.PENDIENTE ?? 0),
+        fallidos: Number(s.fallidos ?? s.por_estado_envio?.FALLIDO ?? 0),
+      });
+    } catch {
+      if (Array.isArray(fallbackMessages) && fallbackMessages.length > 0) {
+        setStats({
+          total: fallbackMessages.length,
+          enviados: fallbackMessages.filter((m) => m.estado_envio === 'ENVIADO').length,
+          pendientes: fallbackMessages.filter((m) => m.estado_envio === 'PENDIENTE').length,
+          fallidos: fallbackMessages.filter((m) => m.estado_envio === 'FALLIDO').length,
+        });
+      }
+    }
+  }, [fallbackMessages]);
+
+  useEffect(() => {
+    loadStats();
+  }, [loadStats]);
+
+  // Lista de donantes para selector del modal de redacción
+  const [availableDonors, setAvailableDonors] = useState(propDonors);
+  useEffect(() => {
+    if (propDonors && propDonors.length > 0) {
+      setAvailableDonors(propDonors);
+    } else {
+      fetchDonorsPage({ limit: 50 })
+        .then((res) => {
+          const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+          if (list.length > 0) setAvailableDonors(list);
+        })
+        .catch(() => {});
+    }
+  }, [propDonors]);
+
   // Modal de detalle de mensaje
   const [selectedMessage, setSelectedMessage] = useState(null);
 
-  // Modal de redactar nuevo mensaje a cualquier donante
+  // Modal de redactar nuevo mensaje
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [composeDonorId, setComposeDonorId] = useState('');
   const [composeCanal, setComposeCanal] = useState('EMAIL');
@@ -63,59 +142,23 @@ const MessagesPage = ({
   );
   const [composeCuerpo, setComposeCuerpo] = useState('');
 
-  // Configuración del Bull Board de ms-notifications
+  // Configuración del Bull Board
   const [bullBoardUrl, setBullBoardUrl] = useState(
     'http://localhost:3001/admin/queues'
   );
   const [showEmbeddedIframe, setShowEmbeddedIframe] = useState(false);
 
-  const kpis = useMemo(() => {
-    const total = messages.length;
-    const enviados = messages.filter((m) => m.estado_envio === 'ENVIADO').length;
-    const pendientes = messages.filter(
-      (m) => m.estado_envio === 'PENDIENTE'
-    ).length;
-    const fallidos = messages.filter((m) => m.estado_envio === 'FALLIDO').length;
-    return { total, enviados, pendientes, fallidos };
-  }, [messages]);
+  const displayedMessages =
+    Array.isArray(paginatedData) && paginatedData.length > 0
+      ? paginatedData
+      : (paginatedData?.length === 0 && total === 0 && fallbackMessages.length > 0
+          ? fallbackMessages
+          : paginatedData || []);
 
-  const filteredMessages = useMemo(() => {
-    return messages.filter((msg) => {
-      const matchesChannel =
-        channelFilter === 'todos' || msg.tipo_canal === channelFilter;
-      const matchesStatus =
-        statusFilter === 'todos' || msg.estado_envio === statusFilter;
-
-      const query = searchQuery.trim().toLowerCase();
-      if (!query) return matchesChannel && matchesStatus;
-
-      const donorObj = msg.donante || msg.donor || {};
-      const donorName = (
-        donorObj.nombre_razon_social ||
-        donorObj.nombre_completo ||
-        ''
-      ).toLowerCase();
-      const donorEmail = (
-        donorObj.correo ||
-        donorObj.email ||
-        ''
-      ).toLowerCase();
-      const asunto = (msg.asunto || '').toLowerCase();
-      const cuerpo = (msg.cuerpo || msg.mensaje || '').toLowerCase();
-
-      return (
-        matchesChannel &&
-        matchesStatus &&
-        (donorName.includes(query) ||
-          donorEmail.includes(query) ||
-          asunto.includes(query) ||
-          cuerpo.includes(query))
-      );
-    });
-  }, [messages, channelFilter, statusFilter, searchQuery]);
+  const isLoading = isResourceLoading || externalLoading;
 
   const handleOpenCompose = () => {
-    const defaultDonor = donors[0];
+    const defaultDonor = availableDonors[0];
     const defaultId = defaultDonor ? String(defaultDonor.id) : '';
     const defaultName =
       defaultDonor?.nombre_razon_social ||
@@ -140,7 +183,7 @@ const MessagesPage = ({
       onNotify?.('Selecciona un donante destinatario.');
       return;
     }
-    const targetDonor = donors.find(
+    const targetDonor = availableDonors.find(
       (d) => String(d.id) === String(composeDonorId)
     );
     await onSendMessage?.({
@@ -151,6 +194,22 @@ const MessagesPage = ({
       cuerpo: composeCuerpo,
     });
     setIsComposeOpen(false);
+    refetch();
+    loadStats();
+  };
+
+  const handleStatusUpdate = async (msgId, nextStatus) => {
+    await onUpdateMessageStatus?.(msgId, nextStatus);
+    refetch();
+    loadStats();
+  };
+
+  const handleDelete = async (msgId) => {
+    if (window.confirm('¿Eliminar este mensaje de la bitácora?')) {
+      await onDeleteMessage?.(msgId);
+      refetch();
+      loadStats();
+    }
   };
 
   const getStatusBadgeVariant = (status) => {
@@ -184,7 +243,7 @@ const MessagesPage = ({
         </div>
       </header>
 
-      {/* Selector de pestañas: Bitácora vs Bull Board */}
+      {/* Selector de pestañas */}
       <div className="asisco-messages-page__tabs" role="tablist">
         <button
           type="button"
@@ -197,7 +256,7 @@ const MessagesPage = ({
         >
           <ChatBubbleIcon size={16} />
           <span>Bitácora de Comunicaciones (BD)</span>
-          <span className="asisco-messages-page__tab-badge">{kpis.total}</span>
+          <span className="asisco-messages-page__tab-badge">{stats.total}</span>
         </button>
 
         <button
@@ -216,38 +275,38 @@ const MessagesPage = ({
 
       {activeTab === 'bitacora' ? (
         <>
-          {/* KPIs de mensajería */}
+          {/* KPIs de mensajería desde /stats */}
           <section
             className="asisco-messages-page__kpi-grid"
             aria-label="Métricas de mensajería"
           >
             <KpiCard
-              value={String(kpis.total)}
+              value={String(stats.total)}
               label="Total mensajes registrados"
               sublabel="Histórico en ContributorMessage"
               tone="primary"
             />
             <KpiCard
-              value={String(kpis.enviados)}
+              value={String(stats.enviados)}
               label="Enviados con éxito"
               sublabel="Confirmados por el proveedor"
               tone="teal"
             />
             <KpiCard
-              value={String(kpis.pendientes)}
+              value={String(stats.pendientes)}
               label="En cola / Pendientes"
               sublabel="En espera de despacho asíncrono"
               tone="amber"
             />
             <KpiCard
-              value={String(kpis.fallidos)}
+              value={String(stats.fallidos)}
               label="Fallidos / Reintentar"
               sublabel="Requieren revisión o reenvío"
               tone="default"
             />
           </section>
 
-          {/* Barra de filtros */}
+          {/* Barra de filtros y búsqueda con debounce */}
           <section className="asisco-certs-page__toolbar">
             <div className="asisco-messages-page__filters">
               <FilterPills
@@ -269,11 +328,11 @@ const MessagesPage = ({
           </section>
 
           {/* Tabla de mensajes */}
-          {loading ? (
+          {isLoading && displayedMessages.length === 0 ? (
             <div className="asisco-donors-table__empty">
               <p>Cargando bitácora de comunicaciones desde la base de datos...</p>
             </div>
-          ) : filteredMessages.length === 0 ? (
+          ) : displayedMessages.length === 0 ? (
             <div className="asisco-donors-table__empty">
               <p>
                 No se encontraron mensajes en la bitácora con los filtros
@@ -281,129 +340,141 @@ const MessagesPage = ({
               </p>
             </div>
           ) : (
-            <div
-              className="asisco-donors-table-wrapper"
-              tabIndex={0}
-              role="region"
-              aria-label="Bitácora de mensajes a donantes"
-            >
-              <table className="asisco-donors-table">
-                <thead>
-                  <tr>
-                    <th scope="col">DESTINATARIO</th>
-                    <th scope="col">CANAL</th>
-                    <th scope="col">ASUNTO Y VISTA PREVIA</th>
-                    <th scope="col">FECHA ENVÍO</th>
-                    <th scope="col">ESTADO</th>
-                    <th scope="col" aria-label="Acciones">
-                      ACCIONES
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredMessages.map((msg) => {
-                    const donorObj = msg.donante || msg.donor || {};
-                    const donorName =
-                      donorObj.nombre_razon_social ||
-                      donorObj.nombre_completo ||
-                      `Donante`;
-                    const donorContact =
-                      msg.tipo_canal === 'EMAIL'
-                        ? donorObj.correo || donorObj.email || 'Sin correo'
-                        : donorObj.celular ||
-                          donorObj.telefono ||
-                          donorObj.correo ||
-                          'Sin contacto';
-                    const bodyText = msg.cuerpo || msg.mensaje || '';
-                    const dateVal = msg.fecha_envio || msg.createdAt;
-                    const fechaStr = dateVal
-                      ? new Date(dateVal).toLocaleString('es-CO', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : 'En cola';
+            <>
+              <div
+                className="asisco-donors-table-wrapper"
+                tabIndex={0}
+                role="region"
+                aria-label="Bitácora de mensajes a donantes"
+              >
+                <table className="asisco-donors-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">DESTINATARIO</th>
+                      <th scope="col">CANAL</th>
+                      <th scope="col">ASUNTO Y VISTA PREVIA</th>
+                      <th scope="col">FECHA ENVÍO</th>
+                      <th scope="col">ESTADO</th>
+                      <th scope="col" aria-label="Acciones">
+                        ACCIONES
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {displayedMessages.map((msg) => {
+                      const donorObj = msg.donante || msg.donor || {};
+                      const donorName =
+                        donorObj.nombre_razon_social ||
+                        donorObj.nombre_completo ||
+                        `Donante`;
+                      const donorContact =
+                        msg.tipo_canal === 'EMAIL'
+                          ? donorObj.correo || donorObj.email || 'Sin correo'
+                          : donorObj.celular ||
+                            donorObj.telefono ||
+                            donorObj.correo ||
+                            'Sin contacto';
+                      const bodyText = msg.cuerpo || msg.mensaje || '';
+                      const dateVal = msg.fecha_envio || msg.createdAt;
+                      const fechaStr = dateVal
+                        ? new Date(dateVal).toLocaleString('es-CO', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : 'En cola';
 
-                    return (
-                      <tr key={msg.id}>
-                        <th scope="row">
-                          <div className="asisco-donors-table__donor-info">
-                            <span className="asisco-donors-table__name">
-                              {donorName}
+                      return (
+                        <tr key={msg.id}>
+                          <th scope="row">
+                            <div className="asisco-donors-table__donor-info">
+                              <span className="asisco-donors-table__name">
+                                {donorName}
+                              </span>
+                              <span className="asisco-donors-table__email">
+                                {donorContact}
+                              </span>
+                            </div>
+                          </th>
+
+                          <td>
+                            <Badge variant="padrino">{msg.tipo_canal}</Badge>
+                          </td>
+
+                          <td className="asisco-messages-page__subject-cell">
+                            <span className="asisco-messages-page__subject">
+                              {msg.asunto}
                             </span>
-                            <span className="asisco-donors-table__email">
-                              {donorContact}
+                            <span className="asisco-messages-page__snippet">
+                              {bodyText.length > 75
+                                ? `${bodyText.slice(0, 75)}...`
+                                : bodyText}
                             </span>
-                          </div>
-                        </th>
+                          </td>
 
-                        <td>
-                          <Badge variant="padrino">{msg.tipo_canal}</Badge>
-                        </td>
+                          <td className="asisco-donors-table__date">{fechaStr}</td>
 
-                        <td className="asisco-messages-page__subject-cell">
-                          <span className="asisco-messages-page__subject">
-                            {msg.asunto}
-                          </span>
-                          <span className="asisco-messages-page__snippet">
-                            {bodyText.length > 75
-                              ? `${bodyText.slice(0, 75)}...`
-                              : bodyText}
-                          </span>
-                        </td>
-
-                        <td className="asisco-donors-table__date">{fechaStr}</td>
-
-                        <td>
-                          <Badge
-                            variant={getStatusBadgeVariant(msg.estado_envio)}
-                          >
-                            {msg.estado_envio}
-                          </Badge>
-                        </td>
-
-                        <td>
-                          <div className="asisco-donors-table__actions">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setSelectedMessage(msg)}
+                          <td>
+                            <Badge
+                              variant={getStatusBadgeVariant(msg.estado_envio)}
                             >
-                              Ver
-                            </Button>
+                              {msg.estado_envio}
+                            </Badge>
+                          </td>
 
-                            {msg.estado_envio !== 'ENVIADO' && (
+                          <td>
+                            <div className="asisco-donors-table__actions">
                               <Button
-                                variant="subtle"
+                                variant="outline"
                                 size="sm"
-                                icon={<CheckCircleIcon size={15} />}
-                                onClick={() =>
-                                  onUpdateMessageStatus?.(msg.id, 'ENVIADO')
-                                }
+                                onClick={() => setSelectedMessage(msg)}
                               >
-                                Marcar enviado
+                                Ver
                               </Button>
-                            )}
 
-                            {onDeleteMessage && (
-                              <Button
-                                variant="link"
-                                size="sm"
-                                onClick={() => onDeleteMessage(msg.id)}
-                              >
-                                Eliminar
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              {msg.estado_envio !== 'ENVIADO' && (
+                                <Button
+                                  variant="subtle"
+                                  size="sm"
+                                  icon={<CheckCircleIcon size={15} />}
+                                  onClick={() =>
+                                    handleStatusUpdate(msg.id, 'ENVIADO')
+                                  }
+                                >
+                                  Marcar enviado
+                                </Button>
+                              )}
+
+                              {onDeleteMessage && (
+                                <Button
+                                  variant="link"
+                                  size="sm"
+                                  onClick={() => handleDelete(msg.id)}
+                                >
+                                  Eliminar
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Componente accesible de paginación */}
+              <Pagination
+                page={page}
+                limit={limit}
+                total={total}
+                totalPages={totalPages}
+                onPageChange={setPage}
+                onLimitChange={setLimit}
+              />
+            </>
           )}
         </>
       ) : (
@@ -461,7 +532,6 @@ const MessagesPage = ({
             </div>
           </div>
 
-          {/* Tarjetas de las colas previstas en ms-notifications */}
           <div className="asisco-bullboard-panel__queues-grid">
             <div className="asisco-bullboard-queue-card">
               <div className="asisco-bullboard-queue-card__header">
@@ -479,13 +549,13 @@ const MessagesPage = ({
                   Activos: <strong>0</strong>
                 </span>
                 <span>
-                  En espera: <strong>{kpis.pendientes}</strong>
+                  En espera: <strong>{stats.pendientes}</strong>
                 </span>
                 <span>
-                  Completados: <strong>{kpis.enviados}</strong>
+                  Completados: <strong>{stats.enviados}</strong>
                 </span>
                 <span>
-                  Fallidos: <strong>{kpis.fallidos}</strong>
+                  Fallidos: <strong>{stats.fallidos}</strong>
                 </span>
               </div>
             </div>
@@ -593,7 +663,7 @@ const MessagesPage = ({
                 <Button
                   variant="outline"
                   onClick={() => {
-                    onUpdateMessageStatus?.(selectedMessage.id, 'ENVIADO');
+                    handleStatusUpdate(selectedMessage.id, 'ENVIADO');
                     setSelectedMessage(null);
                   }}
                 >
@@ -611,7 +681,7 @@ const MessagesPage = ({
         </NativeModalDialog>
       )}
 
-      {/* Modal para redactar un nuevo mensaje seleccionando cualquier donante */}
+      {/* Modal para redactar un nuevo mensaje */}
       {isComposeOpen && (
         <NativeModalDialog
           titleId={composeTitleId}
@@ -649,7 +719,7 @@ const MessagesPage = ({
                   onChange={(e) => {
                     const newId = e.target.value;
                     setComposeDonorId(newId);
-                    const found = donors.find(
+                    const found = availableDonors.find(
                       (d) => String(d.id) === String(newId)
                     );
                     if (found) {
@@ -665,7 +735,7 @@ const MessagesPage = ({
                   required
                 >
                   <option value="">Selecciona un donante...</option>
-                  {donors.map((d) => (
+                  {availableDonors.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.nombre_razon_social || d.nombre_completo || d.nombre} (
                       {d.correo || d.numero_documento})

@@ -27,6 +27,15 @@ contributorMessageRouter.post('/', (req, res, next) =>
 );
 
 /**
+ * GET /api/messages/stats
+ * Aggregates contributor communication counts by delivery status and channel.
+ * Note: Declared BEFORE /:id to prevent routing collisions.
+ */
+contributorMessageRouter.get('/stats', (req, res, next) =>
+  contributorMessageController.getStats(req, res, next)
+);
+
+/**
  * GET /api/messages/:id
  * Retrieves a single contributor message by ID.
  * [SEGURIDAD RBAC - ADMINISTRADOR]: Descomentar `requireAdmin` para activar.

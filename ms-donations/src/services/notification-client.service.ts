@@ -203,7 +203,7 @@ export class NotificationClientService {
     category?: 'REMINDER' | 'ACTIVITY' | 'ALERT' | 'ANNOUNCEMENT' | undefined;
     data?: Record<string, string> | undefined;
   }): Promise<NotificationResponse> {
-    return this.postNotification('/api/v1/notify/push', params);
+    return this.postNotification('/api/v1/notificaciones/eventos', params);
   }
 }
 

@@ -25,6 +25,15 @@ donorRouter.get(
 donorRouter.post('/', (req, res, next) => donorController.createDonor(req, res, next));
 
 /**
+ * GET /api/donors/stats
+ * Aggregated demographic and sponsorship metrics for donors.
+ * Note: Declared BEFORE /:id to prevent routing collisions.
+ */
+donorRouter.get('/stats', (req, res, next) =>
+  donorController.getStats(req, res, next)
+);
+
+/**
  * GET /api/donors/:id
  * Retrieves a single donor by ID with full historical audit trail.
  * [SOLO AUTENTICACIÓN ACTIVA - SIN ROL ADMIN]: Basta con que el usuario esté autenticado.

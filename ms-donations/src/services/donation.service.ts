@@ -40,8 +40,27 @@ import {
 } from './sponsorship.service.js';
 
 import { notificationClient } from './notification-client.service.js';
+import type { ParsedPagination } from '../utils/pagination.js';
 
 export type { WebhookProcessingResult };
+
+export interface DonationFilter {
+  donante_id?: string | undefined;
+  iniciativa_id?: string | undefined;
+  suscripcion_id?: string | undefined;
+  tipo?: TipoDonacion | undefined;
+  estado_transaccion?: EstadoTransaccion | undefined;
+  estado_entrega?: EstadoEntrega | undefined;
+  search?: string | undefined;
+}
+
+export interface DonationStats {
+  total: number;
+  total_monto: number;
+  aprobadas_count: number;
+  por_tipo: Record<string, number>;
+  por_estado: Record<string, number>;
+}
 
 export interface DonationWithRelations extends Donation {
   donante?: Donor | undefined;
@@ -328,16 +347,13 @@ export class DonationService {
   }
 
   /**
-   * Lists donations with optional filtering by donor, initiative, sponsorship, type, or status.
+   * Lists donations with optional filtering by donor, initiative, sponsorship, type, status, or search query.
+   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
    */
-  public async getAllDonations(filter?: {
-    donante_id?: string | undefined;
-    iniciativa_id?: string | undefined;
-    suscripcion_id?: string | undefined;
-    tipo?: TipoDonacion | undefined;
-    estado_transaccion?: EstadoTransaccion | undefined;
-    estado_entrega?: EstadoEntrega | undefined;
-  }): Promise<DonationWithRelations[]> {
+  public async getAllDonations(
+    filter?: DonationFilter,
+    pagination?: ParsedPagination
+  ): Promise<{ data: DonationWithRelations[]; total: number } | DonationWithRelations[]> {
     const where: Prisma.DonationWhereInput = {};
 
     if (filter?.donante_id) where.donante_id = filter.donante_id;
@@ -346,6 +362,35 @@ export class DonationService {
     if (filter?.tipo) where.tipo = filter.tipo;
     if (filter?.estado_transaccion) where.estado_transaccion = filter.estado_transaccion;
     if (filter?.estado_entrega) where.estado_entrega = filter.estado_entrega;
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.trim();
+      where.OR = [
+        { referencia: { contains: q, mode: 'insensitive' } },
+        { descripcion_especie: { contains: q, mode: 'insensitive' } },
+        { donante: { nombre_razon_social: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    if (pagination?.isPaginated) {
+      const [data, total] = await Promise.all([
+        this.db.donation.findMany({
+          where,
+          include: {
+            donante: true,
+            iniciativa: true,
+            suscripcion: true,
+            certificates: {
+              orderBy: { createdAt: 'desc' },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: pagination.skip,
+          take: pagination.take,
+        }),
+        this.db.donation.count({ where }),
+      ]);
+      return { data, total };
+    }
 
     return this.db.donation.findMany({
       where,
@@ -359,6 +404,78 @@ export class DonationService {
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  /**
+   * Aggregates financial and distribution KPIs for donations.
+   */
+  public async getDonationsStats(filter?: DonationFilter): Promise<DonationStats> {
+    const where: Prisma.DonationWhereInput = {};
+
+    if (filter?.donante_id) where.donante_id = filter.donante_id;
+    if (filter?.iniciativa_id) where.iniciativa_id = filter.iniciativa_id;
+    if (filter?.suscripcion_id) where.suscripcion_id = filter.suscripcion_id;
+    if (filter?.tipo) where.tipo = filter.tipo;
+    if (filter?.estado_transaccion) where.estado_transaccion = filter.estado_transaccion;
+    if (filter?.estado_entrega) where.estado_entrega = filter.estado_entrega;
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.trim();
+      where.OR = [
+        { referencia: { contains: q, mode: 'insensitive' } },
+        { descripcion_especie: { contains: q, mode: 'insensitive' } },
+        { donante: { nombre_razon_social: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    const [total, approvedAgg, tipoGroup, estadoGroup] = await Promise.all([
+      this.db.donation.count({ where }),
+      this.db.donation.aggregate({
+        where: {
+          ...where,
+          estado_transaccion: EstadoTransaccion.APROBADA,
+        },
+        _sum: { monto: true },
+        _count: { id: true },
+      }),
+      this.db.donation.groupBy({
+        by: ['tipo'],
+        where,
+        _count: { id: true },
+      }),
+      this.db.donation.groupBy({
+        by: ['estado_transaccion'],
+        where,
+        _count: { id: true },
+      }),
+    ]);
+
+    const por_tipo: Record<string, number> = {
+      MONETARIA: 0,
+      EN_ESPECIE: 0,
+      RECURRENTE_PADRINO: 0,
+    };
+    for (const g of tipoGroup) {
+      por_tipo[g.tipo] = g._count.id;
+    }
+
+    const por_estado: Record<string, number> = {
+      PENDIENTE: 0,
+      APROBADA: 0,
+      RECHAZADA: 0,
+      ENTREGADA: 0,
+      ANULADA: 0,
+    };
+    for (const g of estadoGroup) {
+      por_estado[g.estado_transaccion] = g._count.id;
+    }
+
+    return {
+      total,
+      total_monto: Number(approvedAgg._sum.monto ?? 0),
+      aprobadas_count: approvedAgg._count.id,
+      por_tipo,
+      por_estado,
+    };
   }
 
   /**

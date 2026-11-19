@@ -5,12 +5,15 @@ export type EmailTemplateType =
   | 'PAYMENT_RECEIPT'
   | 'TAX_CERTIFICATE'
   | 'IMPACT_REPORT'
+  | 'PEDAGOGICAL_ASSESSMENT'
+  | 'STUDENT_ACHIEVEMENT'
+  | 'SUPPORT_ALERT'
   | 'CUSTOM';
 
 export interface EmailAttachment {
   filename: string;
   url?: string;
-  content?: string; // Base64 si se envía directamente
+  content?: string;
   contentType?: string;
 }
 
@@ -19,10 +22,11 @@ export interface SendEmailNotificationDTO {
   subject: string;
   template: EmailTemplateType;
   recipientName?: string;
+  replyTo?: string;
   context?: Record<string, any>;
   attachments?: EmailAttachment[];
-  messageId?: string; // ID en ContributorMessage de ms-donations para callback
-  callbackUrl?: string; // URL a notificar al finalizar el envío
+  messageId?: string;
+  callbackUrl?: string;
 }
 
 export function validateEmailPayload(body: any): SendEmailNotificationDTO {
@@ -36,7 +40,7 @@ export function validateEmailPayload(body: any): SendEmailNotificationDTO {
     throw new Error('El campo "subject" es obligatorio');
   }
   if (!body.template || typeof body.template !== 'string') {
-    throw new Error('El campo "template" es obligatorio (DONATION_THANK_YOU, PAYMENT_RECEIPT, etc.)');
+    throw new Error('El campo "template" es obligatorio');
   }
 
   return {
@@ -44,6 +48,7 @@ export function validateEmailPayload(body: any): SendEmailNotificationDTO {
     subject: body.subject.trim(),
     template: body.template as EmailTemplateType,
     recipientName: body.recipientName?.trim(),
+    replyTo: body.replyTo?.trim(),
     context: body.context || {},
     attachments: Array.isArray(body.attachments) ? body.attachments : undefined,
     messageId: body.messageId ? String(body.messageId) : undefined,

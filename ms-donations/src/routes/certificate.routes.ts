@@ -79,6 +79,15 @@ certificateRouter.get(
 );
 
 /**
+ * GET /api/certificates/stats
+ * Aggregates certificates metrics by signed status and type.
+ * Note: Declared BEFORE /:id to prevent routing collisions.
+ */
+certificateRouter.get('/stats', (req, res, next) =>
+  certificateController.getStats(req, res, next)
+);
+
+/**
  * GET /api/certificates/:id
  * Retrieves single certificate details by primary key UUID.
  * [SOLO AUTENTICACIÓN ACTIVA - SIN ROL ADMIN]: Cualquier usuario autenticado puede consultar/descargar su certificado.

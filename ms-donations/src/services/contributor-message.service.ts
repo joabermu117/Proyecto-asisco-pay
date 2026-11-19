@@ -14,10 +14,28 @@ import type {
   ContributorMessageFilterDTO,
 } from '../dtos/contributor-message.dto.js';
 import { NotFoundError } from '../utils/errors.js';
+import type { ParsedPagination } from '../utils/pagination.js';
 
 export interface ContributorMessageWithRelations extends ContributorMessage {
   donante?: Donor | undefined;
   donacion?: Donation | null | undefined;
+}
+
+export interface MessageStats {
+  total: number;
+  enviados: number;
+  pendientes: number;
+  fallidos: number;
+  por_estado_envio: {
+    ENVIADO: number;
+    PENDIENTE: number;
+    FALLIDO: number;
+  };
+  por_canal: {
+    EMAIL: number;
+    WHATSAPP: number;
+    SMS: number;
+  };
 }
 
 export class ContributorMessageService {
@@ -25,10 +43,12 @@ export class ContributorMessageService {
 
   /**
    * Lists contributor communication log messages with optional filters.
+   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
    */
   public async getAllMessages(
-    filter?: ContributorMessageFilterDTO
-  ): Promise<ContributorMessageWithRelations[]> {
+    filter?: ContributorMessageFilterDTO,
+    pagination?: ParsedPagination
+  ): Promise<{ data: ContributorMessageWithRelations[]; total: number } | ContributorMessageWithRelations[]> {
     const where: Prisma.ContributorMessageWhereInput = {};
 
     if (filter?.donante_id) {
@@ -44,6 +64,23 @@ export class ContributorMessageService {
       where.estado_envio = filter.estado_envio;
     }
 
+    if (pagination?.isPaginated) {
+      const [data, total] = await Promise.all([
+        this.db.contributorMessage.findMany({
+          where,
+          include: {
+            donante: true,
+            donacion: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: pagination.skip,
+          take: pagination.take,
+        }),
+        this.db.contributorMessage.count({ where }),
+      ]);
+      return { data, total };
+    }
+
     return this.db.contributorMessage.findMany({
       where,
       include: {
@@ -52,6 +89,74 @@ export class ContributorMessageService {
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  /**
+   * Aggregates contributor communication counts by delivery status and channel.
+   */
+  public async getMessagesStats(filter?: ContributorMessageFilterDTO): Promise<MessageStats> {
+    const where: Prisma.ContributorMessageWhereInput = {};
+
+    if (filter?.donante_id) {
+      where.donante_id = filter.donante_id;
+    }
+    if (filter?.donacion_id) {
+      where.donacion_id = filter.donacion_id;
+    }
+    if (filter?.tipo_canal) {
+      where.tipo_canal = filter.tipo_canal;
+    }
+    if (filter?.estado_envio) {
+      where.estado_envio = filter.estado_envio;
+    }
+
+    const [total, estadoGroup, canalGroup] = await Promise.all([
+      this.db.contributorMessage.count({ where }),
+      this.db.contributorMessage.groupBy({
+        by: ['estado_envio'],
+        where,
+        _count: { id: true },
+      }),
+      this.db.contributorMessage.groupBy({
+        by: ['tipo_canal'],
+        where,
+        _count: { id: true },
+      }),
+    ]);
+
+    let enviados = 0;
+    let pendientes = 0;
+    let fallidos = 0;
+
+    for (const g of estadoGroup) {
+      if (g.estado_envio === EstadoEnvio.ENVIADO) enviados = g._count.id;
+      if (g.estado_envio === EstadoEnvio.PENDIENTE) pendientes = g._count.id;
+      if (g.estado_envio === EstadoEnvio.FALLIDO) fallidos = g._count.id;
+    }
+
+    const por_canal = {
+      EMAIL: 0,
+      WHATSAPP: 0,
+      SMS: 0,
+    };
+    for (const g of canalGroup) {
+      if (g.tipo_canal in por_canal) {
+        por_canal[g.tipo_canal as keyof typeof por_canal] = g._count.id;
+      }
+    }
+
+    return {
+      total,
+      enviados,
+      pendientes,
+      fallidos,
+      por_estado_envio: {
+        ENVIADO: enviados,
+        PENDIENTE: pendientes,
+        FALLIDO: fallidos,
+      },
+      por_canal,
+    };
   }
 
   /**

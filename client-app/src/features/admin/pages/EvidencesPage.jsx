@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Badge from "../../../components/ui/Badge.jsx";
 import Button from "../../../components/ui/Button.jsx";
 import {
@@ -8,8 +8,15 @@ import {
   PlusIcon,
 } from "../../../components/ui/Icons.jsx";
 import KpiCard from "../../../components/ui/KpiCard.jsx";
+import Pagination from "../../../components/ui/Pagination.jsx";
 import SearchInput from "../../../components/ui/SearchInput.jsx";
 import { NativeModalDialog } from "../../donations/components/DonorActionModals.jsx";
+import { usePaginatedResource } from "../hooks/usePaginatedResource.js";
+import {
+  fetchEvidencesPage,
+  fetchEvidencesStats,
+  fetchDonorsPage,
+} from "../services/adminApi.js";
 import "./EvidencesPage.css";
 
 const MAX_PHOTO_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB
@@ -27,18 +34,12 @@ const parseLocalSafeDate = (dateValue) => {
   if (dateValue instanceof Date) return dateValue;
 
   const str = String(dateValue).trim();
-
-  // Cuando viene de un <input type="date"> ("YYYY-MM-DD"), new Date("YYYY-MM-DD")
-  // lo interpreta como medianoche UTC (00:00Z), lo que en Colombia (UTC-5) resta 5 horas
-  // y muestra el día anterior. Lo construimos en hora local al mediodía (12:00).
   const dateOnlyMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (dateOnlyMatch) {
     const [, y, m, d] = dateOnlyMatch;
     return new Date(Number(y), Number(m) - 1, Number(d), 12, 0, 0);
   }
 
-  // Si viene de BD con medianoche UTC exacta ("YYYY-MM-DDT00:00:00.000Z"),
-  // también preservamos la fecha calendario nominal en hora local.
   const utcMidnightMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})T00:00:00/);
   if (utcMidnightMatch) {
     const [, y, m, d] = utcMidnightMatch;
@@ -73,14 +74,12 @@ const formatEvidenceDate = (dateValue) => {
 
 /**
  * Vista administrativa del Banco de Evidencias (/admin/evidencias).
- * Permite subir fotografías con descripción a la base de datos PostgreSQL
- * (sin modificar las tablas Evidence y EvidencePhoto) para alimentar el banco de
- * evidencias destinado a correos de agradecimiento genéricos para los donadores.
+ * Utiliza paginación en backend vía usePaginatedResource y búsqueda debounce por descripción.
  */
 const EvidencesPage = ({
-  evidences = [],
-  donors = [],
-  loading = false,
+  evidences: fallbackEvidences = [],
+  donors: propDonors = [],
+  loading: externalLoading = false,
   onCreateEvidence,
   onUpdateEvidence,
   onDeleteEvidence,
@@ -94,7 +93,7 @@ const EvidencesPage = ({
   const previewModalTitleId = useId();
   const editModalTitleId = useId();
 
-  // Estado del formulario de subida de nueva evidencia (solo foto + descripción + fecha)
+  // Estado del formulario de subida
   const [uploadMode, setUploadMode] = useState("file"); // 'file' | 'url'
   const [descripcion, setDescripcion] = useState("");
   const [fechaRegistro, setFechaRegistro] = useState(getTodayIsoDate);
@@ -107,15 +106,88 @@ const EvidencesPage = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
 
-  // Buscador de la galería
+  // Buscador de la galería con debounce automático vía usePaginatedResource
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Modal de previsualización de correo de agradecimiento con la evidencia seleccionada
+  const filters = useMemo(() => {
+    const f = {};
+    if (searchQuery.trim()) {
+      f.search = searchQuery.trim();
+    }
+    return f;
+  }, [searchQuery]);
+
+  const {
+    data: paginatedData,
+    page,
+    limit,
+    total,
+    totalPages,
+    setPage,
+    setLimit,
+    isLoading: isResourceLoading,
+    refetch,
+  } = usePaginatedResource(fetchEvidencesPage, {
+    initialLimit: 20,
+    filters,
+  });
+
+  // Métricas de evidencias desde endpoint /evidences/stats
+  const [stats, setStats] = useState({
+    total: 0,
+    total_fotos: 0,
+  });
+
+  const loadStats = useCallback(async () => {
+    try {
+      const res = await fetchEvidencesStats();
+      const s = res?.data || res || {};
+      setStats({
+        total: Number(s.total ?? 0),
+        total_fotos: Number(s.total_fotos ?? 0),
+      });
+    } catch {
+      if (Array.isArray(fallbackEvidences) && fallbackEvidences.length > 0) {
+        setStats({
+          total: fallbackEvidences.length,
+          total_fotos: fallbackEvidences.reduce((acc, ev) => {
+            const count = Array.isArray(ev.photos)
+              ? ev.photos.length
+              : ev.url_foto
+                ? 1
+                : 0;
+            return acc + count;
+          }, 0),
+        });
+      }
+    }
+  }, [fallbackEvidences]);
+
+  useEffect(() => {
+    loadStats();
+  }, [loadStats]);
+
+  // Lista de donantes para selector de correo de agradecimiento
+  const [availableDonors, setAvailableDonors] = useState(propDonors);
+  useEffect(() => {
+    if (propDonors && propDonors.length > 0) {
+      setAvailableDonors(propDonors);
+    } else {
+      fetchDonorsPage({ limit: 50 })
+        .then((res) => {
+          const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+          if (list.length > 0) setAvailableDonors(list);
+        })
+        .catch(() => {});
+    }
+  }, [propDonors]);
+
+  // Modal de previsualización de correo de agradecimiento
   const [previewEvidence, setPreviewEvidence] = useState(null);
   const [selectedDonorIdForEmail, setSelectedDonorIdForEmail] = useState("");
   const [isSendingThankYou, setIsSendingThankYou] = useState(false);
 
-  // Modal de edición de evidencia existente
+  // Modal de edición de evidencia
   const [editingEvidence, setEditingEvidence] = useState(null);
   const [editDescripcion, setEditDescripcion] = useState("");
   const [editFecha, setEditFecha] = useState("");
@@ -125,46 +197,16 @@ const EvidencesPage = ({
   const [editPhotoUrl, setEditPhotoUrl] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Métricas del banco de evidencias
-  const kpis = useMemo(() => {
-    const totalEvidences = evidences.length;
-    const totalPhotos = evidences.reduce((acc, ev) => {
-      const count = Array.isArray(ev.photos)
-        ? ev.photos.length
-        : ev.url_foto
-          ? 1
-          : 0;
-      return acc + count;
-    }, 0);
+  const displayedEvidences =
+    Array.isArray(paginatedData) && paginatedData.length > 0
+      ? paginatedData
+      : (paginatedData?.length === 0 && total === 0 && fallbackEvidences.length > 0
+          ? fallbackEvidences
+          : paginatedData || []);
 
-    const now = new Date();
-    const thisMonthCount = evidences.filter((ev) => {
-      const d = parseLocalSafeDate(ev.fecha_registro || ev.createdAt);
-      return (
-        d &&
-        !Number.isNaN(d.getTime()) &&
-        d.getMonth() === now.getMonth() &&
-        d.getFullYear() === now.getFullYear()
-      );
-    }).length;
+  const isLoading = isResourceLoading || externalLoading;
 
-    return {
-      totalEvidences,
-      totalPhotos,
-      thisMonthCount,
-    };
-  }, [evidences]);
-
-  const filteredEvidences = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return evidences;
-    return evidences.filter((ev) => {
-      const d = (ev.descripcion || "").toLowerCase();
-      return d.includes(q);
-    });
-  }, [evidences, searchQuery]);
-
-  // Procesamiento de archivo de imagen seleccionado o arrastrado
+  // Procesamiento de archivo de imagen
   const processSelectedFile = (file, isEdit = false) => {
     if (!file) return;
 
@@ -243,10 +285,7 @@ const EvidencesPage = ({
     }
   };
 
-  const currentPreviewSrc =
-    uploadMode === "file" ? fileBase64 : externalUrl.trim();
-
-  // Guardar nueva evidencia en la base de datos
+  // Guardar nueva evidencia
   const handleSubmitNewEvidence = async (e) => {
     e.preventDefault();
     setFormError("");
@@ -295,10 +334,11 @@ const EvidencesPage = ({
 
       await onCreateEvidence?.(payload);
 
-      // Limpiar formulario tras guardado exitoso
       setDescripcion("");
       setFechaRegistro(getTodayIsoDate());
       handleClearSelectedPhoto();
+      refetch();
+      loadStats();
     } catch (err) {
       setFormError(
         err?.message ||
@@ -309,7 +349,7 @@ const EvidencesPage = ({
     }
   };
 
-  // Abrir modal de edición
+  // Modal de edición
   const handleOpenEditModal = (ev) => {
     setEditingEvidence(ev);
     setEditDescripcion(ev.descripcion || "");
@@ -348,57 +388,73 @@ const EvidencesPage = ({
             content_type: editContentType || "image/jpeg",
           },
         ];
-      } else if (
-        editPhotoUrl &&
-        editPhotoUrl !== resolveEvidencePhotoUrl(editingEvidence)
-      ) {
-        updatePayload.photos = [
-          {
-            url_foto: editPhotoUrl.trim(),
-          },
-        ];
       }
 
       await onUpdateEvidence?.(editingEvidence.id, updatePayload);
       setEditingEvidence(null);
+      refetch();
+      loadStats();
+    } catch (err) {
+      onNotify?.(err?.message || "No se pudo actualizar la evidencia.");
     } finally {
       setIsUpdating(false);
     }
   };
 
-  // Abrir modal de previsualización de correo genérico de agradecimiento
-  const handleOpenPreviewModal = (ev) => {
-    setPreviewEvidence(ev);
-    const firstDonor = donors[0];
-    setSelectedDonorIdForEmail(firstDonor ? String(firstDonor.id) : "");
+  const handleDelete = async (evidenceId) => {
+    if (window.confirm("¿Eliminar esta evidencia del banco?")) {
+      await onDeleteEvidence?.(evidenceId);
+      refetch();
+      loadStats();
+    }
   };
 
-  const handleSendGenericThankYouEmail = async () => {
+  // Modal de agradecimiento
+  const handleOpenPreviewModal = (ev) => {
+    setPreviewEvidence(ev);
+    const defaultDonor = availableDonors[0];
+    setSelectedDonorIdForEmail(defaultDonor ? String(defaultDonor.id) : "");
+  };
+
+  const handleSendThankYouEmail = async () => {
     if (!previewEvidence) return;
     if (!selectedDonorIdForEmail) {
-      onNotify?.("Selecciona un donante destinatario para registrar el envío.");
+      onNotify?.("Selecciona un donante para enviar el agradecimiento.");
       return;
     }
 
-    const targetDonor = donors.find(
+    const donor = availableDonors.find(
       (d) => String(d.id) === String(selectedDonorIdForEmail),
     );
     const donorName =
-      targetDonor?.nombre_razon_social ||
-      targetDonor?.nombre_completo ||
-      "Apreciado benefactor";
+      donor?.nombre_razon_social ||
+      donor?.nombre_completo ||
+      donor?.nombre ||
+      "Benefactor solidario";
+    const donorEmail = donor?.correo || donor?.email || "donante@ejemplo.com";
+    const photoUrl = resolveEvidencePhotoUrl(previewEvidence);
 
     setIsSendingThankYou(true);
     try {
-      await onSendMessage?.({
-        donor: targetDonor,
+      const messagePayload = {
         donante_id: selectedDonorIdForEmail,
+        donor,
         tipo_canal: "EMAIL",
         asunto:
-          "¡Gracias por tu apoyo! Evidencia de impacto — Fundación ASISCO",
-        cuerpo: `Hola ${donorName},\n\nGracias a tu generosidad seguimos transformando vidas en nuestra comunidad en Manizales.\n\n${previewEvidence.descripcion}\n\nCon profunda gratitud,\nFundación ASISCO UP`,
-      });
+          "¡Gracias por tu apoyo solidario! Mira el impacto de tu contribución — ASISCO",
+        cuerpo: `Hola ${donorName},\n\nQueremos compartirte una evidencia del trabajo comunitario que hacemos posible gracias a donantes como tú:\n\n"${previewEvidence.descripcion}"\n\nFecha de la actividad: ${formatEvidenceDate(previewEvidence.fecha_registro || previewEvidence.createdAt)}\n${photoUrl ? `Fotografía: ${photoUrl}\n` : ""}\nDesde la Asociación de Interés Social Comunitario ASISCO te enviamos nuestro más sincero agradecimiento.\n\nCon gratitud,\nEquipo ASISCO`,
+      };
+
+      await onSendMessage?.(messagePayload);
       setPreviewEvidence(null);
+      onNotify?.(
+        `Correo de agradecimiento registrado y enviado a ${donorName} (${donorEmail}).`,
+      );
+    } catch (err) {
+      onNotify?.(
+        err?.message ||
+          "No se pudo registrar el correo de agradecimiento en la bitácora.",
+      );
     } finally {
       setIsSendingThankYou(false);
     }
@@ -406,16 +462,13 @@ const EvidencesPage = ({
 
   return (
     <div className="asisco-evidences-page">
-      {/* Encabezado principal */}
+      {/* Encabezado */}
       <header className="asisco-evidences-page__header">
         <div>
-          <h1 className="asisco-certs-page__title">
-            Banco de Evidencias e Impacto
-          </h1>
+          <h1 className="asisco-certs-page__title">Banco de Evidencias</h1>
           <p className="asisco-certs-page__subtitle">
-            Sube fotografías con su descripción a la base de datos. Este
-            repositorio funcionará para el envío de correos de agradecimiento a
-            los donadores.
+            Sube y gestiona fotografías con descripciones del impacto comunitario
+            (Evidence / EvidencePhoto) para alimentar los correos de agradecimiento.
           </p>
         </div>
 
@@ -427,62 +480,60 @@ const EvidencesPage = ({
               formSectionRef.current?.scrollIntoView({ behavior: "smooth" });
             }}
           >
-            Subir nueva evidencia
+            Nueva fotografía de evidencia
           </Button>
         </div>
       </header>
 
-      {/* KPIs del Banco de Evidencias */}
+      {/* Tarjetas KPI desde /evidences/stats */}
       <section
-        className="asisco-evidences-page__kpi-grid"
+        className="asisco-evidences-page__kpis"
         aria-label="Métricas del banco de evidencias"
       >
         <KpiCard
-          value={String(kpis.totalEvidences)}
-          label="Evidencias en el Banco"
-          sublabel="Registros activos en Base de Datos"
+          value={String(stats.total)}
+          label="Total evidencias en banco"
+          sublabel="Registros de actividades comunitarias"
           tone="primary"
-          icon={<CameraIcon size={20} />}
         />
         <KpiCard
-          value={String(kpis.totalPhotos)}
-          label="Fotografías Guardadas"
-          sublabel="Disponibles para correos de impacto"
+          value={String(stats.total_fotos)}
+          label="Fotografías almacenadas"
+          sublabel="Imágenes disponibles para agradecimientos"
           tone="teal"
-          icon={<CheckCircleIcon size={20} />}
         />
         <KpiCard
-          value={String(kpis.thisMonthCount)}
-          label="Registradas este mes"
-          sublabel="Material reciente para donadores"
+          value="100% PostgreSQL"
+          label="Persistencia directa en BD"
+          sublabel="Sin intermediarios locales"
           tone="amber"
-          icon={<MailStepIcon size={20} />}
         />
       </section>
 
-      {/* Sección de Subida de Evidencia + Vista Previa de Correo de Agradecimiento */}
+      {/* Formulario de subida de nueva evidencia */}
       <section
         ref={formSectionRef}
-        className="asisco-evidences-page__upload-grid"
-        aria-label="Subir nueva evidencia al banco"
+        className="asisco-evidences-upload-card"
+        aria-labelledby="upload-evidence-heading"
       >
-        {/* Columna izquierda: Formulario de carga de foto + descripción */}
-        <div className="asisco-evidences-card">
-          <div className="asisco-evidences-card__header">
+        <div className="asisco-evidences-upload-card__main">
+          <div className="asisco-evidences-upload-card__header">
             <div>
-              <span className="asisco-evidences-card__eyebrow">
-                NUEVO REGISTRO EN BASE DE DATOS
-              </span>
-              <h2 className="asisco-evidences-card__title">
-                Subir fotografía al Banco de Evidencias
+              <h2
+                id="upload-evidence-heading"
+                className="asisco-evidences-upload-card__title"
+              >
+                Subir nueva fotografía con descripción al banco
               </h2>
+              <p className="asisco-evidences-upload-card__subtitle">
+                Guarda la fotografía con una breve descripción del impacto.
+              </p>
             </div>
-            <div className="asisco-evidences-card__mode-switch" role="tablist">
+
+            <div className="asisco-evidences-mode-toggle">
               <button
                 type="button"
-                role="tab"
-                aria-selected={uploadMode === "file"}
-                className={`asisco-evidences-card__mode-btn ${
+                className={`asisco-evidences-mode-btn ${
                   uploadMode === "file" ? "is-active" : ""
                 }`}
                 onClick={() => setUploadMode("file")}
@@ -491,9 +542,7 @@ const EvidencesPage = ({
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={uploadMode === "url"}
-                className={`asisco-evidences-card__mode-btn ${
+                className={`asisco-evidences-mode-btn ${
                   uploadMode === "url" ? "is-active" : ""
                 }`}
                 onClick={() => setUploadMode("url")}
@@ -629,7 +678,7 @@ const EvidencesPage = ({
                 id="evidence-description"
                 rows={4}
                 className="asisco-modal__textarea"
-                placeholder="Describe la actividad o el impacto logrado en esta jornada. Este texto acompañará la fotografía cuando se envíen correos de agradecimiento a los donadores..."
+                placeholder="Describe la actividad o el impacto logrado en esta jornada..."
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
                 required
@@ -650,79 +699,47 @@ const EvidencesPage = ({
               />
             </div>
 
-            <div className="asisco-evidences-form__footer">
-              <span className="asisco-evidences-form__db-note">
-                Se almacena en las tablas <code>Evidence</code> y{" "}
-                <code>EvidencePhoto</code> (PostgreSQL).
-              </span>
+            <div className="asisco-evidences-form__actions">
               <Button
                 type="submit"
                 variant="primary"
                 disabled={isSubmitting}
-                icon={<PlusIcon size={16} />}
+                icon={<CheckCircleIcon size={16} />}
               >
                 {isSubmitting
-                  ? "Guardando en base de datos..."
-                  : "Guardar en Banco de Evidencias"}
+                  ? "Guardando en BD..."
+                  : "Guardar fotografía en banco de evidencias"}
               </Button>
             </div>
           </form>
         </div>
 
-        {/* Columna derecha: Previsualizador en vivo de Correo de Agradecimiento */}
-        <aside
-          className="asisco-evidences-preview-card"
-          aria-label="Vista previa en correo de agradecimiento"
-        >
-          <div className="asisco-evidences-preview-card__top">
-            <Badge variant="enviado">Vista Previa · Plantilla de Correo</Badge>
-            <span className="asisco-evidences-preview-card__hint">
-              Así verán esta evidencia los donadores
-            </span>
-          </div>
-
-          <div className="asisco-email-mockup">
-            <div className="asisco-email-mockup__header">
-              <span className="asisco-email-mockup__org">
-                FUNDACIÓN ASISCO UP · MANIZALES
-              </span>
-              <h3 className="asisco-email-mockup__subject">
-                ¡Gracias por hacer parte del cambio!
-              </h3>
-            </div>
-
-            <div className="asisco-email-mockup__photo-box">
-              {currentPreviewSrc ? (
-                <img
-                  src={currentPreviewSrc}
-                  alt="Vista previa de evidencia"
-                  className="asisco-email-mockup__img"
-                />
-              ) : (
-                <div className="asisco-email-mockup__placeholder">
-                  <CameraIcon size={30} />
-                  <span>La fotografía subida aparecerá aquí</span>
-                </div>
-              )}
-            </div>
-
-            <div className="asisco-email-mockup__body">
-              <span className="asisco-email-mockup__date">
-                {formatEvidenceDate(fechaRegistro)}
-              </span>
-              <p className="asisco-email-mockup__evidence-desc">
-                {descripcion.trim() ||
-                  "Aquí se mostrará la descripción de la actividad o logro alcanzado gracias a los aportes de nuestros benefactores y padrinos."}
-              </p>
-              <div className="asisco-email-mockup__signature">
-                Con gratitud, <strong>Equipo ASISCO Manizales</strong>
-              </div>
-            </div>
+        {/* Panel lateral con instrucciones */}
+        <aside className="asisco-evidences-upload-card__sidebar">
+          <div className="asisco-evidences-guide">
+            <h3 className="asisco-evidences-guide__title">
+              ¿Cómo funciona el Banco de Evidencias?
+            </h3>
+            <ul className="asisco-evidences-guide__list">
+              <li>
+                <strong>Fotografías genuinas:</strong> Capturan jornadas,
+                talleres y entregas comunitarias en Manizales.
+              </li>
+              <li>
+                <strong>Almacenamiento seguro:</strong> Persisten en la tabla
+                <code>Evidence</code> y <code>EvidencePhoto</code> de PostgreSQL.
+              </li>
+              <li>
+                <strong>Agradecimiento con un clic:</strong> Cada evidencia en
+                la galería permite redactar y enviar un correo con su fotografía
+                a cualquier donante registrado.
+              </li>
+            </ul>
           </div>
         </aside>
       </section>
 
-      {/* Galería del Banco de Evidencias */}
+      {/* Galería del Banco de Evidencias con paginación en el servidor */}
       <section
         className="asisco-evidences-gallery-section"
         aria-label="Galería del banco de evidencias"
@@ -730,7 +747,7 @@ const EvidencesPage = ({
         <div className="asisco-certs-page__toolbar">
           <div>
             <h2 className="asisco-evidences-gallery__heading">
-              Repositorio del Banco de Evidencias ({filteredEvidences.length})
+              Repositorio del Banco de Evidencias ({total})
             </h2>
             <p className="asisco-evidences-gallery__subheading">
               Fotografías con descripción almacenadas en la base de datos listas
@@ -745,11 +762,11 @@ const EvidencesPage = ({
           />
         </div>
 
-        {loading ? (
+        {isLoading && displayedEvidences.length === 0 ? (
           <div className="asisco-donors-table__empty">
             <p>Cargando banco de evidencias desde la base de datos...</p>
           </div>
-        ) : filteredEvidences.length === 0 ? (
+        ) : displayedEvidences.length === 0 ? (
           <div className="asisco-evidences-empty">
             <div className="asisco-evidences-empty__icon">
               <CameraIcon size={32} />
@@ -765,73 +782,85 @@ const EvidencesPage = ({
             </p>
           </div>
         ) : (
-          <div className="asisco-evidences-grid">
-            {filteredEvidences.map((ev) => {
-              const photoUrl = resolveEvidencePhotoUrl(ev);
-              const dateLabel = formatEvidenceDate(
-                ev.fecha_registro || ev.createdAt,
-              );
+          <>
+            <div className="asisco-evidences-grid">
+              {displayedEvidences.map((ev) => {
+                const photoUrl = resolveEvidencePhotoUrl(ev);
+                const dateLabel = formatEvidenceDate(
+                  ev.fecha_registro || ev.createdAt,
+                );
 
-              return (
-                <article key={ev.id} className="asisco-evidence-item">
-                  <div className="asisco-evidence-item__media">
-                    {photoUrl ? (
-                      <img
-                        src={photoUrl}
-                        alt={ev.descripcion || "Evidencia ASISCO"}
-                        className="asisco-evidence-item__img"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="asisco-evidence-item__no-photo">
-                        <CameraIcon size={28} />
-                        <span>Sin fotografía</span>
+                return (
+                  <article key={ev.id} className="asisco-evidence-item">
+                    <div className="asisco-evidence-item__media">
+                      {photoUrl ? (
+                        <img
+                          src={photoUrl}
+                          alt={ev.descripcion || "Evidencia ASISCO"}
+                          className="asisco-evidence-item__img"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="asisco-evidence-item__no-photo">
+                          <CameraIcon size={28} />
+                          <span>Sin fotografía</span>
+                        </div>
+                      )}
+                      <div className="asisco-evidence-item__badges">
+                        <Badge variant="enviado">En BD</Badge>
+                        <span className="asisco-evidence-item__date">
+                          {dateLabel}
+                        </span>
                       </div>
-                    )}
-                    <div className="asisco-evidence-item__badges">
-                      <Badge variant="enviado">En BD</Badge>
-                      <span className="asisco-evidence-item__date">
-                        {dateLabel}
-                      </span>
                     </div>
-                  </div>
 
-                  <div className="asisco-evidence-item__content">
-                    <p className="asisco-evidence-item__desc">
-                      {ev.descripcion}
-                    </p>
-                  </div>
-
-                  <footer className="asisco-evidence-item__actions">
-                    <Button
-                      variant="subtle"
-                      size="sm"
-                      icon={<MailStepIcon size={15} />}
-                      onClick={() => handleOpenPreviewModal(ev)}
-                    >
-                      Correo de agradecimiento
-                    </Button>
-                    <div className="asisco-evidence-item__secondary-actions">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleOpenEditModal(ev)}
-                      >
-                        Editar
-                      </Button>
-                      <Button
-                        variant="link"
-                        size="sm"
-                        onClick={() => onDeleteEvidence?.(ev.id)}
-                      >
-                        Eliminar
-                      </Button>
+                    <div className="asisco-evidence-item__content">
+                      <p className="asisco-evidence-item__desc">
+                        {ev.descripcion}
+                      </p>
                     </div>
-                  </footer>
-                </article>
-              );
-            })}
-          </div>
+
+                    <footer className="asisco-evidence-item__actions">
+                      <Button
+                        variant="subtle"
+                        size="sm"
+                        icon={<MailStepIcon size={15} />}
+                        onClick={() => handleOpenPreviewModal(ev)}
+                      >
+                        Correo de agradecimiento
+                      </Button>
+                      <div className="asisco-evidence-item__secondary-actions">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleOpenEditModal(ev)}
+                        >
+                          Editar
+                        </Button>
+                        <Button
+                          variant="link"
+                          size="sm"
+                          onClick={() => handleDelete(ev.id)}
+                        >
+                          Eliminar
+                        </Button>
+                      </div>
+                    </footer>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Componente accesible de paginación */}
+            <Pagination
+              page={page}
+              limit={limit}
+              total={total}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              onLimitChange={setLimit}
+            />
+          </>
         )}
       </section>
 
@@ -861,66 +890,77 @@ const EvidencesPage = ({
           </header>
 
           <div className="asisco-modal__form">
-            <div className="asisco-email-mockup">
-              <div className="asisco-email-mockup__header">
-                <span className="asisco-email-mockup__org">
-                  FUNDACIÓN ASISCO UP · MANIZALES
-                </span>
-                <h4 className="asisco-email-mockup__subject">
-                  ¡Gracias por hacer parte del cambio!
-                </h4>
+            <div className="asisco-modal__field">
+              <label
+                className="asisco-modal__label"
+                htmlFor="preview-donor-select"
+              >
+                Seleccionar Donante Destinatario *
+              </label>
+              <select
+                id="preview-donor-select"
+                className="asisco-modal__select"
+                value={selectedDonorIdForEmail}
+                onChange={(e) => setSelectedDonorIdForEmail(e.target.value)}
+              >
+                <option value="">Selecciona un donante registrado...</option>
+                {availableDonors.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.nombre_razon_social || d.nombre_completo || d.nombre} (
+                    {d.correo || d.numero_documento})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="asisco-evidence-email-preview">
+              <div className="asisco-evidence-email-preview__header">
+                <strong>Asunto:</strong> ¡Gracias por tu apoyo solidario! Mira el
+                impacto de tu contribución — ASISCO
               </div>
-
-              {resolveEvidencePhotoUrl(previewEvidence) && (
-                <div className="asisco-email-mockup__photo-box">
-                  <img
-                    src={resolveEvidencePhotoUrl(previewEvidence)}
-                    alt="Evidencia de impacto"
-                    className="asisco-email-mockup__img"
-                  />
-                </div>
-              )}
-
-              <div className="asisco-email-mockup__body">
-                <span className="asisco-email-mockup__date">
+              <div className="asisco-evidence-email-preview__body">
+                <p>
+                  Hola{" "}
+                  <strong>
+                    {availableDonors.find(
+                      (d) => String(d.id) === String(selectedDonorIdForEmail),
+                    )?.nombre_razon_social ||
+                      availableDonors.find(
+                        (d) => String(d.id) === String(selectedDonorIdForEmail),
+                      )?.nombre ||
+                      "Donante"}
+                  </strong>
+                  ,
+                </p>
+                <p>
+                  Queremos compartirte una evidencia del trabajo comunitario que
+                  hacemos posible gracias a donantes como tú:
+                </p>
+                <blockquote className="asisco-evidence-email-preview__quote">
+                  "{previewEvidence.descripcion}"
+                </blockquote>
+                {resolveEvidencePhotoUrl(previewEvidence) && (
+                  <div className="asisco-evidence-email-preview__img-wrap">
+                    <img
+                      src={resolveEvidencePhotoUrl(previewEvidence)}
+                      alt="Evidencia adjunta"
+                      className="asisco-evidence-email-preview__img"
+                    />
+                  </div>
+                )}
+                <p>
+                  Fecha de la jornada:{" "}
                   {formatEvidenceDate(
                     previewEvidence.fecha_registro || previewEvidence.createdAt,
                   )}
-                </span>
-                <p className="asisco-email-mockup__evidence-desc">
-                  {previewEvidence.descripcion}
+                </p>
+                <p>
+                  Con gratitud,
+                  <br />
+                  <strong>Equipo ASISCO</strong> · Manizales, Caldas
                 </p>
               </div>
             </div>
-
-            {donors.length > 0 && (
-              <div
-                className="asisco-modal__field"
-                style={{ marginTop: "14px" }}
-              >
-                <label
-                  className="asisco-modal__label"
-                  htmlFor="thankyou-donor-select"
-                >
-                  Enviar correo de agradecimiento con esta evidencia a un
-                  donante
-                </label>
-                <select
-                  id="thankyou-donor-select"
-                  className="asisco-modal__select"
-                  value={selectedDonorIdForEmail}
-                  onChange={(e) => setSelectedDonorIdForEmail(e.target.value)}
-                >
-                  <option value="">Selecciona un donante...</option>
-                  {donors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.nombre_razon_social || d.nombre_completo} (
-                      {d.correo || d.numero_documento})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
 
             <footer className="asisco-modal__footer">
               <Button
@@ -930,24 +970,23 @@ const EvidencesPage = ({
               >
                 Cerrar
               </Button>
-              {donors.length > 0 && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={isSendingThankYou || !selectedDonorIdForEmail}
-                  onClick={handleSendGenericThankYouEmail}
-                >
-                  {isSendingThankYou
-                    ? "Enviando..."
-                    : "Enviar correo de agradecimiento"}
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="primary"
+                disabled={!selectedDonorIdForEmail || isSendingThankYou}
+                onClick={handleSendThankYouEmail}
+                icon={<MailStepIcon size={15} />}
+              >
+                {isSendingThankYou
+                  ? "Registrando envío..."
+                  : "Registrar y enviar correo"}
+              </Button>
             </footer>
           </div>
         </NativeModalDialog>
       )}
 
-      {/* Modal: Editar evidencia existente */}
+      {/* Modal de edición de evidencia existente */}
       {editingEvidence && (
         <NativeModalDialog
           titleId={editModalTitleId}
@@ -956,17 +995,17 @@ const EvidencesPage = ({
           <header className="asisco-modal__header">
             <div>
               <h3 id={editModalTitleId} className="asisco-modal__title">
-                Editar Evidencia del Banco
+                Editar evidencia
               </h3>
               <p className="asisco-modal__subtitle">
-                Actualiza la descripción o la fotografía en la base de datos
+                Actualiza la descripción o la fecha de la actividad comunitaria
               </p>
             </div>
             <button
               type="button"
               className="asisco-modal__close"
               onClick={() => setEditingEvidence(null)}
-              aria-label="Cerrar edición de evidencia"
+              aria-label="Cerrar edición"
             >
               ✕
             </button>
@@ -976,49 +1015,59 @@ const EvidencesPage = ({
             className="asisco-modal__form"
             onSubmit={handleSubmitEditEvidence}
           >
+            {/* Foto actual / reemplazo */}
             <div className="asisco-modal__field">
-              <label className="asisco-modal__label">Fotografía actual</label>
+              <label className="asisco-modal__label">Fotografía</label>
               <input
                 ref={editFileInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  processSelectedFile(file, true);
+                }}
                 className="asisco-evidences-form__file-input"
-                onChange={(e) => processSelectedFile(e.target.files?.[0], true)}
+                id="edit-evidence-photo-file-input"
               />
               <div className="asisco-evidences-selected-photo">
                 {editPhotoUrl ? (
                   <img
                     src={editPhotoUrl}
-                    alt="Evidencia actual"
+                    alt="Vista previa de la evidencia"
                     className="asisco-evidences-selected-photo__img"
                   />
                 ) : (
                   <div className="asisco-evidence-item__no-photo">
                     <CameraIcon size={24} />
+                    <span>Sin foto</span>
                   </div>
                 )}
                 <div className="asisco-evidences-selected-photo__meta">
+                  <p className="asisco-evidences-selected-photo__name">
+                    {editFileName || "Fotografía actual"}
+                  </p>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => editFileInputRef.current?.click()}
                   >
-                    Reemplazar fotografía
+                    Reemplazar foto
                   </Button>
                 </div>
               </div>
             </div>
 
+            {/* Descripción */}
             <div className="asisco-modal__field">
               <label
                 className="asisco-modal__label"
-                htmlFor="edit-evidence-desc"
+                htmlFor="edit-evidence-description"
               >
                 Descripción *
               </label>
               <textarea
-                id="edit-evidence-desc"
+                id="edit-evidence-description"
                 rows={4}
                 className="asisco-modal__textarea"
                 value={editDescripcion}
@@ -1027,12 +1076,13 @@ const EvidencesPage = ({
               />
             </div>
 
-            <div className="asisco-modal__field">
+            {/* Fecha */}
+            <div className="asisco-modal__field" style={{ maxWidth: "240px" }}>
               <label
                 className="asisco-modal__label"
                 htmlFor="edit-evidence-date"
               >
-                Fecha
+                Fecha de la evidencia
               </label>
               <input
                 id="edit-evidence-date"
@@ -1051,8 +1101,12 @@ const EvidencesPage = ({
               >
                 Cancelar
               </Button>
-              <Button type="submit" variant="primary" disabled={isUpdating}>
-                {isUpdating ? "Guardando cambios..." : "Actualizar evidencia"}
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={isUpdating}
+              >
+                {isUpdating ? "Guardando..." : "Guardar cambios"}
               </Button>
             </footer>
           </form>

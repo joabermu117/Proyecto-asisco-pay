@@ -110,6 +110,7 @@ model Donor {
   @@unique([tipo_documento, numero_documento])
   @@index([correo])
   @@index([usuario_id])
+  @@index([createdAt])
 }
 
 /// Transacción de donación única, en especie o recurrente.
@@ -144,6 +145,8 @@ model Donation {
   @@index([iniciativa_id])
   @@index([suscripcion_id])
   @@index([usuario_id])
+  @@index([createdAt])
+  @@index([tipo, createdAt])
 }
 
 /// Suscripción periódica de débito recurrente mensual (Plan Padrino).
@@ -167,6 +170,7 @@ model Sponsorship {
   @@index([donante_id])
   @@index([estado])
   @@index([usuario_id])
+  @@index([createdAt])
 }
 
 /// Campaña o causa específica para canalización de fondos recaudados.
@@ -187,6 +191,7 @@ model FundraisingInitiative {
   impactReports ImpactReport[]
 
   @@index([estado])
+  @@index([createdAt])
 }
 
 /// Informe periódico de rendición de cuentas y resultados de una iniciativa.
@@ -220,6 +225,7 @@ model Evidence {
   photos  EvidencePhoto[]
 
   @@index([reporte_impacto_id])
+  @@index([fecha_registro])
 }
 
 /// Registro fotográfico que sustenta una evidencia (almacenado en Supabase Storage).
@@ -261,6 +267,7 @@ model DonationCertificate {
   @@index([donacion_id])
   @@index([donante_id])
   @@index([tipo_certificado])
+  @@index([fecha_emision])
 }
 
 /// Configuración institucional persistente de firmantes (Revisor Fiscal y Representante Legal) y sus imágenes de firma digital.
@@ -308,4 +315,5 @@ model ContributorMessage {
 
   @@index([donante_id])
   @@index([donacion_id])
+  @@index([createdAt])
 }
