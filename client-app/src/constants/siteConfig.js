@@ -26,7 +26,7 @@ export const OTRAS_FORMAS_CARDS = [
   {
     id: 'especie',
     icon: 'gift',
-    title: 'Donar en especie',
+    title: 'Donar materiales',
     description:
       'Ropa, útiles escolares, alimentos o equipos. También recibe certificado de donación.',
     ctaLabel: 'Ofrecer una donación',
@@ -35,10 +35,10 @@ export const OTRAS_FORMAS_CARDS = [
   {
     id: 'voluntariado',
     icon: 'people',
-    title: 'Voluntariado',
+    title: 'Donar servicios',
     description:
       'Tu tiempo y tu profesión cuentan: terapias, talleres, contabilidad o diseño.',
-    ctaLabel: 'Quiero ser voluntario',
+    ctaLabel: 'Ofrecer una donación',
     to: '/voluntariado',
   },
 ];

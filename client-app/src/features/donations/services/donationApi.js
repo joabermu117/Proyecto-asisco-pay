@@ -476,3 +476,39 @@ export async function registerVolunteerService({
     reference,
   };
 }
+
+/**
+ * Guarda la preferencia de donación periódica (Cobro automático vs. Notificación de recordatorio)
+ * registrando o actualizando la suscripción en ms-donations (POST /api/sponsorships).
+ */
+export async function saveDonationRecurringPreference({
+  donor,
+  amount,
+  frequency = 'MENSUAL',
+  preference = 'REMINDER', // 'AUTO' | 'REMINDER'
+}) {
+  const diaCobro = Math.min(Math.max(new Date().getDate(), 1), 28);
+  const tokenMetodo = `FRECUENCIA:${frequency}|MODE:${preference}`;
+
+  const payload = {
+    donor: {
+      tipo_persona: donor?.tipo_persona || 'NATURAL',
+      tipo_documento: donor?.tipo_documento || 'CC',
+      numero_documento: String(donor?.numero_documento || '00000000').trim(),
+      nombre_razon_social: donor?.nombre_razon_social || 'Donante ASISCO',
+      correo: donor?.correo || 'donante@asisco.org',
+      celular: donor?.celular || undefined,
+      ciudad: donor?.ciudad || 'Manizales',
+    },
+    cuota_mensual: Number(amount) || 50000,
+    dia_cobro: diaCobro,
+    frecuencia: frequency,
+    token_metodo_pago: tokenMetodo,
+    habeas_data: true,
+  };
+
+  return apiRequest('/sponsorships', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}

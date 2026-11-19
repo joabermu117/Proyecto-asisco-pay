@@ -67,7 +67,7 @@ async function runAutomaticSponsorshipBillingCycle(triggerSource: string): Promi
     const summary = await sponsorshipService.processDueSponsorshipsBilling();
     if (summary.dueCount > 0) {
       console.log(
-        `[ms-donations][SponsorshipScheduler:${triggerSource}] Evaluated=${summary.evaluatedCount}, Due=${summary.dueCount}, Charged=${summary.chargedCount}, Failed=${summary.failedCount}`
+        `[ms-donations][SponsorshipScheduler:${triggerSource}] Evaluated=${summary.evaluatedCount}, Due=${summary.dueCount}, Charged=${summary.chargedCount}, Notified=${summary.notifiedCount ?? 0}, Failed=${summary.failedCount}`
       );
     }
   } catch (err) {
