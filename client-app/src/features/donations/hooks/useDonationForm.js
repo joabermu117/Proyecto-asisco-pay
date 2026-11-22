@@ -63,6 +63,7 @@ export const useDonationForm = (initialState = {}) => {
   const [wantsCertificate, setWantsCertificate] = useState(
     initialState.wantsCertificate !== undefined ? Boolean(initialState.wantsCertificate) : true
   );
+  const [autoPay, setAutoPay] = useState(Boolean(initialState.autoPay));
   const [amountError, setAmountError] = useState('');
 
   const handleSelectType = (typeId) => {
@@ -114,6 +115,10 @@ export const useDonationForm = (initialState = {}) => {
     setWantsCertificate((prev) => !prev);
   };
 
+  const handleToggleAutoPay = () => {
+    setAutoPay((prev) => !prev);
+  };
+
   /** Retorna el monto numérico actual */
   const getDisplayAmount = () => {
     if (isCustomAmount) {
@@ -133,6 +138,7 @@ export const useDonationForm = (initialState = {}) => {
       padrinoFrequency,
       amount: currentAmount,
       wantsCertificate,
+      autoPay: donationType === 'padrino' || donationType === 'monthly' ? autoPay : false,
     });
 
     if (!result.success) {
@@ -167,6 +173,7 @@ export const useDonationForm = (initialState = {}) => {
     isCustomAmount,
     customAmountValue,
     wantsCertificate,
+    autoPay,
     displayAmount,
     formattedDisplayAmount: formatAmount(displayAmount),
     amountError,
@@ -179,6 +186,7 @@ export const useDonationForm = (initialState = {}) => {
     handleCustomAmountChange,
     handleCustomAmountBlur,
     handleToggleCertificate,
+    handleToggleAutoPay,
     validateStep,
   };
 };

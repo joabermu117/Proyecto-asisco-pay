@@ -5,6 +5,8 @@ import {
   EstadoTransaccion,
   EstadoIniciativa,
   TipoDonacion,
+  CanalComunicacion,
+  EstadoEnvio,
   type Sponsorship,
   type Donor,
   type Donation,
@@ -55,6 +57,7 @@ export interface SponsorshipWithRelations extends Sponsorship {
   donante?: Donor | undefined;
   donations?: Donation[] | undefined;
   frecuencia?: SponsorshipFrequency | undefined;
+  pago_automatico?: boolean | undefined;
   payment_source_id?: string | null | undefined;
   tiene_metodo_tokenizado?: boolean | undefined;
 }
@@ -98,8 +101,9 @@ export interface BatchBillingExecutionSummary {
 }
 
 /**
- * Decodes both the billing frequency ('MENSUAL' | 'ANUAL') and the Wompi `payment_source_id` / token
- * stored in `sponsorship.token_metodo_pago`, with fallback to linked donation references.
+ * Decodes billing frequency ('MENSUAL' | 'ANUAL'), payment mode (`pagoAutomatico`: false by default / reminder-only),
+ * and the Wompi `payment_source_id` / token stored in `sponsorship.token_metodo_pago`,
+ * with fallback to linked donation references.
  */
 export function decodeSponsorshipTokenMetadata(
   rawToken: string | null | undefined,
@@ -108,9 +112,11 @@ export function decodeSponsorshipTokenMetadata(
   frecuencia: SponsorshipFrequency;
   paymentSourceId: string | null;
   tieneMetodoTokenizado: boolean;
+  pagoAutomatico: boolean;
 } {
   let frecuencia: SponsorshipFrequency | null = null;
   let paymentSourceId: string | null = null;
+  let pagoAutomatico = false;
 
   if (typeof rawToken === 'string' && rawToken.trim().length > 0) {
     const trimmed = rawToken.trim();
@@ -122,10 +128,16 @@ export function decodeSponsorshipTokenMetadata(
         frecuencia = 'ANUAL';
       } else if (upper === 'FRECUENCIA:MENSUAL' || upper === 'FREQ:MENSUAL') {
         frecuencia = 'MENSUAL';
+      } else if (upper === 'MODE:AUTO' || upper === 'AUTO:TRUE' || upper === 'AUTOPAY:TRUE') {
+        pagoAutomatico = true;
+      } else if (upper === 'MODE:REMINDER' || upper === 'AUTO:FALSE' || upper === 'AUTOPAY:FALSE') {
+        pagoAutomatico = false;
       } else if (upper.startsWith('PS:') || upper.startsWith('TOKEN:')) {
         const val = part.slice(part.indexOf(':') + 1).trim();
-        if (val) paymentSourceId = val;
-      } else if (parts.length === 1) {
+        if (val && !/^(FRECUENCIA|FREQ|MODE):/i.test(val)) {
+          paymentSourceId = val;
+        }
+      } else if (parts.length === 1 && !upper.includes(':')) {
         // Legacy / raw payment token or numeric payment_source_id stored directly
         paymentSourceId = part;
       }
@@ -135,7 +147,12 @@ export function decodeSponsorshipTokenMetadata(
   if (!frecuencia && Array.isArray(donations)) {
     const hasAnnualRef = donations.some((d) => {
       const ref = (d.referencia || '').toUpperCase();
-      return ref.startsWith('ASISCO-PADA-') || ref.startsWith('ASISCO-PADAC-');
+      return (
+        ref.startsWith('ASISCO-PADA-') ||
+        ref.startsWith('ASISCO-PADAC-') ||
+        ref.startsWith('ASISCO-PADAAU-') ||
+        ref.startsWith('ASISCO-PADAAUC-')
+      );
     });
     if (hasAnnualRef) {
       frecuencia = 'ANUAL';
@@ -146,45 +163,81 @@ export function decodeSponsorshipTokenMetadata(
     frecuencia: frecuencia ?? 'MENSUAL',
     paymentSourceId,
     tieneMetodoTokenizado: Boolean(paymentSourceId),
+    pagoAutomatico,
   };
 }
 
 /**
- * Encodes `frecuencia` ('MENSUAL' | 'ANUAL') and `paymentToken` (`payment_source_id` or card/Nequi token)
- * into `sponsorship.token_metodo_pago` without losing either value.
+ * Encodes `frecuencia` ('MENSUAL' | 'ANUAL'), `paymentToken` (`payment_source_id` or card/Nequi token),
+ * and `pagoAutomatico` (`MODE:AUTO` | `MODE:REMINDER`) into `sponsorship.token_metodo_pago` without losing values.
  */
 export function encodeSponsorshipTokenMetadata(params: {
   frecuencia?: SponsorshipFrequency | null | undefined;
   paymentToken?: string | null | undefined;
+  pagoAutomatico?: boolean | undefined;
   existingRawToken?: string | null | undefined;
 }): string | null {
   const existing = decodeSponsorshipTokenMetadata(params.existingRawToken);
   const hasExistingFreqTag =
     typeof params.existingRawToken === 'string' &&
     /FRECUENCIA:|FREQ:/i.test(params.existingRawToken);
+  const hasExistingModeTag =
+    typeof params.existingRawToken === 'string' &&
+    /MODE:|AUTO:|AUTOPAY:/i.test(params.existingRawToken);
+
+  // If paymentToken itself is an already-encoded metadata string (e.g. FRECUENCIA:MENSUAL|MODE:REMINDER), parse it cleanly
+  let incomingTokenMeta: ReturnType<typeof decodeSponsorshipTokenMetadata> | null = null;
+  let incomingHasMode = false;
+  let incomingHasFreq = false;
+  if (
+    typeof params.paymentToken === 'string' &&
+    /(FRECUENCIA:|FREQ:|MODE:|PS:|TOKEN:)/i.test(params.paymentToken)
+  ) {
+    incomingTokenMeta = decodeSponsorshipTokenMetadata(params.paymentToken);
+    incomingHasMode = /MODE:|AUTO:|AUTOPAY:/i.test(params.paymentToken);
+    incomingHasFreq = /FRECUENCIA:|FREQ:/i.test(params.paymentToken);
+  }
 
   const nextFreq: SponsorshipFrequency | null =
-    params.frecuencia ?? (hasExistingFreqTag ? existing.frecuencia : null);
+    params.frecuencia ??
+    (incomingHasFreq && incomingTokenMeta ? incomingTokenMeta.frecuencia : null) ??
+    (hasExistingFreqTag ? existing.frecuencia : null);
 
   const nextToken: string | null =
     params.paymentToken !== undefined
-      ? params.paymentToken?.trim() || null
+      ? incomingTokenMeta
+        ? incomingTokenMeta.paymentSourceId
+        : params.paymentToken?.trim() || null
       : existing.paymentSourceId;
 
-  if (nextFreq && nextToken) {
-    return `FRECUENCIA:${nextFreq}|PS:${nextToken}`;
+  const nextAutoPay: boolean | null =
+    params.pagoAutomatico !== undefined
+      ? params.pagoAutomatico
+      : incomingHasMode && incomingTokenMeta
+        ? incomingTokenMeta.pagoAutomatico
+        : hasExistingModeTag
+          ? existing.pagoAutomatico
+          : null;
+
+  const segments: string[] = [];
+  if (nextFreq) {
+    segments.push(`FRECUENCIA:${nextFreq}`);
   }
-  if (nextFreq && !nextToken) {
-    return `FRECUENCIA:${nextFreq}`;
+  if (nextToken) {
+    segments.push(`PS:${nextToken}`);
   }
-  if (!nextFreq && nextToken) {
-    return nextToken;
+  if (nextAutoPay !== null) {
+    segments.push(nextAutoPay ? 'MODE:AUTO' : 'MODE:REMINDER');
   }
-  return null;
+
+  if (segments.length === 0) {
+    return null;
+  }
+  return segments.join('|');
 }
 
 /**
- * Enriches a Sponsorship record with decoded `frecuencia`, `payment_source_id`, and `tiene_metodo_tokenizado`.
+ * Enriches a Sponsorship record with decoded `frecuencia`, `pago_automatico`, `payment_source_id`, and `tiene_metodo_tokenizado`.
  */
 export function enrichSponsorshipRecord(
   sub: Sponsorship & { donante?: Donor | undefined; donations?: Donation[] | undefined }
@@ -193,6 +246,7 @@ export function enrichSponsorshipRecord(
   return {
     ...sub,
     frecuencia: meta.frecuencia,
+    pago_automatico: meta.pagoAutomatico,
     payment_source_id: meta.paymentSourceId,
     tiene_metodo_tokenizado: meta.tieneMetodoTokenizado,
   };
@@ -232,6 +286,7 @@ export class SponsorshipService {
     const encodedToken = encodeSponsorshipTokenMetadata({
       frecuencia: dto.frecuencia,
       paymentToken: dto.token_metodo_pago ?? null,
+      pagoAutomatico: dto.pago_automatico ?? false,
     });
 
     // 2. Persist Sponsorship
@@ -257,6 +312,7 @@ export class SponsorshipService {
       sponsorship: {
         ...sponsorship,
         frecuencia,
+        pago_automatico: meta.pagoAutomatico,
       },
       donor,
       id: sponsorship.id,
@@ -436,6 +492,7 @@ export class SponsorshipService {
       dia_cobro?: number | undefined;
       estado?: EstadoSuscripcion | undefined;
       frecuencia?: SponsorshipFrequency | undefined;
+      pago_automatico?: boolean | undefined;
       token_metodo_pago?: string | null | undefined;
     }
   ): Promise<SponsorshipWithRelations> {
@@ -458,10 +515,15 @@ export class SponsorshipService {
       data.estado = dto.estado;
       data.fecha_fin = dto.estado === EstadoSuscripcion.CANCELADA ? new Date() : null;
     }
-    if (dto.frecuencia !== undefined || dto.token_metodo_pago !== undefined) {
+    if (
+      dto.frecuencia !== undefined ||
+      dto.token_metodo_pago !== undefined ||
+      dto.pago_automatico !== undefined
+    ) {
       data.token_metodo_pago = encodeSponsorshipTokenMetadata({
         frecuencia: dto.frecuencia,
         paymentToken: dto.token_metodo_pago,
+        pagoAutomatico: dto.pago_automatico,
         existingRawToken: existing.token_metodo_pago,
       });
     }
@@ -611,32 +673,34 @@ export class SponsorshipService {
   }
 
   /**
-   * Determines whether an active sponsorship is due for recurring billing on `referenceDate`
-   * according to its `dia_cobro`, `frecuencia` ('MENSUAL' | 'ANUAL'), and prior donation history.
+   * Determines whether an active sponsorship is due for recurring action (automatic charge or reminder email)
+   * on `referenceDate` according to its `dia_cobro`, `frecuencia` ('MENSUAL' | 'ANUAL'), and prior donation history.
    */
   public isSponsorshipDueForBilling(
     sponsorship: SponsorshipWithRelations,
     referenceDate: Date = new Date()
-  ): { isDue: boolean; reason: string; frecuencia: SponsorshipFrequency } {
+  ): {
+    isDue: boolean;
+    reason: string;
+    frecuencia: SponsorshipFrequency;
+    pagoAutomatico: boolean;
+    hasPaymentSource: boolean;
+  } {
     const meta = decodeSponsorshipTokenMetadata(
       sponsorship.token_metodo_pago,
       sponsorship.donations
     );
     const frecuencia = sponsorship.frecuencia ?? meta.frecuencia;
+    const pagoAutomatico = sponsorship.pago_automatico ?? meta.pagoAutomatico;
+    const hasPaymentSource = Boolean(meta.paymentSourceId);
 
     if (sponsorship.estado !== EstadoSuscripcion.ACTIVA) {
       return {
         isDue: false,
         reason: `La suscripción no está ACTIVA (estado actual: ${sponsorship.estado})`,
         frecuencia,
-      };
-    }
-
-    if (!meta.paymentSourceId) {
-      return {
-        isDue: false,
-        reason: 'La suscripción no tiene un medio de pago tokenizado (payment_source_id)',
-        frecuencia,
+        pagoAutomatico,
+        hasPaymentSource,
       };
     }
 
@@ -671,6 +735,8 @@ export class SponsorshipService {
         isDue: false,
         reason: `Ya se registró un cobro o intento el día de hoy (${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')})`,
         frecuencia,
+        pagoAutomatico,
+        hasPaymentSource,
       };
     }
 
@@ -690,14 +756,18 @@ export class SponsorshipService {
           isDue: false,
           reason: `La cuota ANUAL del año ${year} ya fue procesada`,
           frecuencia,
+          pagoAutomatico,
+          hasPaymentSource,
         };
       }
 
-      if (hasUnresolvedDeclinedAttempt) {
+      if (hasUnresolvedDeclinedAttempt && pagoAutomatico && hasPaymentSource) {
         return {
           isDue: true,
           reason: `Reintento automático de cobro ANUAL tras intento previo rechazado (se reintenta hasta aprobar o cancelar suscripción)`,
           frecuencia,
+          pagoAutomatico,
+          hasPaymentSource,
         };
       }
 
@@ -707,6 +777,8 @@ export class SponsorshipService {
           isDue: false,
           reason: `Suscripción ANUAL programada para el mes ${startMonth + 1} (mes actual: ${month + 1})`,
           frecuencia,
+          pagoAutomatico,
+          hasPaymentSource,
         };
       }
 
@@ -715,13 +787,17 @@ export class SponsorshipService {
           isDue: false,
           reason: `Hoy es día ${dayOfMonth} y el día de cobro ANUAL configurado es ${sponsorship.dia_cobro}`,
           frecuencia,
+          pagoAutomatico,
+          hasPaymentSource,
         };
       }
 
       return {
         isDue: true,
-        reason: `Corresponde cobro ANUAL del año ${year}`,
+        reason: `Corresponde ${pagoAutomatico ? 'cobro' : 'recordatorio'} ANUAL del año ${year}`,
         frecuencia,
+        pagoAutomatico,
+        hasPaymentSource,
       };
     }
 
@@ -736,14 +812,18 @@ export class SponsorshipService {
         isDue: false,
         reason: `La cuota MENSUAL de ${year}-${String(month + 1).padStart(2, '0')} ya fue procesada`,
         frecuencia,
+        pagoAutomatico,
+        hasPaymentSource,
       };
     }
 
-    if (hasUnresolvedDeclinedAttempt) {
+    if (hasUnresolvedDeclinedAttempt && pagoAutomatico && hasPaymentSource) {
       return {
         isDue: true,
         reason: `Reintento automático de cobro MENSUAL tras intento previo rechazado (se reintenta hasta aprobar o cancelar suscripción)`,
         frecuencia,
+        pagoAutomatico,
+        hasPaymentSource,
       };
     }
 
@@ -752,13 +832,17 @@ export class SponsorshipService {
         isDue: false,
         reason: `Hoy es día ${dayOfMonth} y el día de cobro MENSUAL configurado es ${sponsorship.dia_cobro}`,
         frecuencia,
+        pagoAutomatico,
+        hasPaymentSource,
       };
     }
 
     return {
       isDue: true,
-      reason: `Corresponde cobro MENSUAL de ${year}-${String(month + 1).padStart(2, '0')}`,
+      reason: `Corresponde ${pagoAutomatico ? 'cobro' : 'recordatorio'} MENSUAL de ${year}-${String(month + 1).padStart(2, '0')}`,
       frecuencia,
+      pagoAutomatico,
+      hasPaymentSource,
     };
   }
 
@@ -899,9 +983,10 @@ export class SponsorshipService {
   /**
    * Batch job / Cron runner:
    * Evaluates all active sponsorships (`MENSUAL` and `ANUAL`).
-   * NOTA: Por requerimiento, el cobro automático por pasarela está comentado
-   * para que el Cron solo despache la notificación/recordatorio de donación al donante
-   * sin debitar automáticamente.
+   * - If the sponsor explicitly enabled optional automatic payment (`pago_automatico === true`)
+   *   AND has a tokenized Wompi payment source, executes the automatic recurring charge.
+   * - Otherwise (default behavior), sends a friendly reminder email announcing the upcoming
+   *   donation without debiting automatically (idempotent per billing period).
    */
   public async processDueSponsorshipsBilling(options?: {
     referenceDate?: Date | undefined;
@@ -916,6 +1001,9 @@ export class SponsorshipService {
     let failedCount = 0;
     const results: BatchBillingExecutionSummary['results'] = [];
 
+    const year = refDate.getUTCFullYear();
+    const month = refDate.getUTCMonth();
+
     for (const sub of activeList) {
       const dueCheck = this.isSponsorshipDueForBilling(sub, refDate);
       if (!options?.force && !dueCheck.isDue) {
@@ -928,31 +1016,77 @@ export class SponsorshipService {
         continue;
       }
 
+      // If sponsor opted into optional automatic payment AND has a tokenized payment source -> charge via Wompi
+      if (dueCheck.pagoAutomatico && dueCheck.hasPaymentSource) {
+        dueCount += 1;
+        try {
+          const chargeRes = await this.chargeSponsorship(sub.id, {
+            force: true,
+            referenceDate: refDate,
+          });
+          chargedCount += 1;
+          results.push({
+            sponsorshipId: sub.id,
+            frecuencia: chargeRes.frecuencia,
+            status: 'CHARGED',
+            reference: chargeRes.reference,
+            wompiTransactionId: chargeRes.wompiTransactionId,
+          });
+        } catch (err) {
+          failedCount += 1;
+          results.push({
+            sponsorshipId: sub.id,
+            frecuencia: dueCheck.frecuencia,
+            status: 'FAILED',
+            reason:
+              err instanceof Error
+                ? err.message
+                : 'Error desconocido al cobrar suscripción automáticamente',
+          });
+        }
+        continue;
+      }
+
+      // Default behavior: send reminder email without automatic debit
+      const periodStart =
+        dueCheck.frecuencia === 'ANUAL'
+          ? new Date(Date.UTC(year, 0, 1))
+          : new Date(Date.UTC(year, month, 1));
+      const reminderTag = `[PADRINO-REMINDER:${sub.id}:${year}-${
+        dueCheck.frecuencia === 'ANUAL' ? 'ANUAL' : String(month + 1).padStart(2, '0')
+      }]`;
+
+      // Idempotency guard: avoid sending duplicate reminders in the same billing period
+      if (!options?.force && typeof this.db.contributorMessage?.findFirst === 'function') {
+        try {
+          const alreadyReminded = await this.db.contributorMessage.findFirst({
+            where: {
+              donante_id: sub.donante_id,
+              tipo_canal: CanalComunicacion.EMAIL,
+              createdAt: { gte: periodStart },
+              cuerpo: { contains: reminderTag },
+            },
+          });
+          if (alreadyReminded) {
+            results.push({
+              sponsorshipId: sub.id,
+              frecuencia: dueCheck.frecuencia,
+              status: 'SKIPPED',
+              reason: `Ya se envió el recordatorio para el período actual (${reminderTag})`,
+            });
+            continue;
+          }
+        } catch {
+          // If lookup fails, proceed to notify
+        }
+      }
+
       dueCount += 1;
       try {
-        // =========================================================================
-        // [LÓGICA DE COBRO AUTOMÁTICO COMENTADA SEGÚN REQUERIMIENTO]
-        // Se preserva intacta la lógica de cobro vía pasarela Wompi para reactivación futura:
-        /*
-        const chargeRes = await this.chargeSponsorship(sub.id, {
-          force: true,
-          referenceDate: refDate,
-        });
-        chargedCount += 1;
-        results.push({
-          sponsorshipId: sub.id,
-          frecuencia: chargeRes.frecuencia,
-          status: 'CHARGED',
-          reference: chargeRes.reference,
-          wompiTransactionId: chargeRes.wompiTransactionId,
-        });
-        */
-        // =========================================================================
-
-        // [NUEVO COMPORTAMIENTO: SOLO ENVIAR NOTIFICACIÓN DE RECORDATORIO]
         const donorEmail = sub.donante?.correo;
         const donorName = sub.donante?.nombre_razon_social || 'Donante ASISCO';
         const amount = Number(sub.cuota_mensual || 0);
+        const freqLabel = dueCheck.frecuencia === 'ANUAL' ? 'Anual' : 'Mensual';
 
         if (donorEmail) {
           const frontendBaseUrl = (
@@ -964,8 +1098,29 @@ export class SponsorshipService {
             donorName,
             amount,
             frequency: dueCheck.frecuencia,
-            portalUrl: `${frontendBaseUrl}/donar?amount=${amount}&mode=padrino`,
+            billingDay: sub.dia_cobro,
+            portalUrl: `${frontendBaseUrl}/donar?tipo=padrino&amount=${amount}&frecuencia=${
+              dueCheck.frecuencia === 'ANUAL' ? 'annual' : 'monthly'
+            }`,
+            manageUrl: `${frontendBaseUrl}/mi-cuenta?tab=padrino`,
           });
+
+          if (typeof this.db.contributorMessage?.create === 'function') {
+            try {
+              await this.db.contributorMessage.create({
+                data: {
+                  donante_id: sub.donante_id,
+                  tipo_canal: CanalComunicacion.EMAIL,
+                  asunto: `Recordatorio de tu aporte a la Fundación ASISCO UP (${freqLabel})`,
+                  cuerpo: `Se envió recordatorio de aporte ${freqLabel.toLowerCase()} por $${amount.toLocaleString('es-CO')} COP al correo ${donorEmail}. ${reminderTag}`,
+                  estado_envio: EstadoEnvio.ENVIADO,
+                  fecha_envio: refDate,
+                },
+              });
+            } catch {
+              // Do not fail notification cycle if audit log fails
+            }
+          }
         }
 
         notifiedCount += 1;
@@ -981,7 +1136,10 @@ export class SponsorshipService {
           sponsorshipId: sub.id,
           frecuencia: dueCheck.frecuencia,
           status: 'FAILED',
-          reason: err instanceof Error ? err.message : 'Error desconocido al notificar recordatorio de suscripción',
+          reason:
+            err instanceof Error
+              ? err.message
+              : 'Error desconocido al notificar recordatorio de suscripción',
         });
       }
     }
@@ -1066,10 +1224,15 @@ export class SponsorshipService {
       data.fecha_fin = estadoStr === 'CANCELADA' ? new Date() : null;
     }
 
-    if (dto.frecuencia !== undefined || dto.token_metodo_pago !== undefined) {
+    if (
+      dto.frecuencia !== undefined ||
+      dto.token_metodo_pago !== undefined ||
+      dto.pago_automatico !== undefined
+    ) {
       data.token_metodo_pago = encodeSponsorshipTokenMetadata({
         frecuencia: dto.frecuencia,
         paymentToken: dto.token_metodo_pago,
+        pagoAutomatico: dto.pago_automatico,
         existingRawToken: sponsorship.token_metodo_pago,
       });
     }

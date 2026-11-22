@@ -160,10 +160,14 @@ export class DonationController {
           ? body['redirectUrl'].trim()
           : undefined;
 
+      const pagoAutomatico =
+        tipo === 'RECURRENTE_PADRINO' && body['pago_automatico'] === true;
+
       const session = this.service.prepareCheckoutSession({
         monto,
         tipo,
         frecuencia,
+        pago_automatico: pagoAutomatico,
         requiere_certificado: requiereCertificado,
         redirectUrl,
       });

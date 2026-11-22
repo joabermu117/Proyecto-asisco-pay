@@ -41,6 +41,12 @@ export class ContributorMessageController {
         filter.estado_envio = upperEstado as EstadoEnvio;
       }
     }
+    if (typeof req.query['asunto_contains'] === 'string' && req.query['asunto_contains'].trim()) {
+      filter.asunto_contains = req.query['asunto_contains'].trim();
+    }
+    if (typeof req.query['search'] === 'string' && req.query['search'].trim()) {
+      filter.search = req.query['search'].trim();
+    }
 
     return filter;
   }

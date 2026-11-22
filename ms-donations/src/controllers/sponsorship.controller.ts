@@ -193,6 +193,7 @@ export class SponsorshipController {
         dia_cobro?: number | undefined;
         estado?: EstadoSuscripcion | undefined;
         frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
+        pago_automatico?: boolean | undefined;
         token_metodo_pago?: string | null | undefined;
       } = {};
 
@@ -229,6 +230,14 @@ export class SponsorshipController {
         }
         dto.frecuencia =
           upperFreq === 'ANUAL' || upperFreq === 'ANNUAL' ? 'ANUAL' : 'MENSUAL';
+      }
+
+      if (body['pago_automatico'] !== undefined && body['pago_automatico'] !== null) {
+        if (typeof body['pago_automatico'] === 'boolean') {
+          dto.pago_automatico = body['pago_automatico'];
+        } else if (typeof body['pago_automatico'] === 'string') {
+          dto.pago_automatico = body['pago_automatico'].trim().toLowerCase() === 'true';
+        }
       }
 
       if (body['token_metodo_pago'] !== undefined) {

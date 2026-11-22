@@ -38,6 +38,7 @@ export const amountStepSchema = z.object({
       `El monto máximo permitido por transacción es $${MAX_DONATION_AMOUNT.toLocaleString('es-CO')} COP.`
     ),
   wantsCertificate: z.boolean(),
+  autoPay: z.boolean().optional().default(false),
 });
 
 /**

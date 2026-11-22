@@ -12,13 +12,14 @@ import Pagination from "../../../components/ui/Pagination.jsx";
 import SearchInput from "../../../components/ui/SearchInput.jsx";
 import DonationCategoryTabs from "../../donations/components/DonationCategoryTabs.jsx";
 import "../../donations/components/DonorsTable.css";
-import { INITIAL_SERVICES_OFFERED } from "../../donations/data/donationsMock.js";
 import "../../donations/pages/DonationsDashboardPage.css";
 import { usePaginatedResource } from "../hooks/usePaginatedResource.js";
 import {
   fetchDonationsPage,
   fetchDonationsStats,
   fetchMessagesPage,
+  fetchMessagesStats,
+  updateMessageDeliveryStatus,
 } from "../services/adminApi.js";
 
 const DELIVERY_STATUS_OPTIONS = [
@@ -28,6 +29,12 @@ const DELIVERY_STATUS_OPTIONS = [
   { value: "VERIFICADO", label: "Verificado" },
   { value: "ENTREGADO_COMUNIDAD", label: "Entregado a comunidad" },
   { value: "CANCELADO", label: "Cancelado" },
+];
+
+const VOLUNTEER_STATUS_OPTIONS = [
+  { value: "PENDIENTE", label: "Por asignar / Pendiente" },
+  { value: "ENVIADO", label: "Contactado / Activo" },
+  { value: "FALLIDO", label: "No concretado / Cancelado" },
 ];
 
 const getInitials = (name = "") => {
@@ -97,6 +104,9 @@ const DonationsDashboardPage = ({
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("todos");
+  const [volunteerStatusFilter, setVolunteerStatusFilter] = useState("todos");
+  const [updatingVolunteerId, setUpdatingVolunteerId] = useState(null);
+  const [volunteerStatsTotal, setVolunteerStatsTotal] = useState(0);
 
   // 1. Pestaña Monetaria: usePaginatedResource
   const monetaryFilters = useMemo(() => {
@@ -148,8 +158,11 @@ const DonationsDashboardPage = ({
 
   // 3. Pestaña Voluntariado: usePaginatedResource vía mensajes [VOLUNTARIADO]
   const volunteerFilters = useMemo(() => {
-    return { search: "[VOLUNTARIADO]" };
-  }, []);
+    const f = { asunto_contains: "[VOLUNTARIADO]" };
+    if (search.trim()) f.search = search.trim();
+    if (volunteerStatusFilter !== "todos") f.estado_envio = volunteerStatusFilter;
+    return f;
+  }, [search, volunteerStatusFilter]);
 
   const {
     data: paginatedVolunteer,
@@ -160,13 +173,14 @@ const DonationsDashboardPage = ({
     setPage: setVolunteerPage,
     setLimit: setVolunteerLimit,
     isLoading: isVolunteerLoading,
+    refetch: refetchVolunteer,
   } = usePaginatedResource(fetchMessagesPage, {
     initialLimit: 20,
     filters: volunteerFilters,
     enabled: activeCategoryTab === "servicios",
   });
 
-  // KPIs globales desde /donations/stats
+  // KPIs globales desde /donations/stats y conteo real de voluntariado
   const [stats, setStats] = useState({
     total: 0,
     total_monto: 0,
@@ -177,7 +191,10 @@ const DonationsDashboardPage = ({
 
   const loadStats = useCallback(async () => {
     try {
-      const res = await fetchDonationsStats();
+      const [res, volStatsRes] = await Promise.all([
+        fetchDonationsStats(),
+        fetchMessagesStats({ asunto_contains: "[VOLUNTARIADO]" }).catch(() => null),
+      ]);
       const s = res?.data || res || {};
       setStats({
         total: Number(s.total || 0),
@@ -186,6 +203,10 @@ const DonationsDashboardPage = ({
         por_tipo: s.por_tipo || {},
         por_estado: s.por_estado || {},
       });
+      const vs = volStatsRes?.data || volStatsRes || {};
+      if (typeof vs.total === "number") {
+        setVolunteerStatsTotal(vs.total);
+      }
     } catch {
       // fallback
     }
@@ -195,18 +216,19 @@ const DonationsDashboardPage = ({
     loadStats();
   }, [loadStats]);
 
-  // Transformación de registros de voluntariado
+  // Transformación de registros REALES de voluntariado (sin datos mock)
   const volunteerServicesList = useMemo(() => {
-    const rawList =
-      Array.isArray(paginatedVolunteer) && paginatedVolunteer.length > 0
-        ? paginatedVolunteer
-        : fallbackMessages.filter((m) =>
-            String(m.asunto || "")
-              .toUpperCase()
-              .includes("[VOLUNTARIADO]"),
-          );
+    const sourceList = Array.isArray(paginatedVolunteer)
+      ? paginatedVolunteer
+      : fallbackMessages;
 
-    const dbVolunteerEntries = rawList.map((m) => {
+    const realVolunteerEntries = sourceList.filter((m) =>
+      String(m.asunto || "")
+        .toUpperCase()
+        .includes("[VOLUNTARIADO]"),
+    );
+
+    return realVolunteerEntries.map((m) => {
       const donor = m.donante || m.donor || {};
       const name =
         donor.nombre_razon_social ||
@@ -224,12 +246,20 @@ const DonationsDashboardPage = ({
       const modPart = parts.find((p) =>
         p.toLowerCase().startsWith("modalidad:"),
       );
+      const detallePart = parts.find((p) =>
+        p.toLowerCase().startsWith("detalle:"),
+      );
       const availabilityText = dispPart
         ? dispPart.replace(/^disponibilidad:\s*/i, "")
         : "Por coordinar";
       const modalityText = modPart
         ? modPart.replace(/^modalidad:\s*/i, "")
         : "";
+      const detalleText = detallePart
+        ? detallePart.replace(/^detalle:\s*/i, "")
+        : "";
+
+      const rawStatus = String(m.estado_envio || "PENDIENTE").toUpperCase();
 
       return {
         id: m.id,
@@ -237,18 +267,29 @@ const DonationsDashboardPage = ({
         iniciales: getInitials(name),
         profesional: name,
         correo: donor.correo || "",
+        celular: donor.celular || "",
+        ciudad: donor.ciudad || "",
         especialidad: cleanSubject || "Voluntariado General",
+        detalle: detalleText,
         disponibilidad: modalityText
           ? `${availabilityText} (${modalityText})`
           : availabilityText,
         fecha: formatDate(m.fecha_envio || m.createdAt),
-        estado: m.estado_envio === "ENVIADO" ? "activo" : "pendiente",
+        estado_envio: rawStatus,
+        estado:
+          rawStatus === "ENVIADO"
+            ? "activo"
+            : rawStatus === "FALLIDO"
+              ? "neutral"
+              : "pendiente",
         estadoLabel:
-          m.estado_envio === "ENVIADO" ? "Contactado" : "Por asignar",
+          rawStatus === "ENVIADO"
+            ? "Contactado / Activo"
+            : rawStatus === "FALLIDO"
+              ? "No concretado / Cancelado"
+              : "Por asignar / Pendiente",
       };
     });
-
-    return [...dbVolunteerEntries, ...INITIAL_SERVICES_OFFERED];
   }, [paginatedVolunteer, fallbackMessages]);
 
   // Selección de listas a mostrar según pestaña activa
@@ -317,6 +358,19 @@ const DonationsDashboardPage = ({
     loadStats();
   };
 
+  const handleVolunteerStatusUpdate = async (messageId, nextStatus) => {
+    setUpdatingVolunteerId(messageId);
+    try {
+      await updateMessageDeliveryStatus(messageId, nextStatus);
+      await refetchVolunteer();
+      loadStats();
+    } catch (err) {
+      alert(err?.message || "No se pudo actualizar el estado del voluntariado.");
+    } finally {
+      setUpdatingVolunteerId(null);
+    }
+  };
+
   const handleDelete = async (donationId) => {
     if (window.confirm("¿Eliminar esta donación?")) {
       await onDeleteDonation?.(donationId);
@@ -374,7 +428,7 @@ const DonationsDashboardPage = ({
         counts={{
           monetarias: monetaryBadgeCount,
           especie: inKindBadgeCount,
-          servicios: volunteerServicesList.length,
+          servicios: volunteerTotal || volunteerStatsTotal || volunteerServicesList.length,
         }}
       />
 
@@ -862,9 +916,39 @@ const DonationsDashboardPage = ({
                 Servicios Profesionales y Voluntariado Ofrecido
               </h2>
               <p className="asisco-donors-card__subtitle">
-                {volunteerServicesList.length} profesionales vinculados a los
-                programas de apoyo integral
+                {volunteerTotal || volunteerServicesList.length} postulaciones
+                reales de voluntariado registradas en el sistema
               </p>
+            </div>
+
+            <div className="asisco-donors-card__controls">
+              <SearchInput
+                value={search}
+                onChange={setSearch}
+                placeholder="Buscar voluntario, área o correo..."
+              />
+
+              <div className="asisco-donors-card__select-wrap">
+                <select
+                  aria-label="Filtrar voluntariado por estado"
+                  className="asisco-donors-card__select"
+                  value={volunteerStatusFilter}
+                  onChange={(e) => setVolunteerStatusFilter(e.target.value)}
+                >
+                  <option value="todos">Todos los estados</option>
+                  {VOLUNTEER_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <span
+                  className="asisco-donors-card__select-icon"
+                  aria-hidden="true"
+                >
+                  <ChevronDownIcon size={14} />
+                </span>
+              </div>
             </div>
           </div>
 
@@ -879,7 +963,7 @@ const DonationsDashboardPage = ({
                 <tr>
                   <th>PROFESIONAL / VOLUNTARIO</th>
                   <th>ESPECIALIDAD / PROGRAMA</th>
-                  <th>TIEMPO DONADO</th>
+                  <th>DISPONIBILIDAD</th>
                   <th>FECHA</th>
                   <th>ESTADO</th>
                   <th>ACCIÓN</th>
@@ -890,6 +974,13 @@ const DonationsDashboardPage = ({
                   <tr>
                     <td colSpan={6} className="asisco-donors-table__empty">
                       Consultando postulaciones de voluntariado...
+                    </td>
+                  </tr>
+                ) : volunteerServicesList.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="asisco-donors-table__empty">
+                      No hay postulaciones de voluntariado registradas que
+                      coincidan con los filtros actuales.
                     </td>
                   </tr>
                 ) : (
@@ -906,11 +997,29 @@ const DonationsDashboardPage = ({
                             </span>
                             <span className="asisco-donors-table__email">
                               {srv.correo}
+                              {srv.celular ? ` · ${srv.celular}` : ""}
+                              {srv.ciudad ? ` (${srv.ciudad})` : ""}
                             </span>
                           </div>
                         </div>
                       </th>
-                      <td>{srv.especialidad}</td>
+                      <td>
+                        <div>
+                          <strong>{srv.especialidad}</strong>
+                          {srv.detalle && (
+                            <div
+                              style={{
+                                fontSize: "0.78rem",
+                                color: "#64748b",
+                                marginTop: "2px",
+                                maxWidth: "280px",
+                              }}
+                            >
+                              {srv.detalle}
+                            </div>
+                          )}
+                        </div>
+                      </td>
                       <td>
                         <span className="asisco-donors-table__amount">
                           {srv.disponibilidad}
@@ -918,14 +1027,38 @@ const DonationsDashboardPage = ({
                       </td>
                       <td className="asisco-donors-table__date">{srv.fecha}</td>
                       <td>
-                        <Badge variant={srv.estado} showDot>
-                          {srv.estadoLabel}
-                        </Badge>
+                        <div className="asisco-donors-card__select-wrap">
+                          <select
+                            aria-label={`Estado de voluntariado para ${srv.profesional}`}
+                            className="asisco-donors-card__select"
+                            value={srv.estado_envio || "PENDIENTE"}
+                            disabled={updatingVolunteerId === srv.id}
+                            onChange={(e) =>
+                              handleVolunteerStatusUpdate(
+                                srv.id,
+                                e.target.value,
+                              )
+                            }
+                          >
+                            {VOLUNTEER_STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                          <span
+                            className="asisco-donors-card__select-icon"
+                            aria-hidden="true"
+                          >
+                            <ChevronDownIcon size={14} />
+                          </span>
+                        </div>
                       </td>
                       <td>
                         <Button
                           variant="subtle"
                           size="sm"
+                          icon={<ChatBubbleIcon size={14} />}
                           onClick={() =>
                             onOpenContactModal?.({
                               id: srv.donante_id,

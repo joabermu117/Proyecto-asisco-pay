@@ -99,6 +99,18 @@ export async function registerDonor(data) {
 }
 
 /**
+ * Creación rápida de cuenta ("Ingreso rápido") usando únicamente los datos ya ingresados en la donación.
+ * POST /api/auth/quick-register
+ * @param {Object} data
+ */
+export async function quickRegisterDonor(data) {
+  return authApiRequest('/auth/quick-register', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/**
  * Inicia sesión con credenciales contra ms-security.
  * POST /api/auth/login
  * @param {{ email: string, password: string }} credentials
@@ -169,6 +181,7 @@ export async function updateMySponsorship(id, data, token) {
 export default {
   lookupDonor,
   registerDonor,
+  quickRegisterDonor,
   login,
   getProfile,
   cambiarContrasena,

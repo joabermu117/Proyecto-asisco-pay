@@ -21,6 +21,7 @@ const DonationSection = () => {
     isCustomAmount,
     customAmountValue,
     wantsCertificate,
+    autoPay,
     formattedDisplayAmount,
     amountError,
     handleSelectType,
@@ -30,6 +31,7 @@ const DonationSection = () => {
     handleCustomAmountChange,
     handleCustomAmountBlur,
     handleToggleCertificate,
+    handleToggleAutoPay,
     validateStep,
   } = useDonationForm();
 
@@ -69,6 +71,7 @@ const DonationSection = () => {
           isCustomAmount={isCustomAmount}
           customAmountValue={customAmountValue}
           wantsCertificate={wantsCertificate}
+          autoPay={autoPay}
           formattedDisplayAmount={formattedDisplayAmount}
           amountError={amountError}
           onSelectType={handleTabSelect}
@@ -78,6 +81,7 @@ const DonationSection = () => {
           onCustomAmountChange={handleCustomAmountChange}
           onCustomAmountBlur={handleCustomAmountBlur}
           onToggleCertificate={handleToggleCertificate}
+          onToggleAutoPay={handleToggleAutoPay}
           onDonate={handleDonate}
           isSubmitting={isRedirecting}
         />

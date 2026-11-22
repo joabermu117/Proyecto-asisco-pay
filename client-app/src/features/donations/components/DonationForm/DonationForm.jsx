@@ -34,6 +34,7 @@ const DonationForm = ({
   isCustomAmount,
   customAmountValue,
   wantsCertificate,
+  autoPay = false,
   formattedDisplayAmount,
   amountError,
   onSelectType,
@@ -43,6 +44,7 @@ const DonationForm = ({
   onCustomAmountChange,
   onCustomAmountBlur,
   onToggleCertificate,
+  onToggleAutoPay,
   onDonate,
   isSubmitting = false,
 }) => {
@@ -115,6 +117,36 @@ const DonationForm = ({
                 </button>
               );
             })}
+          </div>
+
+          {/* Opción secundaria y muy opcional de pago automático */}
+          <div className={styles.autoPayBox}>
+            <div className={styles.autoPayRow}>
+              <div className={styles.autoPayLabelGroup}>
+                <span className={styles.autoPayLabel}>
+                  Pago automático{' '}
+                  <span className={styles.autoPayOptionalTag}>(opcional)</span>
+                </span>
+                <p className={styles.autoPayHint}>
+                  {autoPay
+                    ? 'Se realizará el aporte automáticamente según tu frecuencia. Podrás desactivarlo en cualquier momento desde tu perfil.'
+                    : 'Por defecto solo te enviaremos un correo recordatorio cuando se acerque tu próximo aporte (sin cobros automáticos).'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(autoPay)}
+                aria-label="Activar pago automático opcional"
+                id={`${idPrefix}-autopay-toggle`}
+                className={`${styles.autoPaySwitch} ${
+                  autoPay ? styles.autoPaySwitchOn : ''
+                }`}
+                onClick={onToggleAutoPay}
+              >
+                <span className={styles.autoPayThumb} />
+              </button>
+            </div>
           </div>
         </div>
       )}

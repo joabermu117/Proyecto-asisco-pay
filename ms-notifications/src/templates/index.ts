@@ -9,6 +9,7 @@ import { ImpactReportEmail } from './emails/ImpactReportEmail.js';
 import { PedagogicalAssessmentEmail } from './emails/PedagogicalAssessmentEmail.js';
 import { StudentAchievementEmail } from './emails/StudentAchievementEmail.js';
 import { SupportAlertEmail } from './emails/SupportAlertEmail.js';
+import { SponsorshipReminderEmail } from './emails/SponsorshipReminderEmail.js';
 
 export async function renderEmailTemplate(
   template: EmailTemplateType,
@@ -57,6 +58,17 @@ export async function renderEmailTemplate(
         initiativeTitle: context.initiativeTitle,
         coverImageUrl: context.coverImageUrl,
         reportUrl: context.reportUrl,
+      });
+      break;
+
+    case 'SPONSORSHIP_REMINDER':
+      element = React.createElement(SponsorshipReminderEmail, {
+        donorName: context.donorName,
+        amount: context.amount,
+        frequency: context.frequency,
+        billingDay: context.billingDay,
+        portalUrl: context.portalUrl,
+        manageUrl: context.manageUrl,
       });
       break;
 

@@ -72,7 +72,7 @@ function loadSavedDonationSnapshot() {
  *   incluso antes de desplegar públicamente el webhook (/api/webhooks/wompi).
  */
 const GraciasPage = () => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, quickRegister } = useAuth();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { urlReference, wompiTransactionId } = parseGatewayParams(searchParams);
@@ -308,15 +308,81 @@ const GraciasPage = () => {
     fetchedRecord?.hasSecurityAccount || stateData?.hasSecurityAccount
   );
 
-  // Activar modal si el donante no tiene sesión activa y es recurrente o donante frecuente
+  const [showQuickForm, setShowQuickForm] = useState(false);
+  const [quickPassword, setQuickPassword] = useState('');
+  const [quickConfirmPassword, setQuickConfirmPassword] = useState('');
+  const [quickRegisterLoading, setQuickRegisterLoading] = useState(false);
+  const [quickRegisterError, setQuickRegisterError] = useState('');
+  const [quickRegisterResult, setQuickRegisterResult] = useState(null);
+
+  const canQuickRegister = Boolean(
+    !hasSecurityAccount &&
+      email &&
+      email !== 'correo@asisco.org' &&
+      docNumber &&
+      String(docNumber).trim().length >= 4 &&
+      fullName &&
+      fullName !== 'Donante ASISCO'
+  );
+
+  // Activar modal si el donante no tiene sesión activa y completó una donación (o es recurrente / frecuente)
   useEffect(() => {
-    if (!isAuthenticated && (isReturning || isRecurring)) {
+    if (
+      !isAuthenticated &&
+      !isDeclined &&
+      (isApproved || isReturning || isRecurring) &&
+      email &&
+      email !== 'correo@asisco.org'
+    ) {
       setShowReturningModal(true);
     }
-  }, [isAuthenticated, isReturning, isRecurring]);
+  }, [isAuthenticated, isDeclined, isApproved, isReturning, isRecurring, email]);
 
-  // Estado para la pregunta interactiva de aporte periódico / recordatorio
-  const [selectedOption, setSelectedOption] = useState('AUTO'); // 'AUTO' | 'REMINDER'
+  const handleQuickRegisterSubmit = async (e) => {
+    e.preventDefault();
+    if (!canQuickRegister || quickRegisterLoading) return;
+    setQuickRegisterError('');
+
+    const passwordRegex =
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]).{8,}$/;
+    if (!passwordRegex.test(quickPassword)) {
+      setQuickRegisterError(
+        'La contraseña debe tener mínimo 8 caracteres, una mayúscula, una minúscula, un número y un carácter especial.'
+      );
+      return;
+    }
+    if (quickPassword !== quickConfirmPassword) {
+      setQuickRegisterError('Las contraseñas no coinciden.');
+      return;
+    }
+
+    setQuickRegisterLoading(true);
+    try {
+      const result = await quickRegister({
+        nombre: fullName,
+        email,
+        password: quickPassword,
+        tipo_documento: docType || 'CC',
+        numero_documento: String(docNumber).trim(),
+        tipo_persona: docType === 'NIT' ? 'JURIDICA' : 'NATURAL',
+        celular: phone || undefined,
+        ciudad: city || undefined,
+      });
+      setQuickRegisterResult(result);
+      setQuickPassword('');
+      setQuickConfirmPassword('');
+    } catch (err) {
+      setQuickRegisterError(
+        err?.message ||
+          'No pudimos crear tu cuenta rápida. Si ya estás registrado, usa "Iniciar sesión".'
+      );
+    } finally {
+      setQuickRegisterLoading(false);
+    }
+  };
+
+  // Estado para la pregunta interactiva de aporte periódico / recordatorio (por defecto: solo recordatorio)
+  const [selectedOption, setSelectedOption] = useState('REMINDER'); // 'REMINDER' | 'AUTO'
   const [selectedFrequency, setSelectedFrequency] = useState(
     isAnnualPadrino ? 'ANUAL' : 'MENSUAL'
   );
@@ -432,8 +498,8 @@ const GraciasPage = () => {
 
   return (
     <main className={styles.page}>
-      {/* Modal / Popup Proactivo para Donantes Recurrentes o Plan Padrino */}
-      {showReturningModal && !isAuthenticated && (
+      {/* Modal / Popup Proactivo para Donantes no autenticados (Iniciar sesión, Registrarse o Ingreso rápido) */}
+      {showReturningModal && (!isAuthenticated || Boolean(quickRegisterResult)) && (
         <div
           className={styles.modalOverlay}
           role="dialog"
@@ -444,47 +510,197 @@ const GraciasPage = () => {
             <div className={styles.modalBadge} aria-hidden="true">
               <HeartIcon size={26} strokeWidth={2.2} />
             </div>
-            <h2 id="returning-donor-title" className={styles.modalTitle}>
-              {hasSecurityAccount
-                ? `¡Qué alegría tenerte de nuevo, ${firstName}!`
-                : `¡Activa tu cuenta de Donante ASISCO, ${firstName}!`}
-            </h2>
-            <p className={styles.modalText}>
-              {hasSecurityAccount
-                ? 'Detectamos que ya tienes una cuenta en ASISCO. Inicia sesión para vincular esta donación a tu historial y consultar tus certificados tributarios.'
-                : isRecurring
-                ? 'Como suscriptor del Plan Padrino, activa tu cuenta con contraseña para autogestionar tu suscripción, consultar tus recibos y descargar certificados oficiales.'
-                : 'Detectamos que eres un donante frecuente en ASISCO. Activa tu cuenta en segundos para consultar tu historial y acceder a tus certificados tributarios.'}
-            </p>
 
-            <div className={styles.modalActions}>
-              {hasSecurityAccount ? (
-                <Link
-                  to={`/iniciar-sesion?email=${encodeURIComponent(email)}`}
-                  className={styles.modalPrimaryBtn}
-                >
-                  Iniciar sesión en mi cuenta
-                </Link>
-              ) : (
-                <Link
-                  to={`/iniciar-sesion?mode=activate&doc=${encodeURIComponent(
-                    docNumber
-                  )}&docType=${encodeURIComponent(docType)}&email=${encodeURIComponent(
-                    email
-                  )}&ref=${encodeURIComponent(activeReference)}`}
-                  className={styles.modalPrimaryBtn}
-                >
-                  Activar mi cuenta de donante
-                </Link>
-              )}
-              <button
-                type="button"
-                className={styles.modalSecondaryBtn}
-                onClick={() => setShowReturningModal(false)}
-              >
-                Continuar con mi donación
-              </button>
-            </div>
+            {quickRegisterResult ? (
+              <>
+                <h2 id="returning-donor-title" className={styles.modalTitle}>
+                  ¡Listo, {firstName}! Tu cuenta fue creada
+                </h2>
+                <p className={styles.modalText}>
+                  Creamos tu perfil de donante automáticamente con los datos de tu donación y la
+                  contraseña que elegiste. Ya iniciaste sesión.
+                </p>
+
+                <div className={styles.quickSummaryBox}>
+                  <div>
+                    <strong>Correo de acceso:</strong> {email}
+                  </div>
+                  <div>
+                    <strong>Documento:</strong> {docType} {docNumber}
+                  </div>
+                </div>
+
+                <div className={styles.modalActions}>
+                  <Link
+                    to="/mi-cuenta"
+                    className={styles.modalPrimaryBtn}
+                    style={{ textDecoration: 'none', textAlign: 'center' }}
+                  >
+                    Ir a mi cuenta
+                  </Link>
+                  <button
+                    type="button"
+                    className={styles.modalSecondaryBtn}
+                    onClick={() => setShowReturningModal(false)}
+                  >
+                    Ver mi comprobante
+                  </button>
+                </div>
+              </>
+            ) : showQuickForm && canQuickRegister ? (
+              <>
+                <h2 id="returning-donor-title" className={styles.modalTitle}>
+                  Ingreso rápido
+                </h2>
+                <p className={styles.modalText}>
+                  Usaremos los datos de tu donación. Solo elige una contraseña para crear tu cuenta
+                  al instante:
+                </p>
+
+                <div className={styles.quickSummaryBox}>
+                  <div>
+                    <strong>{fullName}</strong> · {docType} {docNumber}
+                  </div>
+                  <div>{email}</div>
+                </div>
+
+                <form onSubmit={handleQuickRegisterSubmit} className={styles.quickForm} noValidate>
+                  <div className={styles.quickField}>
+                    <label htmlFor="quick-password" className={styles.quickLabel}>
+                      Crea tu contraseña
+                    </label>
+                    <input
+                      id="quick-password"
+                      type="password"
+                      className={styles.quickInput}
+                      value={quickPassword}
+                      onChange={(e) => setQuickPassword(e.target.value)}
+                      placeholder="Mín. 8 caracteres, mayúscula, número y símbolo"
+                      autoComplete="new-password"
+                      disabled={quickRegisterLoading}
+                      required
+                    />
+                  </div>
+
+                  <div className={styles.quickField}>
+                    <label htmlFor="quick-password-confirm" className={styles.quickLabel}>
+                      Confirma tu contraseña
+                    </label>
+                    <input
+                      id="quick-password-confirm"
+                      type="password"
+                      className={styles.quickInput}
+                      value={quickConfirmPassword}
+                      onChange={(e) => setQuickConfirmPassword(e.target.value)}
+                      placeholder="Repite tu contraseña"
+                      autoComplete="new-password"
+                      disabled={quickRegisterLoading}
+                      required
+                    />
+                  </div>
+
+                  {quickRegisterError && (
+                    <p className={styles.quickErrorText} role="alert">
+                      {quickRegisterError}
+                    </p>
+                  )}
+
+                  <div className={styles.modalActions}>
+                    <button
+                      type="submit"
+                      id="btn-quick-register-submit"
+                      className={styles.modalQuickBtn}
+                      disabled={quickRegisterLoading}
+                    >
+                      {quickRegisterLoading
+                        ? 'Creando tu perfil...'
+                        : 'Crear cuenta e ingresar'}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.modalSecondaryBtn}
+                      disabled={quickRegisterLoading}
+                      onClick={() => {
+                        setShowQuickForm(false);
+                        setQuickRegisterError('');
+                      }}
+                    >
+                      Volver a las opciones
+                    </button>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <>
+                <h2 id="returning-donor-title" className={styles.modalTitle}>
+                  {hasSecurityAccount
+                    ? `¡Qué alegría tenerte de nuevo, ${firstName}!`
+                    : `¡Crea o accede a tu cuenta ASISCO, ${firstName}!`}
+                </h2>
+                <p className={styles.modalText}>
+                  {hasSecurityAccount
+                    ? 'Detectamos que ya tienes una cuenta en ASISCO. Inicia sesión para vincular esta donación a tu historial y consultar tus certificados tributarios.'
+                    : 'Guarda tu historial de donaciones, descarga tus certificados tributarios y gestiona tu Plan Padrino sin volver a llenar tus datos.'}
+                </p>
+
+                {canQuickRegister && (
+                  <div className={styles.quickSummaryBox}>
+                    <div>
+                      <strong>{fullName}</strong> · {docType} {docNumber}
+                    </div>
+                    <div>{email}</div>
+                  </div>
+                )}
+
+                <div className={styles.modalActions}>
+                  {canQuickRegister && (
+                    <button
+                      type="button"
+                      id="btn-quick-register"
+                      className={styles.modalQuickBtn}
+                      onClick={() => {
+                        setQuickRegisterError('');
+                        setShowQuickForm(true);
+                      }}
+                    >
+                      ⚡ Ingreso rápido (solo crea tu contraseña)
+                    </button>
+                  )}
+
+                  <Link
+                    to={`/iniciar-sesion?email=${encodeURIComponent(email)}`}
+                    className={
+                      hasSecurityAccount ? styles.modalPrimaryBtn : styles.modalOutlineBtn
+                    }
+                    style={{ textDecoration: 'none', textAlign: 'center' }}
+                  >
+                    Iniciar sesión
+                  </Link>
+
+                  {!hasSecurityAccount && (
+                    <Link
+                      to={`/iniciar-sesion?mode=activate&doc=${encodeURIComponent(
+                        docNumber
+                      )}&docType=${encodeURIComponent(docType)}&email=${encodeURIComponent(
+                        email
+                      )}&ref=${encodeURIComponent(activeReference)}`}
+                      className={styles.modalOutlineBtn}
+                      style={{ textDecoration: 'none', textAlign: 'center' }}
+                    >
+                      Registrarse (formulario completo)
+                    </Link>
+                  )}
+
+                  <button
+                    type="button"
+                    className={styles.modalSecondaryBtn}
+                    onClick={() => setShowReturningModal(false)}
+                  >
+                    Continuar sin cuenta
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -555,27 +771,6 @@ const GraciasPage = () => {
                   <div className={styles.preferenceOptions}>
                     <button
                       type="button"
-                      onClick={() => setSelectedOption('AUTO')}
-                      className={`${styles.preferenceOptionBtn} ${
-                        selectedOption === 'AUTO' ? styles.preferenceOptionActive : ''
-                      }`}
-                    >
-                      <div className={styles.preferenceRadioCircle}>
-                        {selectedOption === 'AUTO' && <div className={styles.preferenceRadioInner} />}
-                      </div>
-                      <div className={styles.preferenceOptionContent}>
-                        <div className={styles.preferenceOptionHeader}>
-                          <span className={styles.preferenceOptionLabel}>Pagar automáticamente periódicamente</span>
-                          <span className={styles.preferenceTag}>Débito automático</span>
-                        </div>
-                        <p className={styles.preferenceOptionDesc}>
-                          Deseo que mi donación se debite de manera automática según la periodicidad elegida.
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
                       onClick={() => setSelectedOption('REMINDER')}
                       className={`${styles.preferenceOptionBtn} ${
                         selectedOption === 'REMINDER' ? styles.preferenceOptionActive : ''
@@ -586,11 +781,32 @@ const GraciasPage = () => {
                       </div>
                       <div className={styles.preferenceOptionContent}>
                         <div className={styles.preferenceOptionHeader}>
-                          <span className={styles.preferenceOptionLabel}>Notificarme el recordatorio</span>
-                          <span className={styles.preferenceTag}>Sin cobro automático</span>
+                          <span className={styles.preferenceOptionLabel}>Recibir solo un recordatorio por correo</span>
+                          <span className={styles.preferenceTag}>Recomendado · Sin cobro automático</span>
                         </div>
                         <p className={styles.preferenceOptionDesc}>
-                          Prefiero que me envíen un recordatorio a mi correo para yo realizar la donación manualmente.
+                          Te avisaremos por correo cuando se acerque la fecha de tu aporte para que dones cuando desees.
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOption('AUTO')}
+                      className={`${styles.preferenceOptionBtn} ${
+                        selectedOption === 'AUTO' ? styles.preferenceOptionActive : ''
+                      }`}
+                    >
+                      <div className={styles.preferenceRadioCircle}>
+                        {selectedOption === 'AUTO' && <div className={styles.preferenceRadioInner} />}
+                      </div>
+                      <div className={styles.preferenceOptionContent}>
+                        <div className={styles.preferenceOptionHeader}>
+                          <span className={styles.preferenceOptionLabel}>Activar pago automático (Opcional)</span>
+                          <span className={styles.preferenceTag}>Opcional</span>
+                        </div>
+                        <p className={styles.preferenceOptionDesc}>
+                          Si lo prefieres, autoriza el cobro automático según la periodicidad elegida. Puedes desactivarlo cuando quieras desde tu perfil.
                         </p>
                       </div>
                     </button>

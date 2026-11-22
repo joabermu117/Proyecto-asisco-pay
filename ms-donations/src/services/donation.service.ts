@@ -525,6 +525,7 @@ export class DonationService {
     monto: number;
     tipo?: 'MONETARIA' | 'RECURRENTE_PADRINO' | undefined;
     frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
+    pago_automatico?: boolean | undefined;
     requiere_certificado?: boolean | undefined;
     redirectUrl?: string | undefined;
   }): {
@@ -532,6 +533,7 @@ export class DonationService {
     reference: string;
     tipo: 'MONETARIA' | 'RECURRENTE_PADRINO';
     frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
+    pago_automatico?: boolean | undefined;
     monto: number;
     requiere_certificado: boolean;
   } {
@@ -549,16 +551,26 @@ export class DonationService {
           ? 'ANUAL'
           : 'MENSUAL'
         : undefined;
+    const pagoAutomatico =
+      tipo === 'RECURRENTE_PADRINO' ? Boolean(params.pago_automatico) : false;
 
     const prefix =
       tipo === 'RECURRENTE_PADRINO'
         ? frecuencia === 'ANUAL'
-          ? requiereCertificado
-            ? 'PADAC'
-            : 'PADA'
-          : requiereCertificado
-          ? 'PADC'
-          : 'PAD'
+          ? pagoAutomatico
+            ? requiereCertificado
+              ? 'PADAAUC'
+              : 'PADAAU'
+            : requiereCertificado
+              ? 'PADAC'
+              : 'PADA'
+          : pagoAutomatico
+            ? requiereCertificado
+              ? 'PADAUC'
+              : 'PADAU'
+            : requiereCertificado
+              ? 'PADC'
+              : 'PAD'
         : requiereCertificado
         ? 'MONC'
         : 'MON';
@@ -574,7 +586,7 @@ export class DonationService {
       checkout,
       reference,
       tipo,
-      ...(frecuencia ? { frecuencia } : {}),
+      ...(frecuencia ? { frecuencia, pago_automatico: pagoAutomatico } : {}),
       monto,
       requiere_certificado: requiereCertificado,
     };
@@ -781,6 +793,9 @@ export class DonationService {
                 estado: EstadoSuscripcion.ACTIVA,
                 token_metodo_pago: encodeSponsorshipTokenMetadata({
                   frecuencia: meta.frecuencia,
+                  pagoAutomatico: Boolean(
+                    'pagoAutomatico' in meta ? meta.pagoAutomatico : false
+                  ),
                   paymentToken:
                     rawPaymentSourceId !== undefined && rawPaymentSourceId !== null
                       ? String(rawPaymentSourceId)

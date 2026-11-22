@@ -41,15 +41,9 @@ export interface MessageStats {
 export class ContributorMessageService {
   constructor(private readonly db: PrismaClient = prisma) {}
 
-  /**
-   * Lists contributor communication log messages with optional filters.
-   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
-   */
-  public async getAllMessages(
-    filter?: ContributorMessageFilterDTO,
-    pagination?: ParsedPagination
-  ): Promise<{ data: ContributorMessageWithRelations[]; total: number } | ContributorMessageWithRelations[]> {
+  private buildWhereClause(filter?: ContributorMessageFilterDTO): Prisma.ContributorMessageWhereInput {
     const where: Prisma.ContributorMessageWhereInput = {};
+    const andConditions: Prisma.ContributorMessageWhereInput[] = [];
 
     if (filter?.donante_id) {
       where.donante_id = filter.donante_id;
@@ -63,6 +57,40 @@ export class ContributorMessageService {
     if (filter?.estado_envio) {
       where.estado_envio = filter.estado_envio;
     }
+    if (filter?.asunto_contains) {
+      andConditions.push({
+        asunto: { contains: filter.asunto_contains, mode: 'insensitive' },
+      });
+    }
+    if (filter?.search) {
+      const q = filter.search;
+      andConditions.push({
+        OR: [
+          { asunto: { contains: q, mode: 'insensitive' } },
+          { cuerpo: { contains: q, mode: 'insensitive' } },
+          { donante: { nombre_razon_social: { contains: q, mode: 'insensitive' } } },
+          { donante: { correo: { contains: q, mode: 'insensitive' } } },
+          { donante: { numero_documento: { contains: q, mode: 'insensitive' } } },
+        ],
+      });
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
+    }
+
+    return where;
+  }
+
+  /**
+   * Lists contributor communication log messages with optional filters.
+   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
+   */
+  public async getAllMessages(
+    filter?: ContributorMessageFilterDTO,
+    pagination?: ParsedPagination
+  ): Promise<{ data: ContributorMessageWithRelations[]; total: number } | ContributorMessageWithRelations[]> {
+    const where = this.buildWhereClause(filter);
 
     if (pagination?.isPaginated) {
       const [data, total] = await Promise.all([
@@ -95,20 +123,7 @@ export class ContributorMessageService {
    * Aggregates contributor communication counts by delivery status and channel.
    */
   public async getMessagesStats(filter?: ContributorMessageFilterDTO): Promise<MessageStats> {
-    const where: Prisma.ContributorMessageWhereInput = {};
-
-    if (filter?.donante_id) {
-      where.donante_id = filter.donante_id;
-    }
-    if (filter?.donacion_id) {
-      where.donacion_id = filter.donacion_id;
-    }
-    if (filter?.tipo_canal) {
-      where.tipo_canal = filter.tipo_canal;
-    }
-    if (filter?.estado_envio) {
-      where.estado_envio = filter.estado_envio;
-    }
+    const where = this.buildWhereClause(filter);
 
     const [total, estadoGroup, canalGroup] = await Promise.all([
       this.db.contributorMessage.count({ where }),

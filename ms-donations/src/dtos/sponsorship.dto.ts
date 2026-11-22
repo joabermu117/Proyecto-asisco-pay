@@ -15,6 +15,7 @@ export interface CreateSponsorshipDTO {
   cuota_mensual: number;
   dia_cobro: number;
   frecuencia?: SponsorshipFrequency | undefined;
+  pago_automatico?: boolean | undefined;
   token_metodo_pago?: string | null | undefined;
   habeas_data: boolean;
 }
@@ -31,6 +32,7 @@ export interface SponsorshipResult {
     fecha_inicio: Date | string;
     fecha_fin?: Date | string | null | undefined;
     frecuencia?: SponsorshipFrequency | undefined;
+    pago_automatico?: boolean | undefined;
   } | undefined;
   donor?: {
     id: string;
@@ -130,6 +132,10 @@ export function validateCreateSponsorshipDTO(input: unknown): ValidationResult<C
     }
   }
 
+  // 4c. pago_automatico (optional boolean, defaults to false — reminder only)
+  const pagoAutomatico =
+    typeof data['pago_automatico'] === 'boolean' ? data['pago_automatico'] : undefined;
+
   // 5. habeas_data (Statutory compliance: Colombian Law 1581 of 2012)
   if (data['habeas_data'] === false) {
     details.push({
@@ -151,6 +157,7 @@ export function validateCreateSponsorshipDTO(input: unknown): ValidationResult<C
     cuota_mensual: cuota as number,
     dia_cobro: diaCobro as number,
     ...(frecuencia ? { frecuencia } : {}),
+    ...(pagoAutomatico !== undefined ? { pago_automatico: pagoAutomatico } : {}),
     token_metodo_pago: tokenSanitized,
     habeas_data: true,
   };

@@ -111,6 +111,81 @@
   color: var(--color-white);
 }
 
+/* ---- Toggle discreto y opcional de pago automático (Plan Padrino) ---- */
+.autoPayBox {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(27, 109, 57, 0.22);
+}
+
+.autoPayRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.autoPayLabelGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.autoPayLabel {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-medium);
+}
+
+.autoPayOptionalTag {
+  font-weight: 500;
+  color: var(--color-text-muted);
+  font-size: 0.76rem;
+}
+
+.autoPayHint {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.autoPaySwitch {
+  position: relative;
+  flex-shrink: 0;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background-color: #e2e8f0;
+  padding: 2px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.autoPaySwitchOn {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.autoPayThumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transform: translateX(0);
+  transition: transform 0.2s ease;
+}
+
+.autoPaySwitchOn .autoPayThumb {
+  transform: translateX(16px);
+}
+
 /* ---- Botones de monto ---- */
 .amountGrid {
   display: grid;

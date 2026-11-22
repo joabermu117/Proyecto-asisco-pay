@@ -172,23 +172,37 @@ export class NotificationClientService {
     donorName: string;
     amount: number;
     frequency?: string | undefined;
+    billingDay?: number | undefined;
     portalUrl?: string | undefined;
+    manageUrl?: string | undefined;
     messageId?: string | undefined;
   }): Promise<NotificationResponse> {
     const freqLabel = params.frequency === 'ANUAL' ? 'Anual' : 'Mensual';
+    const frontendBaseUrl = (
+      process.env['FRONTEND_URL'] || 'http://localhost:5173'
+    ).replace(/\/+$/, '');
+    const portalUrl =
+      params.portalUrl ||
+      `${frontendBaseUrl}/donar?tipo=padrino&amount=${params.amount}&frecuencia=${
+        params.frequency === 'ANUAL' ? 'annual' : 'monthly'
+      }`;
+    const manageUrl = params.manageUrl || `${frontendBaseUrl}/mi-cuenta?tab=padrino`;
+
     return this.postNotification('/api/v1/notify/email', {
       to: params.to,
       subject: `Recordatorio de tu aporte a la Fundación ASISCO UP (${freqLabel})`,
-      template: 'CUSTOM',
+      template: 'SPONSORSHIP_REMINDER',
       recipientName: params.donorName,
       messageId: params.messageId,
       context: {
-        title: `¡Es momento de tu donación a la Fundación ASISCO UP! (${freqLabel})`,
-        body: `Hola ${params.donorName}, te recordamos que tienes programado tu aporte solidario de $${params.amount.toLocaleString('es-CO')} (${freqLabel}) para apoyar los programas sociales de la Fundación ASISCO UP. Puedes realizar tu aporte de forma segura ingresando al siguiente enlace: ${params.portalUrl || 'http://localhost:5173/donar'}`,
+        title: `¡Se aproxima tu aporte como Padrino ASISCO! (${freqLabel})`,
+        body: `Hola ${params.donorName}, te recordamos que se acerca la fecha de tu aporte solidario de $${params.amount.toLocaleString('es-CO')} (${freqLabel}) para la Fundación ASISCO UP. No realizamos cobros automáticos; puedes donar de forma segura aquí: ${portalUrl}`,
         donorName: params.donorName,
         amount: params.amount,
         frequency: freqLabel,
-        portalUrl: params.portalUrl || 'http://localhost:5173/donar',
+        billingDay: params.billingDay,
+        portalUrl,
+        manageUrl,
       },
     });
   }

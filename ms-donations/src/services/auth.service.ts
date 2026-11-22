@@ -16,6 +16,7 @@ import type {
   LookupDonorDto,
   LookupDonorResult,
   RegisterDonorDto,
+  QuickRegisterDonorDto,
   LoginDto,
   ChangePasswordDto,
   AuthSuccessPayload,
@@ -196,6 +197,20 @@ export class AuthService {
       },
       donor: savedDonor,
     };
+  }
+
+  /**
+   * Quick donor registration ("Ingreso rápido"):
+   * Creates the donor's account in ms-security using ONLY the data already collected
+   * in the donation flow plus the password chosen directly by the donor.
+   */
+  public async quickRegisterDonor(
+    dto: QuickRegisterDonorDto
+  ): Promise<AuthSuccessPayload> {
+    return this.registerDonor({
+      ...dto,
+      password: dto.password,
+    });
   }
 
   /**
@@ -432,7 +447,11 @@ export class AuthService {
       data.fecha_fin = estadoStr === 'CANCELADA' ? new Date() : null;
     }
 
-    if (dto.frecuencia !== undefined || dto.token_metodo_pago !== undefined) {
+    if (
+      dto.frecuencia !== undefined ||
+      dto.token_metodo_pago !== undefined ||
+      dto.pago_automatico !== undefined
+    ) {
       const currentMeta = decodeSponsorshipTokenMetadata(sponsorship.token_metodo_pago);
       data.token_metodo_pago = encodeSponsorshipTokenMetadata({
         frecuencia: dto.frecuencia ?? currentMeta.frecuencia,
@@ -440,6 +459,11 @@ export class AuthService {
           dto.token_metodo_pago !== undefined
             ? dto.token_metodo_pago
             : currentMeta.paymentSourceId,
+        pagoAutomatico:
+          dto.pago_automatico !== undefined
+            ? dto.pago_automatico
+            : currentMeta.pagoAutomatico,
+        existingRawToken: sponsorship.token_metodo_pago,
       });
     }
 

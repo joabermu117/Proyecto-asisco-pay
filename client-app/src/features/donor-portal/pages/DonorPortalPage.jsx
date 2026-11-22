@@ -26,6 +26,13 @@ const resolveSponsorshipFrequency = (spon) => {
   return 'MENSUAL';
 };
 
+const resolveSponsorshipAutoPay = (spon) => {
+  if (!spon) return false;
+  if (typeof spon.pago_automatico === 'boolean') return spon.pago_automatico;
+  const token = String(spon.token_metodo_pago || '').toUpperCase();
+  return token.includes('MODE:AUTO') || token.includes('AUTO:TRUE');
+};
+
 export const DonorPortalPage = () => {
   const {
     user,
@@ -276,6 +283,28 @@ export const DonorPortalPage = () => {
       setPassError(err?.message || 'Error al actualizar la contraseña');
     } finally {
       setPassLoading(false);
+    }
+  };
+
+  // Manejo de activación/desactivación opcional de pago automático
+  const handleToggleAutoPay = async (spon) => {
+    const nextAutoPay = !resolveSponsorshipAutoPay(spon);
+    setSponsorshipError('');
+    setSponsorshipSuccess('');
+    setSponsorshipActionLoading(true);
+    try {
+      await updateSponsorship(spon.id, { pago_automatico: nextAutoPay });
+      setSponsorshipSuccess(
+        nextAutoPay
+          ? 'Pago automático opcional activado para tu Plan Padrino. Puedes desactivarlo nuevamente en cualquier momento.'
+          : 'Pago automático desactivado. Ahora solo recibirás un correo recordatorio cuando se aproxime tu próximo aporte.'
+      );
+    } catch (err) {
+      setSponsorshipError(
+        err?.message || 'Error al actualizar la preferencia de pago automático.'
+      );
+    } finally {
+      setSponsorshipActionLoading(false);
     }
   };
 
@@ -642,6 +671,7 @@ export const DonorPortalPage = () => {
                   const state = (spon.estado || 'ACTIVA').toUpperCase();
                   const freq = resolveSponsorshipFrequency(spon);
                   const isAnnual = freq === 'ANUAL';
+                  const isAutoPay = resolveSponsorshipAutoPay(spon);
                   let badgeVariant = 'activo';
                   if (state === 'PAUSADA') badgeVariant = 'pendiente';
                   if (state === 'CANCELADA') badgeVariant = 'neutral';
@@ -686,7 +716,45 @@ export const DonorPortalPage = () => {
                             })}
                           </div>
                         </div>
+
+                        <div className={styles.sponsorshipField}>
+                          <div className={styles.sponsorshipFieldLabel}>Modalidad de Aporte</div>
+                          <div className={styles.sponsorshipFieldValue}>
+                            {isAutoPay
+                              ? 'Pago automático (opcional)'
+                              : 'Solo recordatorio por correo'}
+                          </div>
+                        </div>
                       </div>
+
+                      {state !== 'CANCELADA' && (
+                        <div className={styles.autoPayToggleCard}>
+                          <div className={styles.autoPayToggleInfo}>
+                            <span className={styles.autoPayToggleTitle}>
+                              Pago automático{' '}
+                              <span className={styles.autoPayOptionalBadge}>Opcional</span>
+                            </span>
+                            <p className={styles.autoPayToggleDesc}>
+                              {isAutoPay
+                                ? 'Activo: autorizaste el débito automático según tu frecuencia. Desactívalo aquí si prefieres recibir solo recordatorios por correo.'
+                                : 'Desactivado (recomendado): solo te enviaremos un correo recordatorio cuando se acerque tu fecha de aporte, sin cobros automáticos.'}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isAutoPay}
+                            aria-label="Activar o desactivar pago automático opcional"
+                            disabled={sponsorshipActionLoading}
+                            onClick={() => handleToggleAutoPay(spon)}
+                            className={`${styles.autoPaySwitch} ${
+                              isAutoPay ? styles.autoPaySwitchOn : ''
+                            }`}
+                          >
+                            <span className={styles.autoPayThumb} />
+                          </button>
+                        </div>
+                      )}
 
                       {state === 'CANCELADA' && (
                         <div className={styles.canceledNotice}>

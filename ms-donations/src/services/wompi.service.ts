@@ -20,8 +20,12 @@ export type WompiReferencePrefix =
   | 'ESP'
   | 'PAD'
   | 'PADC'
+  | 'PADAU'
+  | 'PADAUC'
   | 'PADA'
   | 'PADAC'
+  | 'PADAAU'
+  | 'PADAAUC'
   | 'DON';
 
 export interface WompiAcceptanceTokens {
@@ -61,6 +65,7 @@ export interface IWompiService {
     tipo: 'MONETARIA' | 'RECURRENTE_PADRINO';
     frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
     requiereCertificado: boolean;
+    pagoAutomatico?: boolean | undefined;
   };
   calculateAmountInCents(amountCOP: number): number;
   calculateIntegritySignature(
@@ -551,19 +556,35 @@ export class WompiService implements IWompiService {
     tipo: 'MONETARIA' | 'RECURRENTE_PADRINO';
     frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
     requiereCertificado: boolean;
+    pagoAutomatico?: boolean | undefined;
   } {
     const upper = reference.trim().toUpperCase();
     const isSponsorship = upper.startsWith('ASISCO-PAD');
     const isAnnual =
-      upper.startsWith('ASISCO-PADA-') || upper.startsWith('ASISCO-PADAC-');
+      upper.startsWith('ASISCO-PADA-') ||
+      upper.startsWith('ASISCO-PADAC-') ||
+      upper.startsWith('ASISCO-PADAAU-') ||
+      upper.startsWith('ASISCO-PADAAUC-');
+    const pagoAutomatico =
+      upper.startsWith('ASISCO-PADAU-') ||
+      upper.startsWith('ASISCO-PADAUC-') ||
+      upper.startsWith('ASISCO-PADAAU-') ||
+      upper.startsWith('ASISCO-PADAAUC-');
     const requiereCertificado =
       upper.startsWith('ASISCO-MONC-') ||
       upper.startsWith('ASISCO-PADC-') ||
-      upper.startsWith('ASISCO-PADAC-');
+      upper.startsWith('ASISCO-PADAC-') ||
+      upper.startsWith('ASISCO-PADAUC-') ||
+      upper.startsWith('ASISCO-PADAAUC-');
 
     return {
       tipo: isSponsorship ? 'RECURRENTE_PADRINO' : 'MONETARIA',
-      ...(isSponsorship ? { frecuencia: isAnnual ? 'ANUAL' : 'MENSUAL' } : {}),
+      ...(isSponsorship
+        ? {
+            frecuencia: isAnnual ? 'ANUAL' : 'MENSUAL',
+            pagoAutomatico,
+          }
+        : {}),
       requiereCertificado,
     };
   }

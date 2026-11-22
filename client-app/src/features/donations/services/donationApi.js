@@ -106,6 +106,7 @@ export async function createWompiCheckoutSession({
   monto,
   tipo = 'MONETARIA',
   frecuencia,
+  pago_automatico = false,
   requiere_certificado = true,
   redirectUrl,
 }) {
@@ -115,6 +116,7 @@ export async function createWompiCheckoutSession({
       monto: Number(monto),
       tipo,
       ...(frecuencia ? { frecuencia } : {}),
+      ...(tipo === 'RECURRENTE_PADRINO' ? { pago_automatico: Boolean(pago_automatico) } : {}),
       requiere_certificado: Boolean(requiere_certificado),
       ...(redirectUrl ? { redirectUrl } : {}),
     }),
@@ -188,6 +190,7 @@ export async function redirectToWompiCheckout({
   donationType = 'once',
   padrinoFrequency = 'monthly',
   frecuencia,
+  autoPay = false,
   wantsCertificate = true,
   donor = null,
 }) {
@@ -219,6 +222,7 @@ export async function redirectToWompiCheckout({
     monto: numericAmount,
     tipo: backendTipo,
     ...(backendFrecuencia ? { frecuencia: backendFrecuencia } : {}),
+    pago_automatico: isPadrino ? Boolean(autoPay) : false,
     requiere_certificado: Boolean(wantsCertificate),
     redirectUrl,
   });
@@ -503,6 +507,7 @@ export async function saveDonationRecurringPreference({
     cuota_mensual: Number(amount) || 50000,
     dia_cobro: diaCobro,
     frecuencia: frequency,
+    pago_automatico: preference === 'AUTO',
     token_metodo_pago: tokenMetodo,
     habeas_data: true,
   };

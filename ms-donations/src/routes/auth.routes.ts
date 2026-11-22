@@ -7,6 +7,7 @@ import { validateBody } from '../middlewares/validate.middleware.js';
 import {
   assertValidLookupDonorDTO,
   assertValidRegisterDonorDTO,
+  assertValidQuickRegisterDonorDTO,
   assertValidLoginDTO,
   assertValidChangePasswordDTO,
   assertValidUpdateMySponsorshipDTO,
@@ -31,6 +32,18 @@ authRouter.post(
   '/registro',
   validateBody(assertValidRegisterDonorDTO),
   authController.registerDonor
+);
+
+authRouter.post(
+  '/quick-register',
+  validateBody(assertValidQuickRegisterDonorDTO),
+  authController.quickRegisterDonor
+);
+
+authRouter.post(
+  '/ingreso-rapido',
+  validateBody(assertValidQuickRegisterDonorDTO),
+  authController.quickRegisterDonor
 );
 
 authRouter.post(
