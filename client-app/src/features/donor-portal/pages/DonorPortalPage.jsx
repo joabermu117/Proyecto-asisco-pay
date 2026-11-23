@@ -720,9 +720,7 @@ export const DonorPortalPage = () => {
                         <div className={styles.sponsorshipField}>
                           <div className={styles.sponsorshipFieldLabel}>Modalidad de Aporte</div>
                           <div className={styles.sponsorshipFieldValue}>
-                            {isAutoPay
-                              ? 'Pago automático (opcional)'
-                              : 'Solo recordatorio por correo'}
+                            Recordatorio por correo (sin cobro automático)
                           </div>
                         </div>
                       </div>
@@ -731,15 +729,17 @@ export const DonorPortalPage = () => {
                         <div className={styles.autoPayToggleCard}>
                           <div className={styles.autoPayToggleInfo}>
                             <span className={styles.autoPayToggleTitle}>
-                              Pago automático{' '}
-                              <span className={styles.autoPayOptionalBadge}>Opcional</span>
+                              Recordatorio por correo{' '}
+                              <span className={styles.autoPayOptionalBadge}>Sin cobro automático</span>
                             </span>
                             <p className={styles.autoPayToggleDesc}>
-                              {isAutoPay
-                                ? 'Activo: autorizaste el débito automático según tu frecuencia. Desactívalo aquí si prefieres recibir solo recordatorios por correo.'
-                                : 'Desactivado (recomendado): solo te enviaremos un correo recordatorio cuando se acerque tu fecha de aporte, sin cobros automáticos.'}
+                              No realizamos cobros automáticos. Cuando se acerque tu fecha de aporte
+                              te enviaremos un correo recordatorio para que realices tu donación
+                              manualmente si así lo deseas.
                             </p>
                           </div>
+                          {/*
+                          [PAGO AUTOMÁTICO COMENTADO POR REQUERIMIENTO — reservado para uso futuro]
                           <button
                             type="button"
                             role="switch"
@@ -753,6 +753,7 @@ export const DonorPortalPage = () => {
                           >
                             <span className={styles.autoPayThumb} />
                           </button>
+                          */}
                         </div>
                       )}
 

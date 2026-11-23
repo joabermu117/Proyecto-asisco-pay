@@ -1,6 +1,8 @@
 // src/index.ts
 import 'dotenv/config';
 import http from 'node:http';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import express, { type Request, type Response } from 'express';
 import cors from 'cors';
 import { ENV } from './config/env.config.js';
@@ -48,7 +50,7 @@ export function startServer(port = ENV.PORT) {
   return httpServer;
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   startServer();
 }
 

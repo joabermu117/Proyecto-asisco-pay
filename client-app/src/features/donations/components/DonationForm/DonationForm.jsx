@@ -119,8 +119,15 @@ const DonationForm = ({
             })}
           </div>
 
-          {/* Opción secundaria y muy opcional de pago automático */}
+          {/* Nota informativa: solo recordatorio por correo (sin cobros automáticos) */}
           <div className={styles.autoPayBox}>
+            <p className={styles.autoPayHint}>
+              <strong>Sin cobros automáticos:</strong> cuando se acerque tu próximo aporte te
+              enviaremos únicamente un correo recordatorio para que realices tu donación cuando lo
+              desees.
+            </p>
+            {/*
+            [PAGO AUTOMÁTICO COMENTADO POR REQUERIMIENTO — reservado para uso futuro]
             <div className={styles.autoPayRow}>
               <div className={styles.autoPayLabelGroup}>
                 <span className={styles.autoPayLabel}>
@@ -147,6 +154,7 @@ const DonationForm = ({
                 <span className={styles.autoPayThumb} />
               </button>
             </div>
+            */}
           </div>
         </div>
       )}

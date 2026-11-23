@@ -1016,7 +1016,11 @@ export class SponsorshipService {
         continue;
       }
 
-      // If sponsor opted into optional automatic payment AND has a tokenized payment source -> charge via Wompi
+      // =========================================================================
+      // [PAGO AUTOMÁTICO COMENTADO POR REQUERIMIENTO]
+      // Por ahora el cron únicamente envía correos de recordatorio sin debitar
+      // automáticamente. Se preserva la lógica de cobro/tokenización para uso futuro:
+      /*
       if (dueCheck.pagoAutomatico && dueCheck.hasPaymentSource) {
         dueCount += 1;
         try {
@@ -1046,12 +1050,10 @@ export class SponsorshipService {
         }
         continue;
       }
+      */
+      // =========================================================================
 
-      // Default behavior: send reminder email without automatic debit
-      const periodStart =
-        dueCheck.frecuencia === 'ANUAL'
-          ? new Date(Date.UTC(year, 0, 1))
-          : new Date(Date.UTC(year, month, 1));
+      // Comportamiento activo: enviar únicamente correo recordatorio sin cobro automático
       const reminderTag = `[PADRINO-REMINDER:${sub.id}:${year}-${
         dueCheck.frecuencia === 'ANUAL' ? 'ANUAL' : String(month + 1).padStart(2, '0')
       }]`;
@@ -1063,7 +1065,6 @@ export class SponsorshipService {
             where: {
               donante_id: sub.donante_id,
               tipo_canal: CanalComunicacion.EMAIL,
-              createdAt: { gte: periodStart },
               cuerpo: { contains: reminderTag },
             },
           });

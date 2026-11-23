@@ -752,17 +752,19 @@ const GraciasPage = () => {
                 <span>¿Deseas seguir apoyando?</span>
               </div>
               <h2 id="recurring-preference-title" className={styles.preferenceTitle}>
-                Programa la continuidad de tu donación
+                Recibe recordatorios para tu próximo aporte
               </h2>
               <p className={styles.preferenceSubtitle}>
-                Elige si deseas que tu aporte se pague periódicamente de forma automática o si prefieres recibir un recordatorio para realizarlo tú mismo:
+                No realizamos cobros automáticos. Si deseas seguir apoyando como Padrino, te
+                enviaremos un correo recordatorio con la periodicidad que elijas para que dones
+                cuando quieras:
               </p>
 
               {preferenceSaved ? (
                 <div className={styles.preferenceSuccessBanner} role="status">
                   <CheckCircleIcon size={22} className={styles.preferenceSuccessIcon} />
                   <div>
-                    <strong className={styles.preferenceSuccessTitle}>¡Preferencia configurada con éxito!</strong>
+                    <strong className={styles.preferenceSuccessTitle}>¡Recordatorio configurado con éxito!</strong>
                     <p className={styles.preferenceSuccessDesc}>{preferenceSavedMessage}</p>
                   </div>
                 </div>
@@ -772,24 +774,24 @@ const GraciasPage = () => {
                     <button
                       type="button"
                       onClick={() => setSelectedOption('REMINDER')}
-                      className={`${styles.preferenceOptionBtn} ${
-                        selectedOption === 'REMINDER' ? styles.preferenceOptionActive : ''
-                      }`}
+                      className={`${styles.preferenceOptionBtn} ${styles.preferenceOptionActive}`}
                     >
                       <div className={styles.preferenceRadioCircle}>
-                        {selectedOption === 'REMINDER' && <div className={styles.preferenceRadioInner} />}
+                        <div className={styles.preferenceRadioInner} />
                       </div>
                       <div className={styles.preferenceOptionContent}>
                         <div className={styles.preferenceOptionHeader}>
-                          <span className={styles.preferenceOptionLabel}>Recibir solo un recordatorio por correo</span>
-                          <span className={styles.preferenceTag}>Recomendado · Sin cobro automático</span>
+                          <span className={styles.preferenceOptionLabel}>Recibir recordatorio por correo</span>
+                          <span className={styles.preferenceTag}>Sin cobro automático</span>
                         </div>
                         <p className={styles.preferenceOptionDesc}>
-                          Te avisaremos por correo cuando se acerque la fecha de tu aporte para que dones cuando desees.
+                          Te avisaremos por correo cuando se acerque la fecha de tu aporte para que realices tu donación manualmente cuando desees.
                         </p>
                       </div>
                     </button>
 
+                    {/*
+                    [PAGO AUTOMÁTICO COMENTADO POR REQUERIMIENTO — reservado para uso futuro]
                     <button
                       type="button"
                       onClick={() => setSelectedOption('AUTO')}
@@ -810,6 +812,7 @@ const GraciasPage = () => {
                         </p>
                       </div>
                     </button>
+                    */}
                   </div>
 
                   <div className={styles.frequencyRow}>

@@ -19,6 +19,7 @@ import {
   fetchDonationsStats,
   fetchMessagesPage,
   fetchMessagesStats,
+  updateContributorMessage,
   updateMessageDeliveryStatus,
 } from "../services/adminApi.js";
 
@@ -33,9 +34,12 @@ const DELIVERY_STATUS_OPTIONS = [
 
 const VOLUNTEER_STATUS_OPTIONS = [
   { value: "PENDIENTE", label: "Por asignar / Pendiente" },
-  { value: "ENVIADO", label: "Contactado / Activo" },
+  { value: "ENVIADO", label: "Contactado / En proceso" },
+  { value: "COMPLETADO", label: "Completado" },
   { value: "FALLIDO", label: "No concretado / Cancelado" },
 ];
+
+const VOLUNTEER_COMPLETED_TAG = "[ESTADO_VOL:COMPLETADO]";
 
 const getInitials = (name = "") => {
   const words = String(name).trim().split(/\s+/).filter(Boolean);
@@ -104,9 +108,12 @@ const DonationsDashboardPage = ({
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("todos");
+  const [inKindStatusFilter, setInKindStatusFilter] = useState("todos");
   const [volunteerStatusFilter, setVolunteerStatusFilter] = useState("todos");
   const [updatingVolunteerId, setUpdatingVolunteerId] = useState(null);
   const [volunteerStatsTotal, setVolunteerStatsTotal] = useState(0);
+  const [contactModalTarget, setContactModalTarget] = useState(null);
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
   // 1. Pestaña Monetaria: usePaginatedResource
   const monetaryFilters = useMemo(() => {
@@ -136,9 +143,10 @@ const DonationsDashboardPage = ({
   // 2. Pestaña En Especie: usePaginatedResource
   const inKindFilters = useMemo(() => {
     const f = { tipo: "EN_ESPECIE" };
+    if (inKindStatusFilter !== "todos") f.estado_entrega = inKindStatusFilter;
     if (search.trim()) f.search = search.trim();
     return f;
-  }, [search]);
+  }, [search, inKindStatusFilter]);
 
   const {
     data: paginatedInKind,
@@ -160,7 +168,11 @@ const DonationsDashboardPage = ({
   const volunteerFilters = useMemo(() => {
     const f = { asunto_contains: "[VOLUNTARIADO]" };
     if (search.trim()) f.search = search.trim();
-    if (volunteerStatusFilter !== "todos") f.estado_envio = volunteerStatusFilter;
+    if (volunteerStatusFilter === "COMPLETADO") {
+      f.estado_envio = "ENVIADO";
+    } else if (volunteerStatusFilter !== "todos") {
+      f.estado_envio = volunteerStatusFilter;
+    }
     return f;
   }, [search, volunteerStatusFilter]);
 
@@ -228,7 +240,7 @@ const DonationsDashboardPage = ({
         .includes("[VOLUNTARIADO]"),
     );
 
-    return realVolunteerEntries.map((m) => {
+    const mapped = realVolunteerEntries.map((m) => {
       const donor = m.donante || m.donor || {};
       const name =
         donor.nombre_razon_social ||
@@ -237,7 +249,13 @@ const DonationsDashboardPage = ({
       const cleanSubject = String(m.asunto || "")
         .replace(/^\[VOLUNTARIADO\]\s*/i, "")
         .trim();
-      const parts = String(m.cuerpo || m.mensaje || "")
+      const rawBody = String(m.cuerpo || m.mensaje || "");
+      const isCompleted = rawBody.includes(VOLUNTEER_COMPLETED_TAG);
+      const cleanBody = rawBody
+        .replace(VOLUNTEER_COMPLETED_TAG, "")
+        .replace(/\|\s*$/, "")
+        .trim();
+      const parts = cleanBody
         .split("|")
         .map((p) => p.trim());
       const dispPart = parts.find((p) =>
@@ -260,6 +278,8 @@ const DonationsDashboardPage = ({
         : "";
 
       const rawStatus = String(m.estado_envio || "PENDIENTE").toUpperCase();
+      const volunteerStatus =
+        rawStatus === "ENVIADO" && isCompleted ? "COMPLETADO" : rawStatus;
 
       return {
         id: m.id,
@@ -271,26 +291,38 @@ const DonationsDashboardPage = ({
         ciudad: donor.ciudad || "",
         especialidad: cleanSubject || "Voluntariado General",
         detalle: detalleText,
+        rawCuerpo: cleanBody,
         disponibilidad: modalityText
           ? `${availabilityText} (${modalityText})`
           : availabilityText,
         fecha: formatDate(m.fecha_envio || m.createdAt),
         estado_envio: rawStatus,
+        volunteer_status: volunteerStatus,
         estado:
-          rawStatus === "ENVIADO"
+          volunteerStatus === "COMPLETADO" || volunteerStatus === "ENVIADO"
             ? "activo"
-            : rawStatus === "FALLIDO"
+            : volunteerStatus === "FALLIDO"
               ? "neutral"
               : "pendiente",
         estadoLabel:
-          rawStatus === "ENVIADO"
-            ? "Contactado / Activo"
-            : rawStatus === "FALLIDO"
-              ? "No concretado / Cancelado"
-              : "Por asignar / Pendiente",
+          volunteerStatus === "COMPLETADO"
+            ? "Completado"
+            : volunteerStatus === "ENVIADO"
+              ? "Contactado / En proceso"
+              : volunteerStatus === "FALLIDO"
+                ? "No concretado / Cancelado"
+                : "Por asignar / Pendiente",
       };
     });
-  }, [paginatedVolunteer, fallbackMessages]);
+
+    if (volunteerStatusFilter === "COMPLETADO") {
+      return mapped.filter((v) => v.volunteer_status === "COMPLETADO");
+    }
+    if (volunteerStatusFilter === "ENVIADO") {
+      return mapped.filter((v) => v.volunteer_status === "ENVIADO");
+    }
+    return mapped;
+  }, [paginatedVolunteer, fallbackMessages, volunteerStatusFilter]);
 
   // Selección de listas a mostrar según pestaña activa
   const displayedMonetary = useMemo(() => {
@@ -358,16 +390,62 @@ const DonationsDashboardPage = ({
     loadStats();
   };
 
-  const handleVolunteerStatusUpdate = async (messageId, nextStatus) => {
-    setUpdatingVolunteerId(messageId);
+  const handleVolunteerStatusUpdate = async (srv, nextStatus) => {
+    setUpdatingVolunteerId(srv.id);
     try {
-      await updateMessageDeliveryStatus(messageId, nextStatus);
+      const cleanBody = String(srv.rawCuerpo || "Postulación de voluntariado")
+        .replace(VOLUNTEER_COMPLETED_TAG, "")
+        .replace(/\|\s*$/, "")
+        .trim();
+
+      if (nextStatus === "COMPLETADO") {
+        await updateContributorMessage(srv.id, {
+          estado_envio: "ENVIADO",
+          cuerpo: `${cleanBody} | ${VOLUNTEER_COMPLETED_TAG}`,
+        });
+      } else {
+        await updateContributorMessage(srv.id, {
+          estado_envio: nextStatus,
+          cuerpo: cleanBody,
+        });
+      }
       await refetchVolunteer();
       loadStats();
     } catch (err) {
       alert(err?.message || "No se pudo actualizar el estado del voluntariado.");
     } finally {
       setUpdatingVolunteerId(null);
+    }
+  };
+
+  const handleOpenContact = (info) => {
+    setCopiedEmail(false);
+    setContactModalTarget({
+      nombre: info?.nombre_razon_social || info?.nombre || "Donante ASISCO",
+      correo: info?.correo || "",
+      celular: info?.celular || "",
+      ciudad: info?.ciudad || "",
+    });
+  };
+
+  const handleCopyContactEmail = async () => {
+    const emailToCopy = contactModalTarget?.correo;
+    if (!emailToCopy) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(emailToCopy);
+      } else {
+        const tempInput = document.createElement("input");
+        tempInput.value = emailToCopy;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand("copy");
+        document.body.removeChild(tempInput);
+      }
+      setCopiedEmail(true);
+      setTimeout(() => setCopiedEmail(false), 2500);
+    } catch {
+      alert(`Correo: ${emailToCopy}`);
     }
   };
 
@@ -649,17 +727,15 @@ const DonationsDashboardPage = ({
                               size="sm"
                               icon={<ChatBubbleIcon size={14} />}
                               onClick={() =>
-                                onOpenContactModal?.({
-                                  id: donor.id || item.donante_id,
-                                  donante_id: donor.id || item.donante_id,
-                                  donacion_id: item.id,
+                                handleOpenContact({
                                   nombre_razon_social: donorName,
                                   correo: donor.correo,
-                                  estado: item.estado_transaccion,
+                                  celular: donor.celular,
+                                  ciudad: donor.ciudad,
                                 })
                               }
                             >
-                              Mensaje
+                              Contactar
                             </Button>
                             <Button
                               variant="link"
@@ -735,6 +811,36 @@ const DonationsDashboardPage = ({
               <p className="asisco-donors-card__subtitle">
                 {inKindTotal} donaciones en especie registradas en base de datos
               </p>
+            </div>
+
+            <div className="asisco-donors-card__controls">
+              <SearchInput
+                value={search}
+                onChange={setSearch}
+                placeholder="Buscar donante, bien o ref..."
+              />
+
+              <div className="asisco-donors-card__select-wrap">
+                <select
+                  aria-label="Filtrar donaciones en especie por estado de entrega"
+                  className="asisco-donors-card__select"
+                  value={inKindStatusFilter}
+                  onChange={(e) => setInKindStatusFilter(e.target.value)}
+                >
+                  <option value="todos">Todos los estados</option>
+                  {DELIVERY_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <span
+                  className="asisco-donors-card__select-icon"
+                  aria-hidden="true"
+                >
+                  <ChevronDownIcon size={14} />
+                </span>
+              </div>
             </div>
           </div>
 
@@ -840,16 +946,15 @@ const DonationsDashboardPage = ({
                               size="sm"
                               icon={<ChatBubbleIcon size={14} />}
                               onClick={() =>
-                                onOpenContactModal?.({
-                                  id: donor.id || item.donante_id,
-                                  donante_id: donor.id || item.donante_id,
-                                  donacion_id: item.id,
+                                handleOpenContact({
                                   nombre_razon_social: donorName,
                                   correo: donor.correo,
+                                  celular: donor.celular,
+                                  ciudad: donor.ciudad,
                                 })
                               }
                             >
-                              Mensaje
+                              Contactar
                             </Button>
                             <Button
                               variant="link"
@@ -1031,13 +1136,10 @@ const DonationsDashboardPage = ({
                           <select
                             aria-label={`Estado de voluntariado para ${srv.profesional}`}
                             className="asisco-donors-card__select"
-                            value={srv.estado_envio || "PENDIENTE"}
+                            value={srv.volunteer_status || "PENDIENTE"}
                             disabled={updatingVolunteerId === srv.id}
                             onChange={(e) =>
-                              handleVolunteerStatusUpdate(
-                                srv.id,
-                                e.target.value,
-                              )
+                              handleVolunteerStatusUpdate(srv, e.target.value)
                             }
                           >
                             {VOLUNTEER_STATUS_OPTIONS.map((opt) => (
@@ -1060,13 +1162,11 @@ const DonationsDashboardPage = ({
                           size="sm"
                           icon={<ChatBubbleIcon size={14} />}
                           onClick={() =>
-                            onOpenContactModal?.({
-                              id: srv.donante_id,
-                              donante_id: srv.donante_id,
+                            handleOpenContact({
                               nombre: srv.profesional,
-                              nombre_razon_social: srv.profesional,
                               correo: srv.correo,
-                              estado: srv.estado,
+                              celular: srv.celular,
+                              ciudad: srv.ciudad,
                             })
                           }
                         >
@@ -1090,6 +1190,151 @@ const DonationsDashboardPage = ({
             onLimitChange={setVolunteerLimit}
           />
         </section>
+      )}
+
+      {/* Modal de contacto rápido (muestra el correo y botón para copiarlo) */}
+      {contactModalTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="contact-email-modal-title"
+          onClick={() => setContactModalTarget(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            zIndex: 1000,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: "#ffffff",
+              borderRadius: "14px",
+              padding: "24px",
+              width: "100%",
+              maxWidth: "440px",
+              boxShadow: "0 20px 45px rgba(15, 23, 42, 0.22)",
+              border: "1px solid #e2e8f0",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "12px",
+              }}
+            >
+              <h3
+                id="contact-email-modal-title"
+                style={{
+                  margin: 0,
+                  fontSize: "1.12rem",
+                  fontWeight: 700,
+                  color: "#0f172a",
+                }}
+              >
+                Datos de contacto
+              </h3>
+              <button
+                type="button"
+                aria-label="Cerrar modal"
+                onClick={() => setContactModalTarget(null)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  fontSize: "1.25rem",
+                  color: "#64748b",
+                  cursor: "pointer",
+                  lineHeight: 1,
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            <p
+              style={{
+                margin: "0 0 14px",
+                fontSize: "0.92rem",
+                color: "#334155",
+              }}
+            >
+              <strong>{contactModalTarget.nombre}</strong>
+              {contactModalTarget.ciudad
+                ? ` · ${contactModalTarget.ciudad}`
+                : ""}
+              {contactModalTarget.celular
+                ? ` · Tel: ${contactModalTarget.celular}`
+                : ""}
+            </p>
+
+            <div
+              style={{
+                backgroundColor: "#f8fafc",
+                border: "1px solid #cbd5e1",
+                borderRadius: "10px",
+                padding: "12px 14px",
+                marginBottom: "18px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "0.74rem",
+                  textTransform: "uppercase",
+                  fontWeight: 700,
+                  color: "#64748b",
+                }}
+              >
+                Correo electrónico
+              </span>
+              <span
+                style={{
+                  fontSize: "0.98rem",
+                  fontWeight: 600,
+                  color: "#0f172a",
+                  wordBreak: "break-all",
+                }}
+              >
+                {contactModalTarget.correo || "Sin correo registrado"}
+              </span>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                gap: "10px",
+                justifyContent: "flex-end",
+                flexWrap: "wrap",
+              }}
+            >
+              {contactModalTarget.correo && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleCopyContactEmail}
+                >
+                  {copiedEmail ? "✓ Correo copiado" : "Copiar correo"}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setContactModalTarget(null)}
+              >
+                Cerrar
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
