@@ -115,8 +115,26 @@ const DatosPage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [serverError, setServerError] = useState('');
 
-  const typeLabel =
-    initialData.donationType === 'monthly' ? 'Padrino mensual' : 'Donación única';
+  const isPadrino =
+    initialData.donationType === 'padrino' ||
+    initialData.donationType === 'monthly' ||
+    initialData.donationType === 'RECURRENTE_PADRINO';
+  const resolvedPadrinoFrequency =
+    initialData.padrinoFrequency === 'annual' ||
+    String(initialData.frecuencia || '').toUpperCase() === 'ANUAL'
+      ? 'annual'
+      : 'monthly';
+  const backendFrecuencia = isPadrino
+    ? resolvedPadrinoFrequency === 'annual'
+      ? 'ANUAL'
+      : 'MENSUAL'
+    : undefined;
+
+  const typeLabel = isPadrino
+    ? resolvedPadrinoFrequency === 'annual'
+      ? 'Padrino anual'
+      : 'Padrino mensual'
+    : 'Donación única';
   const numericAmount = Number(initialData.amount || 100000);
   const formattedAmount = numericAmount.toLocaleString('es-CO');
 
@@ -157,7 +175,12 @@ const DatosPage = () => {
     const currentValues = getValues();
     navigate('/donar', {
       state: {
-        donationType: initialData.donationType,
+        donationType: isPadrino ? 'padrino' : 'once',
+        padrinoFrequency: resolvedPadrinoFrequency,
+        frecuencia: backendFrecuencia,
+        autoPay: Boolean(initialData.autoPay),
+        initiativeId: initialData.initiativeId || null,
+        initiativeTitle: initialData.initiativeTitle || null,
         amount: numericAmount,
         wantsCertificate: currentValues.wantsCert,
         donorDraft: currentValues,
@@ -175,7 +198,10 @@ const DatosPage = () => {
 
       await redirectToWompiCheckout({
         amount: numericAmount,
-        donationType: initialData.donationType,
+        donationType: isPadrino ? 'padrino' : 'once',
+        padrinoFrequency: resolvedPadrinoFrequency,
+        frecuencia: backendFrecuencia,
+        autoPay: Boolean(initialData.autoPay),
         wantsCertificate: Boolean(formData.wantsCert),
         donor: {
           tipo_persona: backendTipoPersona,
@@ -188,8 +214,15 @@ const DatosPage = () => {
         },
       });
     } catch (err) {
+      const rawMsg = err?.message || '';
+      const isTechnical =
+        /failed to fetch|networkerror|load failed|http\s*\d{3}|database|prisma|postgres|econnrefused/i.test(
+          rawMsg
+        );
       setServerError(
-        err?.message || 'No pudimos conectar con la pasarela de pagos en este momento. Intenta nuevamente.'
+        !rawMsg || isTechnical
+          ? 'No pudimos abrir la pasarela de pagos en este momento. Verifica tu conexión e intenta nuevamente.'
+          : rawMsg
       );
     } finally {
       setIsSubmitting(false);

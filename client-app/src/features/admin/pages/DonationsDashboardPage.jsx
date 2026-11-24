@@ -10,6 +10,9 @@ import {
 } from "../../../components/ui/Icons.jsx";
 import Pagination from "../../../components/ui/Pagination.jsx";
 import SearchInput from "../../../components/ui/SearchInput.jsx";
+import { useAuth } from "../../auth/context/AuthContext.jsx";
+import { getStoredSignersConfig } from "../../certificates/data/certificatesMock.js";
+import { downloadTaxCertificatePdf } from "../../certificates/utils/taxCertificatePdfGenerator.js";
 import DonationCategoryTabs from "../../donations/components/DonationCategoryTabs.jsx";
 import "../../donations/components/DonorsTable.css";
 import "../../donations/pages/DonationsDashboardPage.css";
@@ -62,6 +65,27 @@ const formatDate = (dateStr) => {
   });
 };
 
+const isAnnualDonation = (item) => {
+  if (!item) return false;
+  const freq = String(
+    item.frecuencia || item.suscripcion?.frecuencia || "",
+  ).toUpperCase();
+  if (freq === "ANUAL") return true;
+  if (
+    typeof item.referencia === "string" &&
+    item.referencia.toUpperCase().startsWith("ASISCO-PADA")
+  ) {
+    return true;
+  }
+  if (
+    typeof item.suscripcion?.token_metodo_pago === "string" &&
+    item.suscripcion.token_metodo_pago.toUpperCase().includes("ANUAL")
+  ) {
+    return true;
+  }
+  return false;
+};
+
 const resolveDonationCertificateInfo = (item) => {
   const certs = Array.isArray(item.certificates) ? item.certificates : [];
   const taxCert = certs.find(
@@ -79,6 +103,7 @@ const resolveDonationCertificateInfo = (item) => {
 
   return {
     certDbId: targetCert?.id || null,
+    targetCert,
     numero_consecutivo:
       taxCert?.numero_consecutivo || receiptCert?.numero_consecutivo || null,
     isSigned,
@@ -105,6 +130,7 @@ const DonationsDashboardPage = ({
   onUpdateInKindDelivery,
   onDeleteDonation,
 }) => {
+  const { isRevisorFiscal } = useAuth();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("todos");
@@ -117,8 +143,9 @@ const DonationsDashboardPage = ({
 
   // 1. Pestaña Monetaria: usePaginatedResource
   const monetaryFilters = useMemo(() => {
-    const f = {};
-    if (typeFilter !== "todos") f.tipo = typeFilter;
+    const f = {
+      tipo: typeFilter !== "todos" ? typeFilter : "MONETARIA,RECURRENTE_PADRINO",
+    };
     if (statusFilter !== "todos") f.estado_transaccion = statusFilter;
     if (search.trim()) f.search = search.trim();
     return f;
@@ -449,6 +476,36 @@ const DonationsDashboardPage = ({
     }
   };
 
+  const handleDownloadSignedCertificate = (item, donor, certInfo, isInKind) => {
+    const signersConfig = getStoredSignersConfig();
+    const cert = certInfo.targetCert || {};
+    downloadTaxCertificatePdf({
+      consecutivo:
+        certInfo.numero_consecutivo || cert.numero_consecutivo || "CERT-ASISCO",
+      periodo: cert.anio_gravable || new Date().getFullYear(),
+      fechaDonacion: formatDate(item.createdAt),
+      fechaFirma: cert.fecha_firma || cert.updatedAt || new Date().toISOString(),
+      donorName: donor.nombre_razon_social || "Donante ASISCO",
+      donorDocType: donor.tipo_documento || (isInKind ? "NIT" : "CC"),
+      donorDocNumber: donor.numero_documento || "",
+      donationType: isInKind ? "Especie" : "Dinero",
+      amount: Number(cert.monto_total || item.monto || 0),
+      inKindDescription: item.descripcion_especie || "",
+      isSigned: true,
+      nombreContador:
+        cert.nombre_contador || signersConfig.revisorFiscal.nombre,
+      cedulaContador:
+        cert.cedula_contador || signersConfig.revisorFiscal.cedulaPlaceholder,
+      tarjetaProfesionalContador:
+        cert.tarjeta_profesional_contador ||
+        signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder,
+      firmaContadorImagen:
+        cert.firma_contador_imagen || signersConfig.revisorFiscal.firmaImagen,
+      urlArchivo: cert.url_archivo,
+      signersConfig,
+    });
+  };
+
   const handleDelete = async (donationId) => {
     if (window.confirm("¿Eliminar esta donación?")) {
       await onDeleteDonation?.(donationId);
@@ -600,7 +657,7 @@ const DonationsDashboardPage = ({
                 {isMonetaryLoading && displayedMonetary.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="asisco-donors-table__empty">
-                      Consultando transacciones en la base de datos...
+                      Cargando transacciones...
                     </td>
                   </tr>
                 ) : displayedMonetary.length === 0 ? (
@@ -656,7 +713,7 @@ const DonationsDashboardPage = ({
                             </span>
                             {item.tipo === "RECURRENTE_PADRINO" && (
                               <span className="asisco-donors-table__freq">
-                                /mes
+                                {isAnnualDonation(item) ? "/año" : "/mes"}
                               </span>
                             )}
                           </div>
@@ -737,32 +794,49 @@ const DonationsDashboardPage = ({
                             >
                               Contactar
                             </Button>
-                            <Button
-                              variant="link"
-                              size="sm"
-                              onClick={() =>
-                                onIssueCertificateFromDonor?.({
-                                  donacion_id: item.id,
-                                  donante_id: donor.id || item.donante_id,
-                                  certDbId: certInfo.certDbId,
-                                  numero_consecutivo:
-                                    certInfo.numero_consecutivo,
-                                  firmado_por_contador: certInfo.isSigned,
-                                  nombre: donorName,
-                                  documento: donor.numero_documento || "",
-                                  tipoDocumento: donor.tipo_documento || "CC",
-                                  monto: Number(item.monto || 0),
-                                  fecha: formatDate(item.createdAt),
-                                  esEspecie: false,
-                                })
-                              }
-                            >
-                              {certInfo.isSigned
-                                ? "Ver Certificado"
-                                : certInfo.isPendingSignature
-                                  ? "Firmar Certificado"
-                                  : "Certificar"}
-                            </Button>
+                            {isRevisorFiscal ? (
+                              <Button
+                                variant="link"
+                                size="sm"
+                                onClick={() =>
+                                  onIssueCertificateFromDonor?.({
+                                    donacion_id: item.id,
+                                    donante_id: donor.id || item.donante_id,
+                                    certDbId: certInfo.certDbId,
+                                    numero_consecutivo:
+                                      certInfo.numero_consecutivo,
+                                    firmado_por_contador: certInfo.isSigned,
+                                    nombre: donorName,
+                                    documento: donor.numero_documento || "",
+                                    tipoDocumento: donor.tipo_documento || "CC",
+                                    monto: Number(item.monto || 0),
+                                    fecha: formatDate(item.createdAt),
+                                    esEspecie: false,
+                                  })
+                                }
+                              >
+                                {certInfo.isSigned
+                                  ? "Ver Certificado"
+                                  : certInfo.isPendingSignature
+                                    ? "Firmar Certificado"
+                                    : "Certificar"}
+                              </Button>
+                            ) : certInfo.isSigned ? (
+                              <Button
+                                variant="link"
+                                size="sm"
+                                onClick={() =>
+                                  handleDownloadSignedCertificate(
+                                    item,
+                                    donor,
+                                    certInfo,
+                                    false,
+                                  )
+                                }
+                              >
+                                Descargar Certificado
+                              </Button>
+                            ) : null}
                             {onDeleteDonation && (
                               <Button
                                 variant="link"
@@ -809,7 +883,7 @@ const DonationsDashboardPage = ({
                 Donaciones en Especie Registradas
               </h2>
               <p className="asisco-donors-card__subtitle">
-                {inKindTotal} donaciones en especie registradas en base de datos
+                {inKindTotal} donaciones en especie registradas
               </p>
             </div>
 
@@ -865,15 +939,14 @@ const DonationsDashboardPage = ({
                 {isInKindLoading && displayedInKind.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="asisco-donors-table__empty">
-                      Consultando donaciones en especie en la base de datos...
+                      Cargando donaciones en especie...
                     </td>
                   </tr>
                 ) : displayedInKind.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="asisco-donors-table__empty">
-                      No hay donaciones en especie registradas. Usa el botón
-                      &ldquo;Registrar donación&rdquo; o el formulario público
-                      para añadir una.
+                      No hay donaciones en especie registradas. Las solicitudes
+                      recibidas desde el sitio público aparecerán aquí.
                     </td>
                   </tr>
                 ) : (
@@ -956,34 +1029,51 @@ const DonationsDashboardPage = ({
                             >
                               Contactar
                             </Button>
-                            <Button
-                              variant="link"
-                              size="sm"
-                              onClick={() =>
-                                onIssueCertificateFromDonor?.({
-                                  donacion_id: item.id,
-                                  donante_id: donor.id || item.donante_id,
-                                  certDbId: certInfo.certDbId,
-                                  numero_consecutivo:
-                                    certInfo.numero_consecutivo,
-                                  firmado_por_contador: certInfo.isSigned,
-                                  nombre: donorName,
-                                  documento: donor.numero_documento || "",
-                                  tipoDocumento: donor.tipo_documento || "NIT",
-                                  monto: Number(item.monto || 1000000),
-                                  fecha: formatDate(item.createdAt),
-                                  esEspecie: true,
-                                  descripcionBienes:
-                                    item.descripcion_especie || "",
-                                })
-                              }
-                            >
-                              {certInfo.isSigned
-                                ? "Ver Certificado"
-                                : certInfo.isPendingSignature
-                                  ? "Firmar Certificado"
-                                  : "Certificar"}
-                            </Button>
+                            {isRevisorFiscal ? (
+                              <Button
+                                variant="link"
+                                size="sm"
+                                onClick={() =>
+                                  onIssueCertificateFromDonor?.({
+                                    donacion_id: item.id,
+                                    donante_id: donor.id || item.donante_id,
+                                    certDbId: certInfo.certDbId,
+                                    numero_consecutivo:
+                                      certInfo.numero_consecutivo,
+                                    firmado_por_contador: certInfo.isSigned,
+                                    nombre: donorName,
+                                    documento: donor.numero_documento || "",
+                                    tipoDocumento: donor.tipo_documento || "NIT",
+                                    monto: Number(item.monto || 1000000),
+                                    fecha: formatDate(item.createdAt),
+                                    esEspecie: true,
+                                    descripcionBienes:
+                                      item.descripcion_especie || "",
+                                  })
+                                }
+                              >
+                                {certInfo.isSigned
+                                  ? "Ver Certificado"
+                                  : certInfo.isPendingSignature
+                                    ? "Firmar Certificado"
+                                    : "Certificar"}
+                              </Button>
+                            ) : certInfo.isSigned ? (
+                              <Button
+                                variant="link"
+                                size="sm"
+                                onClick={() =>
+                                  handleDownloadSignedCertificate(
+                                    item,
+                                    donor,
+                                    certInfo,
+                                    true,
+                                  )
+                                }
+                              >
+                                Descargar Certificado
+                              </Button>
+                            ) : null}
                           </div>
                         </td>
                       </tr>

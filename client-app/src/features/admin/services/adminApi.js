@@ -82,11 +82,24 @@ async function performRequest(endpoint, options = {}) {
       Array.isArray(details) && details.length > 0
         ? details.map((d) => d.message).join('. ')
         : null;
+    const fallbackByStatus = {
+      400: 'Revisa los datos ingresados e intenta nuevamente.',
+      401: 'Tu sesión ha expirado. Por favor inicia sesión nuevamente.',
+      403: 'No tienes permisos para realizar esta acción.',
+      404: 'No encontramos el registro solicitado.',
+      409: 'Ya existe un registro con estos mismos datos.',
+      422: 'Algunos datos no son válidos. Verifica el formulario.',
+    };
+    const friendlyFallback =
+      fallbackByStatus[response.status] ||
+      (response.status >= 500
+        ? 'No pudimos completar la operación en este momento. Intenta de nuevo en unos instantes.'
+        : 'No pudimos completar tu solicitud. Intenta nuevamente.');
     const message =
       detailMsg ||
       json?.error?.message ||
       json?.message ||
-      `Error al procesar la solicitud (HTTP ${response.status})`;
+      friendlyFallback;
     const error = new Error(message);
     error.status = response.status;
     error.details = details || [];

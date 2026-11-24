@@ -142,7 +142,14 @@ const AdminHomePage = ({
         sponStats.recaudo_mensual_estimado || 0,
       );
 
-      const pendingCertificatesCount = Number(certStats.pendientes_firma || 0);
+      const pendingCertificatesCount =
+        certStats.pendientes_firma !== undefined
+          ? Number(certStats.pendientes_firma)
+          : Math.max(
+              0,
+              Number(certStats.total || 0) -
+                Number(certStats.firmados_contador || 0),
+            );
       const pendingInKindCount = Number(donStats.por_tipo?.EN_ESPECIE || 0);
 
       const pendingMessagesCount =
@@ -255,13 +262,22 @@ const AdminHomePage = ({
 
   const effectiveLoading = loading || isLoading;
 
+  const alignedRecaudado =
+    metrics.totalRecaudado > 0 ? metrics.totalRecaudado : progress.recaudado;
+  const alignedGoal = progress.goal > 0 ? progress.goal : 0;
+  const alignedPercentage =
+    alignedGoal > 0
+      ? Math.round((alignedRecaudado / alignedGoal) * 100)
+      : progress.percentage;
+  const alignedClampedPercentage = Math.min(100, Math.max(0, alignedPercentage));
+
   const goalData = {
     title: `Progreso Meta Anual ${currentYear}`,
-    currentFormatted: formatCop(progress.recaudado),
-    targetFormatted: formatCop(progress.goal),
-    percentage: progress.clampedPercentage,
+    currentFormatted: formatCop(alignedRecaudado),
+    targetFormatted: formatCop(alignedGoal),
+    percentage: alignedClampedPercentage,
     startLabel: `Enero ${currentYear}`,
-    endLabel: `Meta: ${formatCop(progress.goal)} · Diciembre ${currentYear}`,
+    endLabel: `Meta: ${formatCop(alignedGoal)} · Diciembre ${currentYear}`,
   };
 
   const getStatusBadge = (donation) => {
@@ -341,28 +357,28 @@ const AdminHomePage = ({
         <KpiCard
           value={formatCop(metrics.totalRecaudado)}
           label={`Total Recaudado ${currentYear}`}
-          sublabel={`${metrics.approvedCount} aportes aprobados en BD`}
+          sublabel={`${metrics.approvedCount} ${metrics.approvedCount === 1 ? "aporte aprobado" : "aportes aprobados"}`}
           tone="primary"
           icon={<DollarIcon size={20} />}
         />
         <KpiCard
           value={String(metrics.donorsCount)}
           label="Donantes Registrados"
-          sublabel={`${metrics.naturalesCount} personas · ${metrics.empresasCount} empresas`}
+          sublabel={`${metrics.naturalesCount} ${metrics.naturalesCount === 1 ? "persona" : "personas"} · ${metrics.empresasCount} ${metrics.empresasCount === 1 ? "empresa" : "empresas"}`}
           tone="amber"
           icon={<UsersIcon size={20} />}
         />
         <KpiCard
           value={String(metrics.activeSponsorshipsCount)}
           label="Padrinos Activos"
-          sublabel={`${formatCop(metrics.monthlyRecurringTotal)} / mes recurrentes`}
+          sublabel={`${formatCop(metrics.monthlyRecurringTotal)} en compromisos activos`}
           tone="purple"
           icon={<HeartIcon size={20} />}
         />
         <KpiCard
-          value={`${progress.percentage}%`}
+          value={`${alignedPercentage}%`}
           label="Meta Anual Actual"
-          sublabel={`${formatCop(progress.recaudado)} de ${formatCop(progress.goal)}`}
+          sublabel={`${formatCop(alignedRecaudado)} de ${formatCop(alignedGoal)}`}
           tone="primary"
           icon={<TargetIcon size={20} />}
         />
@@ -387,8 +403,7 @@ const AdminHomePage = ({
                 Últimas Donaciones Registradas
               </h2>
               <p className="asisco-admin-home__card-subtitle">
-                Vista rápida de las 5 transacciones más recientes en la base de
-                datos
+                Vista rápida de las 5 transacciones más recientes
               </p>
             </div>
             <Button
@@ -426,7 +441,7 @@ const AdminHomePage = ({
                 ) : displayedRecentDonations.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="asisco-donors-table__empty">
-                      Aún no hay donaciones registradas en la base de datos.
+                      Aún no hay donaciones registradas.
                     </td>
                   </tr>
                 ) : (
@@ -563,12 +578,12 @@ const AdminHomePage = ({
               </div>
               <div className="asisco-admin-home__task-body">
                 <h3 className="asisco-admin-home__task-title">
-                  Bitácora de Mensajes y Colas ({metrics.messagesCount}{" "}
-                  registros)
+                  Bitácora de Comunicaciones ({metrics.messagesCount}{" "}
+                  {metrics.messagesCount === 1 ? "registro" : "registros"})
                 </h3>
                 <p className="asisco-admin-home__task-desc">
-                  Consulta comunicaciones a benefactores y el monitor Bull
-                  Board.
+                  Consulta y envía comunicaciones y agradecimientos a los
+                  donantes.
                 </p>
               </div>
               <Button

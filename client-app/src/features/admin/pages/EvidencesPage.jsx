@@ -355,7 +355,7 @@ const EvidencesPage = ({
     } catch (err) {
       setFormError(
         err?.message ||
-          "Ocurrió un error al guardar la evidencia en la base de datos.",
+          "Ocurrió un error al guardar la evidencia. Intenta nuevamente.",
       );
     } finally {
       setIsSubmitting(false);
@@ -481,8 +481,8 @@ const EvidencesPage = ({
           <h1 className="asisco-certs-page__title">Banco de Evidencias</h1>
           <p className="asisco-certs-page__subtitle">
             Sube y gestiona fotografías con descripciones del impacto
-            comunitario (Evidence / EvidencePhoto) para alimentar los correos de
-            agradecimiento.
+            comunitario para acompañar los correos de agradecimiento a los
+            donantes.
           </p>
         </div>
 
@@ -517,9 +517,9 @@ const EvidencesPage = ({
           tone="teal"
         />
         <KpiCard
-          value="100% PostgreSQL"
-          label="Persistencia directa en BD"
-          sublabel="Sin intermediarios locales"
+          value={String(stats.total_fotos > 0 ? stats.total : 0)}
+          label="Evidencias publicadas"
+          sublabel="Con fotografía lista para compartir"
           tone="amber"
         />
       </section>
@@ -636,7 +636,7 @@ const EvidencesPage = ({
                           {fileName || "Fotografía seleccionada"}
                         </p>
                         <p className="asisco-evidences-selected-photo__size">
-                          {fileSizeLabel} · Lista para guardar en Base de Datos
+                          {fileSizeLabel} · Lista para guardar
                         </p>
                       </div>
                       <div className="asisco-evidences-selected-photo__actions">
@@ -721,7 +721,7 @@ const EvidencesPage = ({
                 icon={<CheckCircleIcon size={16} />}
               >
                 {isSubmitting
-                  ? "Guardando en BD..."
+                  ? "Guardando..."
                   : "Guardar fotografía en banco de evidencias"}
               </Button>
             </div>
@@ -740,8 +740,8 @@ const EvidencesPage = ({
               Repositorio del Banco de Evidencias ({total})
             </h2>
             <p className="asisco-evidences-gallery__subheading">
-              Fotografías con descripción almacenadas en la base de datos listas
-              para reutilizar en envíos de agradecimiento.
+              Fotografías con descripción disponibles para compartir en envíos
+              de agradecimiento.
             </p>
           </div>
 
@@ -754,7 +754,7 @@ const EvidencesPage = ({
 
         {isLoading && displayedEvidences.length === 0 ? (
           <div className="asisco-donors-table__empty">
-            <p>Cargando banco de evidencias desde la base de datos...</p>
+            <p>Cargando evidencias...</p>
           </div>
         ) : displayedEvidences.length === 0 ? (
           <div className="asisco-evidences-empty">
@@ -768,7 +768,7 @@ const EvidencesPage = ({
             </h3>
             <p className="asisco-evidences-empty__desc">
               Usa el formulario superior para subir la primera fotografía con su
-              descripción a la base de datos.
+              descripción.
             </p>
           </div>
         ) : (
@@ -797,7 +797,7 @@ const EvidencesPage = ({
                         </div>
                       )}
                       <div className="asisco-evidence-item__badges">
-                        <Badge variant="enviado">En BD</Badge>
+                        <Badge variant="enviado">Publicada</Badge>
                         <span className="asisco-evidence-item__date">
                           {dateLabel}
                         </span>

@@ -16,6 +16,8 @@ import MisCertificadosPage from './features/certificates/pages/MisCertificadosPa
 import ImpactoPage from './features/impacto/pages/ImpactoPage.jsx';
 import DonorAuthPage from './features/auth/pages/DonorAuthPage.jsx';
 import DonorPortalPage from './features/donor-portal/pages/DonorPortalPage.jsx';
+import PoliticaDatosPage from './pages/PoliticaDatosPage.jsx';
+import NotFoundPage from './pages/NotFoundPage.jsx';
 import { AuthProvider } from './features/auth/context/AuthContext.jsx';
 import { refreshSignersConfig } from './features/certificates/services/signersConfigService.js';
 import RoleGuard from './features/auth/components/RoleGuard.jsx';
@@ -67,8 +69,10 @@ const PublicLayout = () => (
       <Route path="/voluntariado" element={<VoluntariadoPage />} />
       <Route path="/mis-certificados" element={<MisCertificadosPage />} />
       <Route path="/impacto" element={<ImpactoPage />} />
+      <Route path="/politica-datos" element={<PoliticaDatosPage />} />
       <Route path="/iniciar-sesion" element={<DonorAuthPage />} />
       <Route path="/mi-cuenta" element={<DonorPortalPage />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
     <Footer />
     <FloatingDonationButton />

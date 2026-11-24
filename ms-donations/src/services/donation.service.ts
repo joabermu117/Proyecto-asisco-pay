@@ -48,7 +48,7 @@ export interface DonationFilter {
   donante_id?: string | undefined;
   iniciativa_id?: string | undefined;
   suscripcion_id?: string | undefined;
-  tipo?: TipoDonacion | undefined;
+  tipo?: TipoDonacion | TipoDonacion[] | undefined;
   estado_transaccion?: EstadoTransaccion | undefined;
   estado_entrega?: EstadoEntrega | undefined;
   search?: string | undefined;
@@ -57,9 +57,18 @@ export interface DonationFilter {
 export interface DonationStats {
   total: number;
   total_monto: number;
+  total_monto_anio_actual: number;
   aprobadas_count: number;
+  en_especie_pendientes: number;
   por_tipo: Record<string, number>;
   por_estado: Record<string, number>;
+}
+
+export interface PublicImpactMetrics {
+  total_donaciones_aprobadas: number;
+  padrinos_activos: number;
+  total_recaudado: number;
+  total_donantes: number;
 }
 
 export interface DonationWithRelations extends Donation {
@@ -346,20 +355,24 @@ export class DonationService {
     };
   }
 
-  /**
-   * Lists donations with optional filtering by donor, initiative, sponsorship, type, status, or search query.
-   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
-   */
-  public async getAllDonations(
-    filter?: DonationFilter,
-    pagination?: ParsedPagination
-  ): Promise<{ data: DonationWithRelations[]; total: number } | DonationWithRelations[]> {
+  private buildDonationWhere(filter?: DonationFilter): Prisma.DonationWhereInput {
     const where: Prisma.DonationWhereInput = {};
 
     if (filter?.donante_id) where.donante_id = filter.donante_id;
     if (filter?.iniciativa_id) where.iniciativa_id = filter.iniciativa_id;
     if (filter?.suscripcion_id) where.suscripcion_id = filter.suscripcion_id;
-    if (filter?.tipo) where.tipo = filter.tipo;
+    if (filter?.tipo) {
+      if (Array.isArray(filter.tipo)) {
+        const firstTipo = filter.tipo[0];
+        if (filter.tipo.length === 1 && firstTipo) {
+          where.tipo = firstTipo;
+        } else if (filter.tipo.length > 1) {
+          where.tipo = { in: filter.tipo };
+        }
+      } else {
+        where.tipo = filter.tipo;
+      }
+    }
     if (filter?.estado_transaccion) where.estado_transaccion = filter.estado_transaccion;
     if (filter?.estado_entrega) where.estado_entrega = filter.estado_entrega;
     if (filter?.search && filter.search.trim()) {
@@ -370,6 +383,19 @@ export class DonationService {
         { donante: { nombre_razon_social: { contains: q, mode: 'insensitive' } } },
       ];
     }
+
+    return where;
+  }
+
+  /**
+   * Lists donations with optional filtering by donor, initiative, sponsorship, type, status, or search query.
+   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
+   */
+  public async getAllDonations(
+    filter?: DonationFilter,
+    pagination?: ParsedPagination
+  ): Promise<{ data: DonationWithRelations[]; total: number } | DonationWithRelations[]> {
+    const where = this.buildDonationWhere(filter);
 
     if (pagination?.isPaginated) {
       const [data, total] = await Promise.all([
@@ -410,24 +436,17 @@ export class DonationService {
    * Aggregates financial and distribution KPIs for donations.
    */
   public async getDonationsStats(filter?: DonationFilter): Promise<DonationStats> {
-    const where: Prisma.DonationWhereInput = {};
+    const where = this.buildDonationWhere(filter);
+    const startOfCurrentYear = new Date(new Date().getFullYear(), 0, 1);
 
-    if (filter?.donante_id) where.donante_id = filter.donante_id;
-    if (filter?.iniciativa_id) where.iniciativa_id = filter.iniciativa_id;
-    if (filter?.suscripcion_id) where.suscripcion_id = filter.suscripcion_id;
-    if (filter?.tipo) where.tipo = filter.tipo;
-    if (filter?.estado_transaccion) where.estado_transaccion = filter.estado_transaccion;
-    if (filter?.estado_entrega) where.estado_entrega = filter.estado_entrega;
-    if (filter?.search && filter.search.trim()) {
-      const q = filter.search.trim();
-      where.OR = [
-        { referencia: { contains: q, mode: 'insensitive' } },
-        { descripcion_especie: { contains: q, mode: 'insensitive' } },
-        { donante: { nombre_razon_social: { contains: q, mode: 'insensitive' } } },
-      ];
-    }
-
-    const [total, approvedAgg, tipoGroup, estadoGroup] = await Promise.all([
+    const [
+      total,
+      approvedAgg,
+      approvedCurrentYearAgg,
+      inKindPendingCount,
+      tipoGroup,
+      estadoGroup,
+    ] = await Promise.all([
       this.db.donation.count({ where }),
       this.db.donation.aggregate({
         where: {
@@ -436,6 +455,21 @@ export class DonationService {
         },
         _sum: { monto: true },
         _count: { id: true },
+      }),
+      this.db.donation.aggregate({
+        where: {
+          ...where,
+          estado_transaccion: EstadoTransaccion.APROBADA,
+          createdAt: { gte: startOfCurrentYear },
+        },
+        _sum: { monto: true },
+      }),
+      this.db.donation.count({
+        where: {
+          ...where,
+          tipo: TipoDonacion.EN_ESPECIE,
+          estado_transaccion: EstadoTransaccion.PENDIENTE,
+        },
       }),
       this.db.donation.groupBy({
         by: ['tipo'],
@@ -472,9 +506,35 @@ export class DonationService {
     return {
       total,
       total_monto: Number(approvedAgg._sum.monto ?? 0),
+      total_monto_anio_actual: Number(approvedCurrentYearAgg._sum.monto ?? 0),
       aprobadas_count: approvedAgg._count.id,
+      en_especie_pendientes: inKindPendingCount,
       por_tipo,
       por_estado,
+    };
+  }
+
+  /**
+   * Returns aggregated, non-sensitive public impact metrics for the landing page.
+   */
+  public async getPublicImpact(): Promise<PublicImpactMetrics> {
+    const [approvedAgg, activeSponsorships, totalDonors] = await Promise.all([
+      this.db.donation.aggregate({
+        where: { estado_transaccion: EstadoTransaccion.APROBADA },
+        _sum: { monto: true },
+        _count: { id: true },
+      }),
+      this.db.sponsorship.count({
+        where: { estado: EstadoSuscripcion.ACTIVA },
+      }),
+      this.db.donor.count(),
+    ]);
+
+    return {
+      total_donaciones_aprobadas: approvedAgg._count.id,
+      padrinos_activos: activeSponsorships,
+      total_recaudado: Number(approvedAgg._sum.monto ?? 0),
+      total_donantes: totalDonors,
     };
   }
 

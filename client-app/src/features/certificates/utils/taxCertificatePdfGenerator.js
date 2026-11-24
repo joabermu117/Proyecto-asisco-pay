@@ -258,10 +258,15 @@ export function downloadTaxCertificatePdf({
     String(donationType).toUpperCase() === 'ESPECIE' ||
     String(donationType).toUpperCase() === 'EN_ESPECIE';
 
+  const normalizedDocType = String(donorDocType || 'CC').toUpperCase();
   const docTypeLabel =
-    String(donorDocType).toUpperCase() === 'NIT'
+    normalizedDocType === 'NIT'
       ? 'NIT No.'
-      : 'cédula de ciudadanía No.';
+      : normalizedDocType === 'CE'
+        ? 'cédula de extranjería No.'
+        : normalizedDocType === 'PP'
+          ? 'pasaporte No.'
+          : 'cédula de ciudadanía No.';
 
   const parsedSignDate = effectiveSignatureDate
     ? new Date(effectiveSignatureDate)
@@ -345,7 +350,6 @@ export function downloadTaxCertificatePdf({
       font-family: 'Segoe UI', system-ui, sans-serif;
     }
     .org-logo { height: 46px; width: auto; display: block; object-fit: contain; }
-    mark { background: #fff3d6; color: #8a5300; padding: 1px 4px; border-radius: 3px; font-weight: 600; }
     .org-brand {
       max-width: 70%;
     }
@@ -493,9 +497,9 @@ export function downloadTaxCertificatePdf({
     <div class="body-text">
       <p>
         El suscrito Contador Público <strong>${rfNombre}</strong>, identificado con la
-        cédula No. <mark>${rfCedula}</mark>, con tarjeta profesional No.
-        <mark>${rfTarjeta}</mark>, en calidad de Revisor Fiscal de la
-        <strong>${entidad.nombreCompleto}</strong>, con NIT <strong>${entidad.nit}</strong>,
+        cédula No. <strong>${rfCedula}</strong>, con tarjeta profesional No.
+        <strong>${rfTarjeta}</strong>, en calidad de Revisor Fiscal de la
+        <strong>${entidad.nombreCompleto}</strong>, con NIT <strong>${entidad.nit || '830.500.388-9'}</strong>,
         organización sin ánimo de lucro con personería jurídica reconocida por la Cámara de
         Comercio de Manizales, Caldas, en ejercicio de la facultad conferida por los
         artículos 434 y 144 del Decreto 2150 de 1995 y de su Decreto Reglamentario 427 de
@@ -513,8 +517,7 @@ export function downloadTaxCertificatePdf({
               <strong>${String(donorName || '').toUpperCase()}</strong>, con
               ${docTypeLabel} <strong>${donorDocNumber}</strong>, la suma de
               <strong>${amountInWords} (${formattedAmount})</strong>, donación
-              consignada en la cuenta <strong>${selectedAccount.tipoCuenta} No. ${selectedAccount.numeroCuenta}</strong>
-              del banco <strong>${selectedAccount.banco}</strong>, durante el periodo
+              consignada en la <strong>${selectedAccount.descripcionCuenta || `cuenta institucional registrada de la Fundación ASISCO UP (${selectedAccount.banco})`}</strong>, durante el periodo
               fiscal <strong>${safePeriod}</strong>.
             </p>`
           : `<p>
@@ -584,7 +587,7 @@ export function downloadTaxCertificatePdf({
     </div>
 
     <footer class="doc-footer">
-      <span>Código de verificación: <strong>${safeVerification}</strong></span>
+      <span>Código de verificación: <strong>${safeVerification}</strong> · www.asiscoup.org/mis-certificados</span>
       <span>Estado: <strong>${isSigned ? 'FIRMADO DIGITALMENTE POR REVISOR FISCAL' : 'PENDIENTE DE FIRMA'}</strong></span>
     </footer>
   </div>

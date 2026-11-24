@@ -81,10 +81,13 @@ certificateRouter.get(
 /**
  * GET /api/certificates/stats
  * Aggregates certificates metrics by signed status and type.
+ * [SEGURIDAD RBAC - ADMIN O REVISOR FISCAL]: Permitido para ambos roles que gestionan certificados.
  * Note: Declared BEFORE /:id to prevent routing collisions.
  */
-certificateRouter.get('/stats', (req, res, next) =>
-  certificateController.getStats(req, res, next)
+certificateRouter.get(
+  '/stats',
+  requireAdminOrRevisorFiscal,
+  (req, res, next) => certificateController.getStats(req, res, next)
 );
 
 /**

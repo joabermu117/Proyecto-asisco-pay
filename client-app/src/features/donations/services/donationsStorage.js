@@ -17,7 +17,7 @@ export const EVENT_WHATSAPP_UPDATED = 'asisco:whatsapp-updated';
 export const EVENT_INITIATIVES_UPDATED = 'asisco:initiatives-updated';
 
 /** Valor de respaldo (solo en memoria) mientras llega la configuración del backend. */
-export const DEFAULT_WHATSAPP_NUMBER = '3104567890';
+export const DEFAULT_WHATSAPP_NUMBER = '3002675041';
 export const DEFAULT_INITIAL_DONATIONS = [
   {
     id: 'don-1',
@@ -224,9 +224,9 @@ export const DEFAULT_INITIAL_DONATIONS = [
 ];
 
 export function cleanWhatsAppNumber(raw) {
-  if (!raw) return '573104567890';
+  if (!raw) return '573002675041';
   const digits = String(raw).replace(/\D/g, '');
-  if (!digits) return '573104567890';
+  if (!digits) return '573002675041';
   if (digits.length === 10) return `57${digits}`;
   return digits;
 }

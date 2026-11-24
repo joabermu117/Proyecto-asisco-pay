@@ -45,10 +45,13 @@ evidenceRouter.delete(
 /**
  * GET /api/evidences/stats
  * Aggregates total evidences and associated photos.
+ * [SEGURIDAD RBAC - ADMINISTRADOR]: Protegido con ROLE_ADMIN.
  * Note: Declared BEFORE /:id to prevent routing collisions.
  */
-evidenceRouter.get('/stats', (req, res, next) =>
-  evidenceController.getStats(req, res, next)
+evidenceRouter.get(
+  '/stats',
+  requireAdmin,
+  (req, res, next) => evidenceController.getStats(req, res, next)
 );
 
 /**

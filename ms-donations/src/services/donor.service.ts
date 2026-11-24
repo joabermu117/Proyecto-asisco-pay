@@ -41,6 +41,8 @@ export interface DonorStats {
     JURIDICA: number;
   };
   padrinos_activos: number;
+  total_recaudado: number;
+  total_donado: number;
 }
 
 export interface UpdateDonorDTO {
@@ -198,7 +200,9 @@ export class DonorService {
       ];
     }
 
-    const [total, grouped, activeSponsorshipsCount] = await Promise.all([
+    const hasDonorFilter = Object.keys(where).length > 0;
+
+    const [total, grouped, activeSponsorshipsCount, approvedDonationsAgg] = await Promise.all([
       this.db.donor.count({ where }),
       this.db.donor.groupBy({
         by: ['tipo_persona'],
@@ -206,7 +210,17 @@ export class DonorService {
         _count: { id: true },
       }),
       this.db.sponsorship.count({
-        where: { estado: EstadoSuscripcion.ACTIVA },
+        where: {
+          estado: EstadoSuscripcion.ACTIVA,
+          ...(hasDonorFilter ? { donante: where } : {}),
+        },
+      }),
+      this.db.donation.aggregate({
+        where: {
+          estado_transaccion: EstadoTransaccion.APROBADA,
+          ...(hasDonorFilter ? { donante: where } : {}),
+        },
+        _sum: { monto: true },
       }),
     ]);
 
@@ -220,10 +234,14 @@ export class DonorService {
       }
     }
 
+    const totalRecaudado = Number(approvedDonationsAgg._sum.monto ?? 0);
+
     return {
       total,
       por_tipo_persona,
       padrinos_activos: activeSponsorshipsCount,
+      total_recaudado: totalRecaudado,
+      total_donado: totalRecaudado,
     };
   }
 

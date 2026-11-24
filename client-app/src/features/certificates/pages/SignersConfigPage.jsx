@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import Button from '../../../components/ui/Button.jsx';
+import { useAuth } from '../../auth/context/AuthContext.jsx';
+import {
+  isUserAdmin,
+  isUserRevisorFiscal,
+} from '../../auth/constants/roles.js';
 import {
   cleanWhatsAppNumber,
   DEFAULT_WHATSAPP_NUMBER,
@@ -17,6 +22,8 @@ const SignersConfigPage = ({
   onSaveSignersConfig,
   onSaveWhatsApp,
 }) => {
+  const { user } = useAuth();
+  const isOnlyRevisor = isUserRevisorFiscal(user) && !isUserAdmin(user);
   const [revisorNombre, setRevisorNombre] = useState(
     signersConfig.revisorFiscal.nombre
   );
@@ -107,7 +114,7 @@ const SignersConfigPage = ({
       },
     });
 
-    if (onSaveWhatsApp) {
+    if (!isOnlyRevisor && onSaveWhatsApp) {
       onSaveWhatsApp(whatsappVal);
     }
   };
@@ -116,40 +123,45 @@ const SignersConfigPage = ({
     <div className="asisco-config-page">
       <header className="asisco-config-page__header">
         <h1 className="asisco-config-page__title">
-          Configuración Institucional
+          {isOnlyRevisor
+            ? 'Mi Firma y Datos de Revisoría Fiscal'
+            : 'Configuración Institucional'}
         </h1>
         <p className="asisco-config-page__subtitle">
-          Administra los datos e imágenes de firma digital del Revisor Fiscal y Representante Legal
-          para los certificados tributarios (Ley 1819 de 2016), así como la canal de contacto por WhatsApp. Las metas de recaudo se gestionan en la pestaña Iniciativas.
+          {isOnlyRevisor
+            ? 'Actualiza tus datos profesionales y la imagen de tu firma digital para los certificados tributarios (Ley 1819 de 2016).'
+            : 'Administra los datos e imágenes de firma digital del Revisor Fiscal y Representante Legal para los certificados tributarios (Ley 1819 de 2016), así como el canal de contacto por WhatsApp. Las metas de recaudo se gestionan en la pestaña Iniciativas.'}
         </p>
       </header>
 
       <form className="asisco-config-page__card" onSubmit={handleSubmit}>
-        {/* Sección 2: WhatsApp Institucional */}
-        <div className="asisco-config-page__section">
-          <h2 className="asisco-config-page__section-title">
-            Canal de Atención WhatsApp
-          </h2>
-          <div className="asisco-config-page__grid">
-            <div className="asisco-config-page__field">
-              <label className="asisco-config-page__label" htmlFor="config-whatsapp-number">
-                Nmero de WhatsApp de la Fundación
-              </label>
-              <input
-                id="config-whatsapp-number"
-                type="text"
-                className="asisco-config-page__input"
-                placeholder="Ej: 3104567890 o 573104567890"
-                value={whatsappVal}
-                onChange={(e) => setWhatsappVal(e.target.value)}
-                required
-              />
-              <span className="asisco-config-page__hint">
-                Enlace generado para el botón de la pgina principal: https://wa.me/{cleanWhatsAppNumber(whatsappVal)}
-              </span>
+        {/* Sección WhatsApp Institucional (solo Admin) */}
+        {!isOnlyRevisor && (
+          <div className="asisco-config-page__section">
+            <h2 className="asisco-config-page__section-title">
+              Canal de Atención WhatsApp
+            </h2>
+            <div className="asisco-config-page__grid">
+              <div className="asisco-config-page__field">
+                <label className="asisco-config-page__label" htmlFor="config-whatsapp-number">
+                  Número de WhatsApp de la Fundación
+                </label>
+                <input
+                  id="config-whatsapp-number"
+                  type="text"
+                  className="asisco-config-page__input"
+                  placeholder="Ej: 3002675041"
+                  value={whatsappVal}
+                  onChange={(e) => setWhatsappVal(e.target.value)}
+                  required
+                />
+                <span className="asisco-config-page__hint">
+                  Enlace generado para el botón de la página principal: https://wa.me/{cleanWhatsAppNumber(whatsappVal)}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
+        )}
         {/* Sección 3: Revisor Fiscal y Foto de Firma Digital */}
         <div className="asisco-config-page__section">
           <h2 className="asisco-config-page__section-title">
@@ -220,14 +232,6 @@ const SignersConfigPage = ({
                     onChange={(e) => handleSignatureUpload(e, 'revisor')}
                   />
                 </label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setRevisorFirma(DEFAULT_REVISOR_SIGNATURE_DATA_URL)}
-                >
-                  Usar firma de muestra
-                </Button>
               </div>
             </div>
 
@@ -256,97 +260,93 @@ const SignersConfigPage = ({
           </div>
         </div>
 
-        {/* Sección 4: Representante Legal y Foto de Firma */}
-        <div className="asisco-config-page__section">
-          <h2 className="asisco-config-page__section-title">
-            Representante Legal
-          </h2>
-          <div className="asisco-config-page__grid">
-            <div className="asisco-config-page__field">
-              <label className="asisco-config-page__label" htmlFor="rep-nombre">
-                Nombre completo
-              </label>
-              <input
-                id="rep-nombre"
-                type="text"
-                className="asisco-config-page__input"
-                value={repNombre}
-                onChange={(e) => setRepNombre(e.target.value)}
-                required
-              />
-            </div>
-            <div className="asisco-config-page__field">
-              <label className="asisco-config-page__label" htmlFor="rep-cedula">
-                Cédula de ciudadanía
-              </label>
-              <input
-                id="rep-cedula"
-                type="text"
-                className="asisco-config-page__input"
-                value={repCedula}
-                onChange={(e) => setRepCedula(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="asisco-config-page__signature-upload">
-            <div className="asisco-config-page__signature-controls">
-              <span className="asisco-config-page__label">
-                Foto de la firma del Representante Legal
-              </span>
-              <span className="asisco-config-page__hint">
-                Imagen de la firma que acompaña al Revisor Fiscal en los certificados expedidos.
-              </span>
-              <div className="asisco-config-page__signature-btn-row">
-                <label className="asisco-config-page__file-label">
-                  Subir foto de firma (PNG / JPG)
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                    className="asisco-config-page__file-input"
-                    onChange={(e) => handleSignatureUpload(e, 'representante')}
-                  />
+        {/* Sección Representante Legal y Foto de Firma (solo Admin) */}
+        {!isOnlyRevisor && (
+          <div className="asisco-config-page__section">
+            <h2 className="asisco-config-page__section-title">
+              Representante Legal
+            </h2>
+            <div className="asisco-config-page__grid">
+              <div className="asisco-config-page__field">
+                <label className="asisco-config-page__label" htmlFor="rep-nombre">
+                  Nombre completo
                 </label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setRepFirma(DEFAULT_REP_LEGAL_SIGNATURE_DATA_URL)}
-                >
-                  Usar firma de muestra
-                </Button>
+                <input
+                  id="rep-nombre"
+                  type="text"
+                  className="asisco-config-page__input"
+                  value={repNombre}
+                  onChange={(e) => setRepNombre(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="asisco-config-page__field">
+                <label className="asisco-config-page__label" htmlFor="rep-cedula">
+                  Cédula de ciudadanía
+                </label>
+                <input
+                  id="rep-cedula"
+                  type="text"
+                  className="asisco-config-page__input"
+                  value={repCedula}
+                  onChange={(e) => setRepCedula(e.target.value)}
+                  required
+                />
               </div>
             </div>
 
-            <div className="asisco-config-page__signature-preview-card">
-              <div className="asisco-config-page__signature-img-box">
-                {repFirma ? (
-                  <img
-                    src={repFirma}
-                    alt="Firma del Representante Legal"
-                    className="asisco-config-page__signature-img"
-                  />
-                ) : (
-                  <span className="asisco-config-page__signature-empty">
-                    Sin imagen de firma
-                  </span>
-                )}
+            <div className="asisco-config-page__signature-upload">
+              <div className="asisco-config-page__signature-controls">
+                <span className="asisco-config-page__label">
+                  Foto de la firma del Representante Legal
+                </span>
+                <span className="asisco-config-page__hint">
+                  Imagen de la firma que acompaña al Revisor Fiscal en los certificados expedidos.
+                </span>
+                <div className="asisco-config-page__signature-btn-row">
+                  <label className="asisco-config-page__file-label">
+                    Subir foto de firma (PNG / JPG)
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      className="asisco-config-page__file-input"
+                      onChange={(e) => handleSignatureUpload(e, 'representante')}
+                    />
+                  </label>
+                </div>
               </div>
-              <div className="asisco-config-page__signature-line" />
-              <span className="asisco-config-page__signature-name">
-                {repNombre || 'Representante Legal'}
-              </span>
-              <span className="asisco-config-page__signature-meta">
-                C.C. {repCedula}
-              </span>
+
+              <div className="asisco-config-page__signature-preview-card">
+                <div className="asisco-config-page__signature-img-box">
+                  {repFirma ? (
+                    <img
+                      src={repFirma}
+                      alt="Firma del Representante Legal"
+                      className="asisco-config-page__signature-img"
+                    />
+                  ) : (
+                    <span className="asisco-config-page__signature-empty">
+                      Sin imagen de firma
+                    </span>
+                  )}
+                </div>
+                <div className="asisco-config-page__signature-line" />
+                <span className="asisco-config-page__signature-name">
+                  {repNombre || 'Representante Legal'}
+                </span>
+                <span className="asisco-config-page__signature-meta">
+                  C.C. {repCedula}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         <div className="asisco-config-page__actions">
           <Button type="submit" variant="primary" size="lg">
-            Guardar configuración institucional y firmas
+            {isOnlyRevisor
+              ? 'Guardar datos y firma digital'
+              : 'Guardar configuración institucional y firmas'}
           </Button>
         </div>
       </form>

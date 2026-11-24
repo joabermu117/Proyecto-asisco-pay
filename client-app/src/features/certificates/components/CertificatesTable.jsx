@@ -1,8 +1,11 @@
 import React from 'react';
 import Badge from '../../../components/ui/Badge.jsx';
 import Button from '../../../components/ui/Button.jsx';
-// [SEGURIDAD RBAC]: Importación lista para restringir el botón de firma al Revisor Fiscal
 import { useAuth } from '../../auth/context/AuthContext.jsx';
+import {
+  isUserAdmin,
+  isUserRevisorFiscal,
+} from '../../auth/constants/roles.js';
 import { getStoredSignersConfig } from '../data/certificatesMock.js';
 import { downloadTaxCertificatePdf } from '../utils/taxCertificatePdfGenerator.js';
 import './CertificatesTable.css';
@@ -11,11 +14,11 @@ const CertificatesTable = ({
   certificates = [],
   isLoading = false,
   onActionClick,
-  onSignCertificate,
   onDeleteCertificate,
 }) => {
-  const { isRevisorFiscal } = useAuth();
-  const canSignCertificate = isRevisorFiscal;
+  const { user } = useAuth();
+  const isAdmin = isUserAdmin(user);
+  const isRevisor = isUserRevisorFiscal(user);
 
   const handleDownloadSignedPdf = (cert) => {
     const signersConfig = getStoredSignersConfig();
@@ -52,10 +55,17 @@ const CertificatesTable = ({
     });
   };
 
+  const handleConfirmDelete = (cert) => {
+    const label = cert.numero || cert.numero_consecutivo || cert.donante || 'este certificado';
+    if (window.confirm(`¿Deseas eliminar el certificado ${label}? Esta acción no se puede deshacer.`)) {
+      onDeleteCertificate?.(cert);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="asisco-cert-table__empty">
-        <p>Cargando certificados tributarios desde la base de datos...</p>
+        <p>Cargando certificados tributarios...</p>
       </div>
     );
   }
@@ -129,42 +139,47 @@ const CertificatesTable = ({
                 </td>
                 <td className="asisco-cert-table__action">
                   <div className="asisco-cert-table__action-group">
-                    <Button
-                      variant="link"
-                      size="sm"
-                      onClick={() => onActionClick?.(cert)}
-                    >
-                      {isSigned ? 'Ver / Editar' : 'Revisar y Firmar'}
-                    </Button>
-
-                    {!isSigned && canSignCertificate && onSignCertificate && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onSignCertificate(cert)}
-                      >
-                        Firmar RF
-                      </Button>
+                    {isRevisor && (
+                      isSigned ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDownloadSignedPdf(cert)}
+                        >
+                          Ver / Descargar
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="link"
+                          size="sm"
+                          onClick={() => onActionClick?.(cert)}
+                        >
+                          Revisar y Firmar
+                        </Button>
+                      )
                     )}
 
-                    {isSigned && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDownloadSignedPdf(cert)}
-                      >
-                        PDF Firmado
-                      </Button>
-                    )}
-
-                    {onDeleteCertificate && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onDeleteCertificate(cert)}
-                      >
-                        Eliminar
-                      </Button>
+                    {isAdmin && !isRevisor && (
+                      <>
+                        {isSigned && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleDownloadSignedPdf(cert)}
+                          >
+                            Descargar PDF
+                          </Button>
+                        )}
+                        {onDeleteCertificate && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleConfirmDelete(cert)}
+                          >
+                            Eliminar
+                          </Button>
+                        )}
+                      </>
                     )}
                   </div>
                 </td>

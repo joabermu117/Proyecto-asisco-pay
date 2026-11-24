@@ -3,8 +3,18 @@
 const DEFAULT_API_BASE = import.meta.env.VITE_API_URL || '/api';
 const FALLBACK_API_BASE = 'http://localhost:3000/api';
 
+function sanitizeAuthError(rawMessage, fallbackMessage) {
+  if (!rawMessage || typeof rawMessage !== 'string') return fallbackMessage;
+  const trimmed = rawMessage.trim();
+  const isTechnical =
+    /failed to fetch|networkerror|load failed|http\s*\d{3}|database|prisma|postgres|ms-security|econnrefused|unexpected token|internal server/i.test(
+      trimmed
+    );
+  return isTechnical ? fallbackMessage : trimmed;
+}
+
 /**
- * Realiza peticiones HTTP hacia los endpoints de autenticación y portal de donantes en ms-donations.
+ * Realiza peticiones HTTP hacia los endpoints de autenticación y portal de donantes.
  * Inyecta el header Authorization Bearer si se proporciona un token.
  */
 async function authApiRequest(path, options = {}) {
@@ -38,11 +48,19 @@ async function authApiRequest(path, options = {}) {
     ) {
       response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
     }
-  } catch (networkErr) {
+  } catch {
     if (DEFAULT_API_BASE === '/api') {
-      response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
+      try {
+        response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
+      } catch {
+        throw new Error(
+          'No pudimos conectarnos en este momento. Verifica tu conexión a internet e intenta nuevamente.'
+        );
+      }
     } else {
-      throw networkErr;
+      throw new Error(
+        'No pudimos conectarnos en este momento. Verifica tu conexión a internet e intenta nuevamente.'
+      );
     }
   }
 
@@ -54,11 +72,11 @@ async function authApiRequest(path, options = {}) {
       Array.isArray(details) && details.length > 0
         ? details.map((d) => d.message || d).join('. ')
         : null;
-    const message =
-      detailMsg ||
-      json?.error?.message ||
-      json?.message ||
-      `Error al procesar la solicitud de autenticación (HTTP ${response.status})`;
+    const rawMsg = detailMsg || json?.error?.message || json?.message || '';
+    const message = sanitizeAuthError(
+      rawMsg,
+      'No pudimos completar tu solicitud en este momento. Por favor intenta nuevamente.'
+    );
     const error = new Error(message);
     error.status = response.status;
     error.code = json?.error?.code || json?.code;
@@ -132,7 +150,7 @@ export async function login({ email, password }) {
  */
 export async function getProfile(token) {
   if (!token) {
-    throw new Error('Token requerido para consultar el perfil');
+    throw new Error('Tu sesión no está activa. Inicia sesión para consultar tu perfil.');
   }
   return authApiRequest('/auth/me', {
     method: 'GET',
@@ -141,14 +159,14 @@ export async function getProfile(token) {
 }
 
 /**
- * Cambia la contraseña del donante autenticado delegando a ms-security.
+ * Cambia la contraseña del donante autenticado.
  * PATCH /api/auth/cambiar-contrasena
  * @param {{ contrasenaActual: string, nuevaContrasena: string }} passwords
  * @param {string} token
  */
 export async function cambiarContrasena({ contrasenaActual, nuevaContrasena }, token) {
   if (!token) {
-    throw new Error('Token requerido para cambiar contraseña');
+    throw new Error('Tu sesión no está activa. Inicia sesión para cambiar tu contraseña.');
   }
   return authApiRequest('/auth/cambiar-contrasena', {
     method: 'PATCH',
@@ -169,7 +187,7 @@ export async function cambiarContrasena({ contrasenaActual, nuevaContrasena }, t
  */
 export async function updateMySponsorship(id, data, token) {
   if (!token) {
-    throw new Error('Token requerido para modificar suscripción');
+    throw new Error('Tu sesión no está activa. Inicia sesión para actualizar tu suscripción.');
   }
   return authApiRequest(`/auth/me/sponsorships/${encodeURIComponent(id)}`, {
     method: 'PATCH',

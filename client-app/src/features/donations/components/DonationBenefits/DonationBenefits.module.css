@@ -6,6 +6,16 @@
   min-width: 260px;
   max-width: 300px;
   flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 900px) {
+  .card {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    padding: var(--space-6);
+  }
 }
 
 /* ---- Título ---- */

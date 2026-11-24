@@ -87,6 +87,7 @@ export const DonorPortalPage = () => {
   const [sponsorshipActionLoading, setSponsorshipActionLoading] = useState(false);
   const [sponsorshipError, setSponsorshipError] = useState('');
   const [sponsorshipSuccess, setSponsorshipSuccess] = useState('');
+  const [downloadError, setDownloadError] = useState('');
 
   // Cálculos de KPIs (antes de cualquier return condicional para cumplir Rules of Hooks)
   const currentYear = new Date().getFullYear();
@@ -159,6 +160,7 @@ export const DonorPortalPage = () => {
 
   // Manejo de descarga de comprobante de pago inmediato
   const handleDownloadReceipt = (donation) => {
+    setDownloadError('');
     try {
       const receiptCert = (donation.certificates || []).find(
         (c) => c.tipo_certificado === 'COMPROBANTE_PAGO'
@@ -199,13 +201,16 @@ export const DonorPortalPage = () => {
         wantsCertificate: Boolean(donation.requiere_certificado),
         taxCertificateNumber: taxCert?.numero_consecutivo || undefined,
       });
-    } catch (err) {
-      alert(`Error al generar comprobante: ${err.message}`);
+    } catch {
+      setDownloadError(
+        'No pudimos generar el comprobante PDF en este momento. Intenta nuevamente.'
+      );
     }
   };
 
   // Manejo de descarga de Certificado Tributario Oficial firmado por el Revisor Fiscal
   const handleDownloadTaxCertificate = (cert, matchingDonation = null) => {
+    setDownloadError('');
     try {
       const signersConfig = getStoredSignersConfig();
       const donation =
@@ -248,8 +253,10 @@ export const DonorPortalPage = () => {
         urlArchivo: cert.url_archivo,
         signersConfig,
       });
-    } catch (err) {
-      alert(`Error al generar el Certificado Tributario: ${err.message}`);
+    } catch {
+      setDownloadError(
+        'No pudimos generar el Certificado Tributario en PDF en este momento. Intenta nuevamente.'
+      );
     }
   };
 
@@ -362,7 +369,7 @@ export const DonorPortalPage = () => {
       return;
     }
     if (isNaN(numericDay) || numericDay < 1 || numericDay > 31) {
-      setSponsorshipError('El día de cobro debe estar entre 1 y 31.');
+      setSponsorshipError('El día de recordatorio debe estar entre 1 y 31.');
       return;
     }
 
@@ -381,7 +388,7 @@ export const DonorPortalPage = () => {
       setSponsorshipSuccess(
         reactivateOnSave
           ? `¡Tu Plan Padrino (${editFrequency === 'ANUAL' ? 'Anual' : 'Mensual'}) ha sido reactivado exitosamente con una cuota de $ ${numericQuota.toLocaleString('es-CO')} COP!`
-          : 'Cuota, frecuencia y día de cobro actualizados exitosamente.'
+          : 'Cuota, frecuencia y día de recordatorio actualizados exitosamente.'
       );
       setEditModalSponsorship(null);
       setReactivateOnSave(false);
@@ -497,6 +504,11 @@ export const DonorPortalPage = () => {
 
             {/* Tabla de Donaciones */}
             <div className={styles.sectionCard}>
+              {downloadError && (
+                <div className={styles.alertError} role="alert" style={{ marginBottom: '16px' }}>
+                  {downloadError}
+                </div>
+              )}
               <div className={styles.sectionHeader}>
                 <div>
                   <h2 className={styles.sectionTitle}>Historial de Donaciones</h2>
@@ -698,7 +710,7 @@ export const DonorPortalPage = () => {
                         </div>
 
                         <div className={styles.sponsorshipField}>
-                          <div className={styles.sponsorshipFieldLabel}>Frecuencia y Día de Cobro</div>
+                          <div className={styles.sponsorshipFieldLabel}>Frecuencia y Día de Recordatorio</div>
                           <div className={styles.sponsorshipFieldValue}>
                             {isAnnual
                               ? `Anual (Día ${spon.dia_cobro})`
@@ -858,6 +870,11 @@ export const DonorPortalPage = () => {
         {/* ======================= TAB 3: MIS CERTIFICADOS ======================= */}
         {activeTab === 'certificados' && (
           <div className={styles.sectionCard}>
+            {downloadError && (
+              <div className={styles.alertError} role="alert" style={{ marginBottom: '16px' }}>
+                {downloadError}
+              </div>
+            )}
             <div className={styles.sectionHeader}>
               <div>
                 <h2 className={styles.sectionTitle}>Certificados Tributarios y Comprobantes</h2>
@@ -1063,7 +1080,7 @@ export const DonorPortalPage = () => {
                   Cambiar Contraseña
                 </h3>
                 <p className={styles.sectionDesc} style={{ marginBottom: '20px' }}>
-                  Actualiza tu contraseña de acceso administrada por ms-security.
+                  Actualiza tu contraseña de acceso a tu cuenta.
                 </p>
 
                 {passSuccess && <div className={styles.alertSuccess}>{passSuccess}</div>}
@@ -1217,8 +1234,8 @@ export const DonorPortalPage = () => {
             </h3>
             <p className={styles.modalText}>
               {reactivateOnSave
-                ? 'Elige la frecuencia, el monto con el que deseas reactivar tu suscripción y el día de cobro para tus aportes.'
-                : 'Ajusta la frecuencia (mensual o anual), el valor de tu cuota o el día de cobro según tu comodidad.'}
+                ? 'Elige la frecuencia, el monto con el que deseas reactivar tu suscripción y el día de recordatorio para tus aportes.'
+                : 'Ajusta la frecuencia (mensual o anual), el valor de tu cuota o el día de recordatorio según tu comodidad.'}
             </p>
             <form onSubmit={handleSaveEditSponsorship}>
               <div className={styles.formGroup}>
@@ -1277,7 +1294,7 @@ export const DonorPortalPage = () => {
 
               <div className={styles.formGroup}>
                 <label className={styles.label} htmlFor="modal-day">
-                  Día de Cobro (1 al 31)
+                  Día de recordatorio (1 al 31)
                 </label>
                 <input
                   id="modal-day"

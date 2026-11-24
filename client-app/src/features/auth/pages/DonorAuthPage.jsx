@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { isUserAdmin, isUserRevisorFiscal } from '../constants/roles.js';
 import { lookupDonor } from '../services/authApi.js';
 import styles from './DonorAuthPage.module.css';
 import {
@@ -21,19 +22,25 @@ const VALID_DOC_TYPES = [
   { value: 'DNI', label: 'DNI Extranjero' },
 ];
 
+const getDefaultRouteByRole = (loggedUser) => {
+  if (isUserAdmin(loggedUser)) return '/admin/inicio';
+  if (isUserRevisorFiscal(loggedUser)) return '/admin/certificados';
+  return '/mi-cuenta';
+};
+
 export const DonorAuthPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { login, register, isAuthenticated } = useAuth();
+  const { login, register, isAuthenticated, user } = useAuth();
 
   // Redireccionar si ya está autenticado
   useEffect(() => {
     if (isAuthenticated) {
-      const from = location.state?.from?.pathname || '/mi-cuenta';
+      const from = location.state?.from?.pathname || getDefaultRouteByRole(user);
       navigate(from, { replace: true });
     }
-  }, [isAuthenticated, navigate, location]);
+  }, [isAuthenticated, user, navigate, location]);
 
   // Tab activo: 'login' | 'activate'
   const initialMode =
@@ -113,8 +120,9 @@ export const DonorAuthPage = () => {
 
     setLoginLoading(true);
     try {
-      await login(loginEmail, loginPassword);
-      const target = location.state?.from?.pathname || '/mi-cuenta';
+      const result = await login(loginEmail, loginPassword);
+      const target =
+        location.state?.from?.pathname || getDefaultRouteByRole(result?.user);
       navigate(target, { replace: true });
     } catch (err) {
       const msg =

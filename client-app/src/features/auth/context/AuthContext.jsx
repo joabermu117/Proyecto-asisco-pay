@@ -151,7 +151,7 @@ export const AuthProvider = ({ children }) => {
         const newDonor = result?.donor || null;
 
         if (!newToken) {
-          throw new Error('Respuesta de inicio de sesión no contiene token');
+          throw new Error('No pudimos iniciar tu sesión en este momento. Intenta nuevamente.');
         }
 
         setToken(newToken);

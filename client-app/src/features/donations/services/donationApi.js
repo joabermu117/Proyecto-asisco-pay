@@ -1,6 +1,16 @@
 const DEFAULT_API_BASE = import.meta.env.VITE_API_URL || '/api';
 const FALLBACK_API_BASE = 'http://localhost:3000/api';
 
+function sanitizeApiMessage(rawMessage, fallbackMessage) {
+  if (!rawMessage || typeof rawMessage !== 'string') return fallbackMessage;
+  const trimmed = rawMessage.trim();
+  const isTechnical =
+    /failed to fetch|networkerror|load failed|http\s*\d{3}|database|prisma|postgres|redis|bullmq|econnrefused|unexpected token|internal server/i.test(
+      trimmed
+    );
+  return isTechnical ? fallbackMessage : trimmed;
+}
+
 /**
  * Ejecuta una petición HTTP contra el backend de donaciones.
  * Utiliza por defecto el proxy configurado en Vite (/api) o VITE_API_URL en producción.
@@ -27,11 +37,19 @@ async function apiRequest(path, options = {}) {
     ) {
       response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
     }
-  } catch (networkErr) {
+  } catch {
     if (DEFAULT_API_BASE === '/api') {
-      response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
+      try {
+        response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
+      } catch {
+        throw new Error(
+          'No pudimos conectarnos en este momento. Verifica tu conexión a internet e intenta nuevamente.'
+        );
+      }
     } else {
-      throw networkErr;
+      throw new Error(
+        'No pudimos conectarnos en este momento. Verifica tu conexión a internet e intenta nuevamente.'
+      );
     }
   }
 
@@ -43,11 +61,11 @@ async function apiRequest(path, options = {}) {
       Array.isArray(details) && details.length > 0
         ? details.map((d) => d.message).join('. ')
         : null;
-    const message =
-      detailMsg ||
-      json?.error?.message ||
-      json?.message ||
-      `Error al procesar la solicitud (HTTP ${response.status})`;
+    const rawMsg = detailMsg || json?.error?.message || json?.message || '';
+    const message = sanitizeApiMessage(
+      rawMsg,
+      'No pudimos completar tu solicitud en este momento. Por favor intenta nuevamente.'
+    );
     const error = new Error(message);
     error.status = response.status;
     error.details = details || [];
@@ -55,6 +73,15 @@ async function apiRequest(path, options = {}) {
   }
 
   return json?.data ?? json;
+}
+
+/**
+ * Consulta las cifras públicas de impacto de la fundación (donaciones aprobadas y padrinos activos).
+ */
+export async function fetchPublicImpact() {
+  return apiRequest('/donations/public-impact', {
+    method: 'GET',
+  });
 }
 
 /**

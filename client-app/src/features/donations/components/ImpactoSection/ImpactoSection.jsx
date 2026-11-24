@@ -1,18 +1,57 @@
-import React from "react";
+import React, { useEffect, useState } from 'react';
 import {
   BabyIcon,
   BookIcon,
-  GiftIcon,
   PaletteIcon,
   SportIcon,
   UsersIcon,
-} from "../../../../components/ui/Icons.jsx";
-import { useFundraisingProgress } from "../../services/donationsStorage.js";
-import styles from "./ImpactoSection.module.css";
+} from '../../../../components/ui/Icons.jsx';
+import {
+  formatCopCurrency,
+  useFundraisingProgress,
+} from '../../services/donationsStorage.js';
+import { fetchPublicImpact } from '../../services/donationApi.js';
+import styles from './ImpactoSection.module.css';
+
+function parsePublicImpact(data) {
+  if (!data || typeof data !== 'object') {
+    return { approvedDonations: 0, totalAmount: 0, activeSponsors: 0 };
+  }
+
+  const approvedDonations = Number(
+    data.approvedDonationsCount ??
+      data.donacionesAprobadas ??
+      data.donaciones_aprobadas ??
+      data.totalDonacionesAprobadas ??
+      data.totalDonations ??
+      0
+  );
+  const totalAmount = Number(
+    data.totalApprovedAmount ??
+      data.totalRecaudado ??
+      data.monto_total_aprobado ??
+      data.totalAmount ??
+      0
+  );
+  const activeSponsors = Number(
+    data.activeSponsorsCount ??
+      data.padrinosActivos ??
+      data.padrinos_activos ??
+      data.suscripcionesActivas ??
+      0
+  );
+
+  return {
+    approvedDonations: Number.isFinite(approvedDonations) ? approvedDonations : 0,
+    totalAmount: Number.isFinite(totalAmount) ? totalAmount : 0,
+    activeSponsors: Number.isFinite(activeSponsors) ? activeSponsors : 0,
+  };
+}
 
 /**
  * Sección de impacto y transparencia.
- * Muestra "Tu aporte logró..." (3 logros) y "¿En qué se invierte tu donación?" (4 áreas + meta de recaudación).
+ * Muestra "Tu aporte logró..." (cifras reales de impacto + historia institucional de ASISCO UP)
+ * y "¿En qué se invierte tu donación?" (4 áreas + meta de recaudación).
  */
 const ImpactoSection = () => {
   const {
@@ -20,24 +59,45 @@ const ImpactoSection = () => {
     formattedRecaudado,
     percentage,
     clampedPercentage,
-    currentYear,
     initiatives,
     hasActiveInitiatives,
   } = useFundraisingProgress();
+
+  const [impact, setImpact] = useState({
+    approvedDonations: 0,
+    totalAmount: 0,
+    activeSponsors: 0,
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchPublicImpact()
+      .then((data) => {
+        if (isMounted) {
+          setImpact(parsePublicImpact(data));
+        }
+      })
+      .catch(() => {
+        // Fallback institucional limpio cuando el servicio no responde
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const hasApprovedDonations = impact.approvedDonations > 0;
+  const hasActiveSponsors = impact.activeSponsors > 0;
 
   return (
     <section aria-label="Impacto y transparencia">
       {/* 1. Tu aporte logró */}
       <div className={styles.achievementsSection}>
         <div className={styles.container}>
-          <span className={styles.pillBadge} role="note">
-            CIFRAS POR CONFIRMAR CON LA FUNDACIÓN
-          </span>
-
           <h2 className={styles.achievementsTitle}>Tu aporte logró…</h2>
 
           <div className={styles.cardsGrid3}>
-            {/* Card 1 */}
+            {/* Card 1: Donaciones aprobadas reales */}
             <article
               className={`${styles.achievementCard} ${styles.achievementCardGreen}`}
             >
@@ -48,15 +108,36 @@ const ImpactoSection = () => {
                 <BookIcon size={22} />
               </div>
               <p className={styles.achievementText}>
-                <strong>$50.000</strong> compraron materiales de estimulación
-                para una semana de trabajo en casa.
+                {hasApprovedDonations ? (
+                  <>
+                    <strong>
+                      {impact.approvedDonations}{' '}
+                      {impact.approvedDonations === 1
+                        ? 'donación aprobada'
+                        : 'donaciones aprobadas'}
+                    </strong>{' '}
+                    {impact.totalAmount > 0
+                      ? `(${formatCopCurrency(impact.totalAmount)} COP) han respaldado los procesos de estimulación temprana y educación no formal.`
+                      : 'han respaldado los procesos de estimulación temprana y educación no formal en nuestra sede.'}
+                  </>
+                ) : (
+                  <>
+                    <strong>Cada donación aprobada</strong> respalda los materiales
+                    pedagógicos y las sesiones de estimulación temprana para las
+                    familias que acompañamos en Manizales.
+                  </>
+                )}
               </p>
               <span className={`${styles.cardTag} ${styles.tagGreen}`}>
-                • «niños beneficiados este mes»
+                {hasApprovedDonations
+                  ? `• ${impact.approvedDonations} ${
+                      impact.approvedDonations === 1 ? 'aporte verificado' : 'aportes verificados'
+                    }`
+                  : '• Educación y estimulación temprana'}
               </span>
             </article>
 
-            {/* Card 2 */}
+            {/* Card 2: Padrinos activos reales */}
             <article
               className={`${styles.achievementCard} ${styles.achievementCardOrange}`}
             >
@@ -67,15 +148,33 @@ const ImpactoSection = () => {
                 <UsersIcon size={22} strokeWidth={2} />
               </div>
               <p className={styles.achievementText}>
-                <strong>Los padrinos de este mes</strong> renovaron los insumos
-                del taller de arte y autonomía.
+                {hasActiveSponsors ? (
+                  <>
+                    <strong>
+                      {impact.activeSponsors}{' '}
+                      {impact.activeSponsors === 1 ? 'padrino activo' : 'padrinos activos'}
+                    </strong>{' '}
+                    sostienen de forma continua los insumos y el acompañamiento de
+                    nuestros talleres de autonomía y desarrollo integral.
+                  </>
+                ) : (
+                  <>
+                    <strong>Nuestros padrinos solidarios</strong> dan continuidad a
+                    los talleres de autonomía, formación y acompañamiento familiar
+                    durante todo el año.
+                  </>
+                )}
               </p>
               <span className={`${styles.cardTag} ${styles.tagOrange}`}>
-                • «padrinos activos»
+                {hasActiveSponsors
+                  ? `• ${impact.activeSponsors} ${
+                      impact.activeSponsors === 1 ? 'padrino activo' : 'padrinos activos'
+                    }`
+                  : '• Plan Padrino ASISCO UP'}
               </span>
             </article>
 
-            {/* Card 3 */}
+            {/* Card 3: Historia institucional real de ASISCO UP en Manizales */}
             <article
               className={`${styles.achievementCard} ${styles.achievementCardGreen}`}
             >
@@ -83,14 +182,15 @@ const ImpactoSection = () => {
                 className={`${styles.cardIconCircle} ${styles.iconGreen}`}
                 aria-hidden="true"
               >
-                <GiftIcon size={22} strokeWidth={2} />
+                <PaletteIcon size={22} strokeWidth={2} />
               </div>
               <p className={styles.achievementText}>
-                <strong>Una donación en especie</strong> de 20 colchones llegó a
-                las familias damnificadas por el terremoto de agosto.
+                <strong>En nuestros talleres de danza, arte y acompañamiento juvenil</strong>{' '}
+                en Manizales, niños, jóvenes y adultos con síndrome de Down fortalecen
+                su expresión artística, su confianza y su participación en comunidad.
               </p>
               <span className={`${styles.cardTag} ${styles.tagGreen}`}>
-                • Certificado 012-2026
+                • Fundación ASISCO UP · Manizales
               </span>
             </article>
           </div>
@@ -166,13 +266,13 @@ const ImpactoSection = () => {
             </article>
           </div>
 
-          {/* Box de Meta de Recaudación: se alimenta de las iniciativas activas (BD) */}
+          {/* Box de Meta de Recaudación: se alimenta de las iniciativas activas */}
           {hasActiveInitiatives && (
             <div className={styles.goalCard}>
               <div className={styles.goalInfo}>
                 <p className={styles.goalSubtitle}>
-                  {initiatives.map((i) => i.titulo).join(" · ")}
-                </p>{" "}
+                  {initiatives.map((i) => i.titulo).join(' · ')}
+                </p>{' '}
                 <h3 className={styles.goalTitle}>
                   {formattedRecaudado} de {formattedGoal}
                 </h3>

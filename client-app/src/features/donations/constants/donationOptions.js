@@ -60,9 +60,9 @@ export const DONATION_BENEFITS = [
 export const ORGANIZATION_INFO = {
   name: 'Entidad sin ánimo de lucro',
   nit: '830.500.388-9',
-  address: 'Calle 88 #23 a 30, Manizales, Caldas',
-  phone: '300 287 50 41 · 891 69 66',
-  email: 'asisco.truinfo@gmail.com',
+  address: 'Calle 58 #23 a 30, Manizales, Caldas',
+  phone: '300 267 50 41 · 891 69 88',
+  email: 'asisco.triunfos@gmail.com',
   website: 'www.asiscoup.org',
   fullName: 'Asociación de Interés Social Comunitario ASISCO',
 };
@@ -136,28 +136,28 @@ export const INVESTMENT_CATEGORIES = [
 ];
 
 /**
- * Logros de impacto de ejemplo para la sección "Tu aporte logró…".
+ * Logros de impacto institucional para la sección "Tu aporte logró…".
  */
 export const IMPACT_STORIES = [
   {
     id: 'materials',
-    text: '$50.000 compraron materiales de estimulación para una semana de trabajo en casa.',
-    tag: '«niños beneficiados este mes»',
+    text: 'Cada aporte sostiene materiales pedagógicos y sesiones de estimulación temprana para las familias de Manizales.',
+    tag: 'Estimulación y educación',
     color: 'verde',
     icon: 'book',
   },
   {
     id: 'padrinos',
-    text: 'Los padrinos de este mes renovaron los insumos del taller de arte y autonomía.',
-    tag: '«padrinos activos»',
+    text: 'Nuestros padrinos dan continuidad a los procesos de autonomía, formación y acompañamiento integral durante todo el año.',
+    tag: 'Plan Padrino ASISCO UP',
     color: 'naranja',
     icon: 'star',
     featured: true,
   },
   {
-    id: 'inkind',
-    text: 'Una donación en especie de 20 colchones llegó a las familias damnificadas por el terremoto de agosto.',
-    tag: '• Certificado 012-2026',
+    id: 'culture',
+    text: 'En los talleres de danza, arte y acompañamiento juvenil, los participantes fortalecen su expresión, confianza e inclusión comunitaria.',
+    tag: 'Talleres ASISCO UP · Manizales',
     color: 'verde',
     icon: 'gift',
   },

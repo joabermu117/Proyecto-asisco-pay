@@ -50,10 +50,13 @@ sponsorshipRouter.post(
 /**
  * GET /api/sponsorships/stats
  * Aggregates active sponsorship counts and monthly recurring sums.
+ * [SEGURIDAD RBAC - ADMINISTRADOR]: Protegido con ROLE_ADMIN.
  * Note: Declared BEFORE /:id to prevent routing collisions.
  */
-sponsorshipRouter.get('/stats', (req, res, next) =>
-  sponsorshipController.getStats(req, res, next)
+sponsorshipRouter.get(
+  '/stats',
+  requireAdmin,
+  (req, res, next) => sponsorshipController.getStats(req, res, next)
 );
 
 /**

@@ -250,7 +250,7 @@ const AdminDashboardApp = () => {
         <Route
           path="configuracion"
           element={
-            <RoleGuard allowedRoles={[ROLES.ADMIN]}>
+            <RoleGuard allowedRoles={[ROLES.ADMIN, ROLES.REVISOR_FISCAL]}>
               <SignersConfigPage
                 signersConfig={signersConfig}
                 whatsappNumber={whatsappNumber}

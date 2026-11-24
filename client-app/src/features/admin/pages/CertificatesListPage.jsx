@@ -61,11 +61,10 @@ const CertificatesListPage = ({
     filters,
   });
 
-  // Métricas agregadas de certificados desde /certificates/stats
+  // Métricas agregadas de certificados
   const [stats, setStats] = useState({
     total: 0,
-    porEmitir: 0,
-    enFirma: 0,
+    pendientesFirma: 0,
     expedidos: 0,
     ultimoConsecutivo: `001-${new Date().getFullYear()}`,
   });
@@ -76,11 +75,13 @@ const CertificatesListPage = ({
       const s = res?.data || res || {};
       const expedidos = Number(s.firmados_contador || 0);
       const totalCount = Number(s.total || 0);
-      const enFirma = Math.max(0, totalCount - expedidos);
+      const pendientesFirma =
+        s.pendientes_firma !== undefined
+          ? Number(s.pendientes_firma)
+          : Math.max(0, totalCount - expedidos);
       setStats({
         total: totalCount,
-        porEmitir: 0,
-        enFirma,
+        pendientesFirma,
         expedidos,
         ultimoConsecutivo:
           s.ultimo_consecutivo ||
@@ -96,10 +97,7 @@ const CertificatesListPage = ({
         ).length;
         setStats({
           total: fallbackCertificates.length,
-          porEmitir: fallbackCertificates.filter(
-            (c) => c.estado === "por-emitir",
-          ).length,
-          enFirma: fallbackCertificates.length - expedidos,
+          pendientesFirma: Math.max(0, fallbackCertificates.length - expedidos),
           expedidos,
           ultimoConsecutivo: `00${fallbackCertificates.length}-${new Date().getFullYear()}`,
         });
@@ -148,7 +146,7 @@ const CertificatesListPage = ({
           <h1 className="asisco-certs-page__title">Certificados de donación</h1>
           <p className="asisco-certs-page__subtitle">
             Los expide y firma digitalmente el Revisor Fiscal según la Ley 1819
-            de 2016 (DonationCertificate).
+            de 2016.
           </p>
         </div>
 
@@ -170,20 +168,20 @@ const CertificatesListPage = ({
         </div>
       </header>
 
-      {/* Tarjetas de métricas KPI dinámicas desde /certificates/stats */}
+      {/* Tarjetas de métricas KPI */}
       <section
         className="asisco-certs-page__kpis"
         aria-label="Resumen de certificados"
       >
         <KpiCard
-          value={String(stats.porEmitir)}
-          label="Por emitir"
-          tone="amber"
+          value={String(stats.total)}
+          label="Total certificados"
+          tone="default"
         />
         <KpiCard
-          value={String(stats.enFirma)}
+          value={String(stats.pendientesFirma)}
           label="Pendientes de firma del Revisor Fiscal"
-          tone="primary"
+          tone="amber"
         />
         <KpiCard
           value={String(stats.expedidos)}
@@ -193,7 +191,7 @@ const CertificatesListPage = ({
         <KpiCard
           value={stats.ultimoConsecutivo}
           label="Último consecutivo"
-          tone="default"
+          tone="primary"
         />
       </section>
 

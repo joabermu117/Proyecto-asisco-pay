@@ -15,6 +15,14 @@ import {
 } from '../utils/taxCertificatePdfGenerator.js';
 import './CertificatePreview.css';
 
+const getDocTypeLabel = (tipoDoc) => {
+  const normalized = String(tipoDoc || 'CC').toUpperCase();
+  if (normalized === 'NIT') return 'NIT No.';
+  if (normalized === 'CE') return 'cédula de extranjería No.';
+  if (normalized === 'PP') return 'pasaporte No.';
+  return 'cédula de ciudadanía No.';
+};
+
 const CertificatePreview = ({ formData, signersConfig }) => {
   const valorEnLetras = numberToSpanishWords(formData.valorNumerico);
   const valorFormateado = formatCopCurrency(formData.valorNumerico);
@@ -22,10 +30,13 @@ const CertificatePreview = ({ formData, signersConfig }) => {
   const selectedAccount =
     BANK_ACCOUNTS.find((acc) => acc.id === formData.cuentaId) || BANK_ACCOUNTS[0];
 
-  const docTypeLabel =
-    formData.tipoDocumento === 'NIT'
-      ? 'NIT No.'
-      : 'cédula de ciudadanía No.';
+  const docTypeLabel = getDocTypeLabel(formData.tipoDocumento);
+  const isCertSigned = Boolean(
+    formData?.firmado_por_contador ||
+      formData?.firmado_revisor_fiscal ||
+      formData?.estado === 'FIRMADO' ||
+      formData?.estado === 'expedido'
+  );
 
   const decoded = decodeSignatureMetadata(formData.url_archivo, signersConfig);
   const rfNombre =
@@ -77,7 +88,7 @@ const CertificatePreview = ({ formData, signersConfig }) => {
       donationDate: formData.fechaDonacion,
       signatureDate: formData.fecha_firma || new Date().toISOString(),
       verificationCode: formData.codigoVerificacion,
-      isSigned: true,
+      isSigned: isCertSigned,
       nombreContador: rfNombre,
       cedulaContador: rfCedula,
       tarjetaProfesionalContador: rfTarjeta,
@@ -120,16 +131,12 @@ const CertificatePreview = ({ formData, signersConfig }) => {
             El suscrito Contador Público{' '}
             <strong>{rfNombre}</strong>, identificado con la
             cédula No.{' '}
-            <mark className="asisco-cert-preview__placeholder">
-              {rfCedula}
-            </mark>
+            <strong>{rfCedula}</strong>
             , con tarjeta profesional No.{' '}
-            <mark className="asisco-cert-preview__placeholder">
-              {rfTarjeta}
-            </mark>
+            <strong>{rfTarjeta}</strong>
             , en calidad de Revisor Fiscal de la{' '}
             <strong>{signersConfig.entidad.nombreCompleto}</strong>, con NIT{' '}
-            <strong>{signersConfig.entidad.nit}</strong>, organización sin ánimo de lucro
+            <strong>{signersConfig.entidad.nit || '830.500.388-9'}</strong>, organización sin ánimo de lucro
             con personería jurídica reconocida por la Cámara de Comercio de Manizales,
             Caldas, en ejercicio de la facultad conferida por los artículos 434 y 144 del
             Decreto 2150 de 1995 y de su Decreto Reglamentario 427 de 1996 y el Decreto
@@ -149,12 +156,12 @@ const CertificatePreview = ({ formData, signersConfig }) => {
               <strong>
                 {valorEnLetras} ({valorFormateado})
               </strong>
-              , donación consignada en la cuenta{' '}
+              , donación consignada en la{' '}
               <strong>
-                {selectedAccount.tipoCuenta} No. {selectedAccount.numeroCuenta}
-              </strong>{' '}
-              del banco <strong>{selectedAccount.banco}</strong>, durante el periodo
-              fiscal <strong>{formData.periodo}</strong>.
+                {selectedAccount.descripcionCuenta ||
+                  `cuenta institucional registrada de la Fundación ASISCO UP (${selectedAccount.banco})`}
+              </strong>
+              , durante el periodo fiscal <strong>{formData.periodo}</strong>.
             </p>
           ) : (
             <p>
@@ -218,14 +225,7 @@ const CertificatePreview = ({ formData, signersConfig }) => {
               {rfNombre}
             </p>
             <p className="asisco-cert-preview__signer-meta">
-              CC. No.{' '}
-              <mark className="asisco-cert-preview__placeholder">
-                {rfCedula}
-              </mark>{' '}
-              · T.P.{' '}
-              <mark className="asisco-cert-preview__placeholder">
-                {rfTarjeta}
-              </mark>
+              CC. No. {rfCedula} · T.P. {rfTarjeta}
             </p>
             <p className="asisco-cert-preview__signer-role">
               {signersConfig.revisorFiscal.cargo}
@@ -247,10 +247,7 @@ const CertificatePreview = ({ formData, signersConfig }) => {
               {rlNombre}
             </p>
             <p className="asisco-cert-preview__signer-meta">
-              CC. No.{' '}
-              <mark className="asisco-cert-preview__placeholder">
-                {rlCedula}
-              </mark>
+              CC. No. {rlCedula}
             </p>
             <p className="asisco-cert-preview__signer-role">
               {signersConfig.representanteLegal.cargo}
@@ -261,8 +258,8 @@ const CertificatePreview = ({ formData, signersConfig }) => {
         {/* Pie de verificación */}
         <footer className="asisco-cert-preview__footer">
           Código de verificación:{' '}
-          <strong>{formData.codigoVerificacion || 'ASC-013-2026-7F3K'}</strong> ·
-          Verificable en www.asiscocup.org/certificados
+          <strong>{formData.codigoVerificacion || 'ASC-CERT'}</strong> ·
+          Verificable en www.asiscoup.org/mis-certificados
         </footer>
       </div>
     </section>

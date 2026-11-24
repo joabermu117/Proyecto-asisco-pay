@@ -222,11 +222,6 @@ const CertificateForm = ({
               : 'Firmar y expedir certificado (Revisor Fiscal)'}
           </Button>
         )}
-        <div className="asisco-cert-form__draft-action">
-          <Button type="button" variant="link" onClick={onSaveDraft}>
-            Guardar borrador
-          </Button>
-        </div>
       </div>
     </form>
   );

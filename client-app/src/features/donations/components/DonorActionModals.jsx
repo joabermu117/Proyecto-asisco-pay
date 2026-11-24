@@ -189,7 +189,7 @@ export const ContactDonorModal = ({ donor, onClose, onSend }) => {
             value={channel}
             onChange={(e) => setChannel(e.target.value)}
           >
-            <option value="EMAIL">Correo electrónico (EMAIL)</option>
+            <option value="EMAIL">Correo electrónico</option>
             <option value="WHATSAPP">WhatsApp</option>
             <option value="SMS">Mensaje de texto (SMS)</option>
           </select>
@@ -257,7 +257,7 @@ export const RegisterDonationModal = ({ onClose, onRegister }) => {
       nombre: '',
       correo: '',
       documento: '',
-      celular: '3100000000',
+      celular: '',
       ciudad: 'Manizales',
       tipo: 'MONETARIA',
       monto: '100000',
@@ -326,7 +326,7 @@ export const RegisterDonationModal = ({ onClose, onRegister }) => {
       <header className="asisco-modal__header">
         <div>
           <h3 id={titleId} className="asisco-modal__title">
-            Registrar nueva donación en base de datos
+            Registrar nueva donación
           </h3>
           <p className="asisco-modal__subtitle">
             Registra aportes monetarios, suscripciones de Plan Padrino o donaciones en especie.
@@ -527,7 +527,7 @@ export const RegisterDonationModal = ({ onClose, onRegister }) => {
             Cancelar
           </Button>
           <Button type="submit" variant="primary" disabled={isSubmitting}>
-            {isSubmitting ? 'Guardando en BD...' : 'Guardar donación'}
+            {isSubmitting ? 'Guardando...' : 'Guardar donación'}
           </Button>
         </footer>
       </form>

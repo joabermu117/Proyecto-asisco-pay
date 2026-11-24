@@ -38,7 +38,7 @@ const RoleGuard = ({
           color: 'var(--color-text-secondary, #4b5563)',
         }}
       >
-        <p>Verificando credenciales y permisos de rol en ms-security...</p>
+        <p>Verificando tus permisos de acceso...</p>
       </div>
     );
   }
@@ -48,7 +48,6 @@ const RoleGuard = ({
   }
 
   if (allowedRoles.length > 0 && !userHasAnyRole(user, allowedRoles)) {
-    const requiredLabel = allowedRoles.join(' o ');
     return (
       <div
         style={{
@@ -87,11 +86,11 @@ const RoleGuard = ({
             <ShieldIcon size={24} />
           </div>
           <h2 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: '0.5rem', color: '#111827' }}>
-            Acceso restringido por rol
+            Acceso restringido
           </h2>
           <p style={{ color: '#4b5563', fontSize: '0.95rem', lineHeight: 1.5, marginBottom: '1.25rem' }}>
-            Esta sección requiere el rol <strong>{requiredLabel}</strong> en el servicio de
-            seguridad. Tu sesión actual tiene el rol <strong>{user.rol || 'SIN_ROL'}</strong>.
+            No tienes permisos para acceder a esta sección. Si necesitas acceso, comunícate con la
+            dirección de la Fundación.
           </p>
           <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             <Link

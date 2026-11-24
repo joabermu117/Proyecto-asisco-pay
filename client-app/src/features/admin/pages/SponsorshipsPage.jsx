@@ -15,6 +15,7 @@ import Pagination from "../../../components/ui/Pagination.jsx";
 import SearchInput from "../../../components/ui/SearchInput.jsx";
 import { NativeModalDialog } from "../../donations/components/DonorActionModals.jsx";
 import "../../donations/components/DonorsTable.css";
+import { useAuth } from "../../auth/context/AuthContext.jsx";
 import { usePaginatedResource } from "../hooks/usePaginatedResource.js";
 import {
   fetchDonations,
@@ -56,15 +57,30 @@ const isAnnualSponsorship = (sub) => {
   return false;
 };
 
-/**
- * Modal de historial de aportes del padrino.
- * Carga el historial de donaciones bajo demanda vía fetchDonations({ donante_id })
- * al abrirse, eliminando la precarga masiva de todas las transacciones históricas.
- */
+const SPONSORSHIP_STATUS_LABELS = {
+  ACTIVA: "Activa",
+  PAUSADA: "Pausada",
+  CANCELADA: "Cancelada",
+};
+
+const TX_STATUS_LABELS = {
+  APROBADA: "Aprobada",
+  ENTREGADA: "Entregada",
+  PENDIENTE: "Pendiente",
+  RECHAZADA: "Rechazada",
+  ANULADA: "Anulada",
+};
+
+const TX_TYPE_LABELS = {
+  MONETARIA: "Donación única",
+  EN_ESPECIE: "En especie",
+};
+
 const SponsorshipHistoryModal = ({
   sponsorship,
   onClose,
   onIssueCertificate,
+  canIssueCertificate = false,
 }) => {
   const titleId = useId();
   const [historyList, setHistoryList] = useState([]);
@@ -141,7 +157,9 @@ const SponsorshipHistoryModal = ({
           <div className="asisco-sponsorship-history__stat">
             <span>Estado Suscripción</span>
             <strong>
-              {sponsorship.estado} ({isAnnual ? "Anual" : "Mensual"})
+              {SPONSORSHIP_STATUS_LABELS[sponsorship.estado] ||
+                sponsorship.estado}{" "}
+              ({isAnnual ? "Anual" : "Mensual"})
             </strong>
           </div>
           <div className="asisco-sponsorship-history__stat">
@@ -174,19 +192,25 @@ const SponsorshipHistoryModal = ({
                 <th>MONTO</th>
                 <th>FECHA</th>
                 <th>ESTADO</th>
-                <th>ACCIÓN</th>
+                {canIssueCertificate && <th>ACCIÓN</th>}
               </tr>
             </thead>
             <tbody>
               {loadingHistory ? (
                 <tr>
-                  <td colSpan={6} className="asisco-donors-table__empty">
-                    Consultando cobros históricos bajo demanda...
+                  <td
+                    colSpan={canIssueCertificate ? 6 : 5}
+                    className="asisco-donors-table__empty"
+                  >
+                    Consultando cobros históricos...
                   </td>
                 </tr>
               ) : historyList.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="asisco-donors-table__empty">
+                  <td
+                    colSpan={canIssueCertificate ? 6 : 5}
+                    className="asisco-donors-table__empty"
+                  >
                     No se encontraron cobros históricos para este padrino.
                   </td>
                 </tr>
@@ -208,7 +232,7 @@ const SponsorshipHistoryModal = ({
                               .startsWith("ASISCO-PADA")
                             ? "Padrino Anual"
                             : "Padrino Mensual"
-                          : tx.tipo}
+                          : TX_TYPE_LABELS[tx.tipo] || tx.tipo}
                       </Badge>
                     </td>
                     <td>
@@ -230,32 +254,35 @@ const SponsorshipHistoryModal = ({
                         }
                         showDot
                       >
-                        {tx.estado_transaccion}
+                        {TX_STATUS_LABELS[tx.estado_transaccion] ||
+                          tx.estado_transaccion}
                       </Badge>
                     </td>
-                    <td>
-                      <Button
-                        variant="link"
-                        size="sm"
-                        onClick={() => {
-                          onClose();
-                          onIssueCertificate?.({
-                            donacion_id: tx.id,
-                            donante_id: donor.id || sponsorship.donante_id,
-                            nombre: donorName,
-                            documento: donor.numero_documento || "",
-                            tipoDocumento: donor.tipo_documento || "CC",
-                            monto: Number(
-                              tx.monto || sponsorship.cuota_mensual || 100000,
-                            ),
-                            fecha: formatDate(tx.createdAt),
-                            esEspecie: false,
-                          });
-                        }}
-                      >
-                        Certificar
-                      </Button>
-                    </td>
+                    {canIssueCertificate && (
+                      <td>
+                        <Button
+                          variant="link"
+                          size="sm"
+                          onClick={() => {
+                            onClose();
+                            onIssueCertificate?.({
+                              donacion_id: tx.id,
+                              donante_id: donor.id || sponsorship.donante_id,
+                              nombre: donorName,
+                              documento: donor.numero_documento || "",
+                              tipoDocumento: donor.tipo_documento || "CC",
+                              monto: Number(
+                                tx.monto || sponsorship.cuota_mensual || 100000,
+                              ),
+                              fecha: formatDate(tx.createdAt),
+                              esEspecie: false,
+                            });
+                          }}
+                        >
+                          Certificar
+                        </Button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -265,7 +292,7 @@ const SponsorshipHistoryModal = ({
       </div>
 
       <footer className="asisco-modal__footer">
-        {historyList.length > 0 && (
+        {canIssueCertificate && historyList.length > 0 && (
           <Button
             variant="outline"
             icon={<CertificateIcon size={16} />}
@@ -310,6 +337,7 @@ const SponsorshipsPage = ({
   onUpdateSponsorshipStatus,
   onIssueCertificateFromDonor,
 }) => {
+  const { isRevisorFiscal } = useAuth();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("todos");
   const [selectedSponsorshipForHistory, setSelectedSponsorshipForHistory] =
@@ -426,7 +454,7 @@ const SponsorshipsPage = ({
           </h1>
           <p className="asisco-sponsorships-page__subtitle">
             Seguimiento de benefactores recurrentes (mensuales y anuales),
-            estado de suscripción e historial auditable de cobros en la BD
+            estado de suscripción e historial de cobros
           </p>
         </div>
 
@@ -439,7 +467,7 @@ const SponsorshipsPage = ({
         </Button> */}
       </header>
 
-      {/* Tarjetas KPI desde /sponsorships/stats */}
+      {/* Tarjetas KPI */}
       <section
         className="asisco-sponsorships-page__kpis"
         aria-label="Métricas de Plan Padrino"
@@ -447,28 +475,28 @@ const SponsorshipsPage = ({
         <KpiCard
           value={String(stats.activeCount)}
           label="Padrinos Activos"
-          sublabel={`De ${stats.total} suscripciones registradas`}
+          sublabel={`De ${stats.total} ${stats.total === 1 ? "suscripción registrada" : "suscripciones registradas"}`}
           tone="primary"
           icon={<HeartIcon size={20} />}
         />
         <KpiCard
           value={formatCop(stats.monthlyTotal)}
-          label="Recaudo Recurrente Estimado"
-          sublabel="Cuotas activas (mensuales y anuales)"
+          label="Compromisos Recurrentes Activos"
+          sublabel="Suma de cuotas activas (mensuales y anuales)"
           tone="amber"
           icon={<DollarIcon size={20} />}
         />
         <KpiCard
           value={String(stats.pausedCount + stats.cancelledCount)}
           label="Pausados / Cancelados"
-          sublabel={`${stats.pausedCount} pausados · ${stats.cancelledCount} cancelados`}
+          sublabel={`${stats.pausedCount} ${stats.pausedCount === 1 ? "pausado" : "pausados"} · ${stats.cancelledCount} ${stats.cancelledCount === 1 ? "cancelado" : "cancelados"}`}
           tone="default"
           icon={<UsersIcon size={20} />}
         />
         <KpiCard
           value={String(stats.recurringDonationsCount)}
           label="Aportes Históricos Padrinos"
-          sublabel="Transacciones recurrentes en BD"
+          sublabel="Transacciones recurrentes registradas"
           tone="purple"
         />
       </section>
@@ -533,7 +561,7 @@ const SponsorshipsPage = ({
                 <th>CUOTA / FRECUENCIA</th>
                 <th>DÍA DE COBRO</th>
                 <th>INICIO</th>
-                <th>APORTES EN BD</th>
+                <th>APORTES</th>
                 <th>ESTADO SUSCRIPCIÓN</th>
                 <th>ACCIÓN</th>
               </tr>
@@ -542,8 +570,7 @@ const SponsorshipsPage = ({
               {isLoading && displayedSponsorships.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="asisco-donors-table__empty">
-                    Cargando suscripciones de Plan Padrino desde la base de
-                    datos...
+                    Cargando suscripciones de Plan Padrino...
                   </td>
                 </tr>
               ) : displayedSponsorships.length === 0 ? (
@@ -629,7 +656,7 @@ const SponsorshipsPage = ({
                               setSelectedSponsorshipForHistory(sub)
                             }
                           >
-                            Historial BD
+                            Ver historial
                           </Button>
                           <Button
                             variant="link"
@@ -668,12 +695,13 @@ const SponsorshipsPage = ({
         />
       </section>
 
-      {/* Modal de detalle: carga donaciones bajo demanda */}
+      {/* Modal de detalle */}
       {selectedSponsorshipForHistory && (
         <SponsorshipHistoryModal
           sponsorship={selectedSponsorshipForHistory}
           onClose={() => setSelectedSponsorshipForHistory(null)}
           onIssueCertificate={onIssueCertificateFromDonor}
+          canIssueCertificate={isRevisorFiscal}
         />
       )}
     </div>

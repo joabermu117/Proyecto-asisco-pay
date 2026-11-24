@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  INITIAL_CERTIFICATES,
   getStoredSignersConfig,
   setSignersConfigCache,
 } from '../../certificates/data/certificatesMock.js';
@@ -52,6 +51,40 @@ import {
   EVENT_INITIATIVES_UPDATED,
   DEFAULT_WHATSAPP_NUMBER,
 } from '../../donations/services/donationsStorage.js';
+
+const DELIVERY_STATUS_LABELS = {
+  PENDIENTE_ENTREGA: 'Pendiente de entrega',
+  PENDIENTE_RECEPCION: 'Pendiente de recepción',
+  RECIBIDO: 'Recibido en sede',
+  VERIFICADO: 'Verificado',
+  ENTREGADO_COMUNIDAD: 'Entregado a comunidad',
+  CANCELADO: 'Cancelado',
+};
+
+const SPONSORSHIP_STATUS_LABELS = {
+  ACTIVA: 'Activa',
+  PAUSADA: 'Pausada',
+  CANCELADA: 'Cancelada',
+};
+
+const MESSAGE_STATUS_LABELS = {
+  ENVIADO: 'Enviado',
+  PENDIENTE: 'Pendiente',
+  FALLIDO: 'Fallido',
+};
+
+const CHANNEL_LABELS = {
+  EMAIL: 'correo electrónico',
+  WHATSAPP: 'WhatsApp',
+  SMS: 'mensaje de texto',
+};
+
+const INITIATIVE_STATUS_LABELS = {
+  BORRADOR: 'borrador',
+  ACTIVA: 'activa',
+  FINALIZADA: 'finalizada',
+  CANCELADA: 'cancelada',
+};
 
 export const maskDocument = (tipo = 'CC', num = '') => {
   const clean = String(num).trim();
@@ -165,9 +198,7 @@ export const useAdminDashboard = () => {
   const [evidences, setEvidences] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  const [selectedCertificate, setSelectedCertificate] = useState(
-    INITIAL_CERTIFICATES[0] || null
-  );
+  const [selectedCertificate, setSelectedCertificate] = useState(null);
   const [signersConfig, setSignersConfig] = useState(() =>
     getStoredSignersConfig()
   );
@@ -180,8 +211,8 @@ export const useAdminDashboard = () => {
   const [isGlobalRegisterModalOpen, setIsGlobalRegisterModalOpen] =
     useState(false);
 
-  const showToast = useCallback((message) => {
-    setNotification(message);
+  const showToast = useCallback((message, type = 'success') => {
+    setNotification({ message, type });
   }, []);
 
   const dismissNotification = useCallback(() => {
@@ -277,90 +308,66 @@ export const useAdminDashboard = () => {
 
   // --- CRUD de Donaciones ---
   const handleRegisterDonation = async (apiPayload) => {
-    let created = null;
     try {
-      created = await createAdminDonation(apiPayload);
+      const created = await createAdminDonation(apiPayload);
+      setDonations((prev) => [
+        created,
+        ...prev.filter((d) => d.id !== created.id),
+      ]);
+      showToast(
+        `Donación de ${
+          apiPayload.donor?.nombre_razon_social || 'benefactor'
+        } registrada exitosamente.`
+      );
+      setIsGlobalRegisterModalOpen(false);
+      return created;
     } catch (err) {
-      console.warn('Backend offline o error al registrar donación:', err);
+      showToast(
+        err?.message || 'No se pudo registrar la donación. Intenta nuevamente.',
+        'error'
+      );
+      throw err;
     }
-
-    if (!created) {
-      const isKind = apiPayload.tipo === 'EN_ESPECIE';
-      created = {
-        id: `don-${Date.now()}`,
-        donante_id: `usr-${Date.now()}`,
-        monto: isKind ? null : Number(apiPayload.monto || 0),
-        cuota_mensual:
-          apiPayload.tipo === 'RECURRENTE_PADRINO'
-            ? Number(apiPayload.cuota_mensual || apiPayload.monto || 0)
-            : null,
-        tipo: apiPayload.tipo,
-        referencia: `ASC-${Date.now().toString().slice(-6)}`,
-        medio_pago: apiPayload.medio_pago || 'TRANSFERENCIA',
-        estado_transaccion: 'APROBADA',
-        descripcion_especie: apiPayload.descripcion_especie || null,
-        estado_entrega: isKind ? 'PENDIENTE_RECEPCION' : null,
-        requiere_certificado: Boolean(apiPayload.requiere_certificado),
-        createdAt: new Date().toISOString(),
-        donante: {
-          id: `usr-${Date.now()}`,
-          nombre_razon_social:
-            apiPayload.donor?.nombre_razon_social || 'Donante ASISCO',
-          correo: apiPayload.donor?.correo || '',
-          tipo_documento: apiPayload.donor?.tipo_documento || 'CC',
-          numero_documento: apiPayload.donor?.numero_documento || '',
-          celular: apiPayload.donor?.celular || '',
-          ciudad: apiPayload.donor?.ciudad || '',
-        },
-      };
-    }
-
-    setDonations((prev) => [created, ...prev.filter((d) => d.id !== created.id)]);
-
-    showToast(
-      `Donación de ${
-        apiPayload.donor?.nombre_razon_social || 'benefactor'
-      } registrada exitosamente.`
-    );
-    setIsGlobalRegisterModalOpen(false);
-    return created;
   };
 
   const handleApproveDonation = async (donationItem) => {
     const id = donationItem.id;
     try {
       await updateDonation(id, { estado_transaccion: 'APROBADA' });
+      setDonations((prev) =>
+        prev.map((d) =>
+          d.id === id ? { ...d, estado_transaccion: 'APROBADA' } : d
+        )
+      );
+      showToast(
+        `Transacción ${donationItem.referencia || id} aprobada exitosamente.`
+      );
     } catch (err) {
-      console.warn('Backend offline, aprobando localmente:', err);
+      showToast(
+        err?.message || 'No se pudo aprobar la donación. Intenta nuevamente.',
+        'error'
+      );
     }
-
-    setDonations((prev) =>
-      prev.map((d) => (d.id === id ? { ...d, estado_transaccion: 'APROBADA' } : d))
-    );
-
-    showToast(
-      `Transacción ${
-        donationItem.referencia || id
-      } aprobada exitosamente.`
-    );
   };
 
   const handleUpdateDeliveryStatus = async (donationId, nextStatus) => {
     try {
       await updateInKindDeliveryStatus(donationId, nextStatus);
+      setDonations((prev) =>
+        prev.map((d) =>
+          d.id === donationId ? { ...d, estado_entrega: nextStatus } : d
+        )
+      );
+      const statusLabel = DELIVERY_STATUS_LABELS[nextStatus] || nextStatus;
+      showToast(
+        `Estado de entrega de la donación en especie actualizado a "${statusLabel}".`
+      );
     } catch (err) {
-      console.warn('Backend offline, actualizando estado de entrega:', err);
+      showToast(
+        err?.message || 'No se pudo actualizar el estado de entrega.',
+        'error'
+      );
     }
-
-    setDonations((prev) =>
-      prev.map((d) =>
-        d.id === donationId ? { ...d, estado_entrega: nextStatus } : d
-      )
-    );
-
-    showToast(
-      `Estado logístico de la donación en especie actualizado a ${nextStatus}.`
-    );
   };
 
   const handleDeleteDonation = async (donationIdOrItem) => {
@@ -370,12 +377,14 @@ export const useAdminDashboard = () => {
         : donationIdOrItem;
     try {
       await deleteDonation(id);
+      setDonations((prev) => prev.filter((d) => d.id !== id));
+      showToast('Donación eliminada correctamente.');
     } catch (err) {
-      console.warn('Backend offline, eliminando:', err);
+      showToast(
+        err?.message || 'No se pudo eliminar la donación.',
+        'error'
+      );
     }
-
-    setDonations((prev) => prev.filter((d) => d.id !== id));
-    showToast(`Donación eliminada correctamente.`);
   };
 
   // --- CRUD de Donantes ---
@@ -384,25 +393,28 @@ export const useAdminDashboard = () => {
       if (donorId) {
         await updateDonor(donorId, donorPayload);
         showToast(
-          `Perfil de ${donorPayload.nombre_razon_social} actualizado en la base de datos.`
+          `Perfil de ${donorPayload.nombre_razon_social} actualizado correctamente.`
         );
       } else {
         await createDonor(donorPayload);
         showToast(
-          `Donante ${donorPayload.nombre_razon_social} creado en la base de datos.`
+          `Donante ${donorPayload.nombre_razon_social} registrado correctamente.`
         );
       }
     } catch (error) {
-      showToast(error.message || 'Error al actualizar el donante.');
+      showToast(
+        error.message || 'No se pudo actualizar el perfil del donante.',
+        'error'
+      );
     }
   };
 
   const handleDeleteDonor = async (donor) => {
     try {
       await deleteDonor(donor.id);
-      showToast(`Donante eliminado correctamente.`);
+      showToast('Donante eliminado correctamente.');
     } catch (error) {
-      showToast(error.message || 'No se pudo eliminar el donante.');
+      showToast(error.message || 'No se pudo eliminar el donante.', 'error');
     }
   };
 
@@ -410,10 +422,12 @@ export const useAdminDashboard = () => {
   const handleChangeSponsorshipStatus = async (sponsorshipId, nextStatus) => {
     try {
       await updateSponsorshipStatus(sponsorshipId, nextStatus);
-      showToast(`Estado de la suscripción actualizado a ${nextStatus}.`);
+      const statusLabel = SPONSORSHIP_STATUS_LABELS[nextStatus] || nextStatus;
+      showToast(`Estado de la suscripción actualizado a "${statusLabel}".`);
     } catch (error) {
       showToast(
-        error.message || 'No se pudo actualizar el estado del apadrinamiento.'
+        error.message || 'No se pudo actualizar el estado del apadrinamiento.',
+        'error'
       );
     }
   };
@@ -475,21 +489,21 @@ export const useAdminDashboard = () => {
         } firmado digitalmente por el Revisor Fiscal (${nombreContador}).`
       );
     } catch (error) {
-      showToast(error.message || 'No se pudo firmar el certificado.');
+      showToast(error.message || 'No se pudo firmar el certificado.', 'error');
     }
   };
 
   const handleDeleteCertificate = async (cert) => {
     if (!cert.dbId) {
       setCertificates((prev) => prev.filter((item) => item.id !== cert.id));
-      showToast(`Certificado eliminado correctamente.`);
+      showToast('Certificado eliminado correctamente.');
       return;
     }
     try {
       await deleteCertificate(cert.dbId);
-      showToast(`Certificado eliminado correctamente.`);
+      showToast('Certificado eliminado correctamente.');
     } catch (error) {
-      showToast(error.message || 'No se pudo eliminar el certificado.');
+      showToast(error.message || 'No se pudo eliminar el certificado.', 'error');
     }
   };
 
@@ -533,11 +547,12 @@ export const useAdminDashboard = () => {
       }
       navigate('/admin/certificados');
       showToast(
-        `Certificado ${updatedForm.consecutivoAsignar} (${updatedForm.donante}) firmado por el Revisor Fiscal y guardado en la base de datos.`
+        `Certificado ${updatedForm.consecutivoAsignar} (${updatedForm.donante}) firmado por el Revisor Fiscal y expedido correctamente.`
       );
     } catch (error) {
       showToast(
-        error.message || 'Error al firmar el certificado en la base de datos.'
+        error.message || 'No se pudo firmar el certificado. Intenta nuevamente.',
+        'error'
       );
     }
   };
@@ -600,11 +615,12 @@ export const useAdminDashboard = () => {
   const handleCreateEvidence = async (evidencePayload) => {
     try {
       const created = await createEvidence(evidencePayload);
-      showToast('Evidencia guardada exitosamente en la base de datos.');
+      showToast('Evidencia guardada exitosamente.');
       return created;
     } catch (error) {
       showToast(
-        error.message || 'No se pudo guardar la evidencia en la base de datos.'
+        error.message || 'No se pudo guardar la evidencia.',
+        'error'
       );
       throw error;
     }
@@ -613,10 +629,10 @@ export const useAdminDashboard = () => {
   const handleUpdateEvidence = async (evidenceId, updatePayload) => {
     try {
       const updated = await updateEvidence(evidenceId, updatePayload);
-      showToast(`Evidencia actualizada en la base de datos.`);
+      showToast('Evidencia actualizada correctamente.');
       return updated;
     } catch (error) {
-      showToast(error.message || 'No se pudo actualizar la evidencia.');
+      showToast(error.message || 'No se pudo actualizar la evidencia.', 'error');
       throw error;
     }
   };
@@ -624,13 +640,13 @@ export const useAdminDashboard = () => {
   const handleDeleteEvidence = async (evidenceId) => {
     try {
       await deleteEvidence(evidenceId);
-      showToast(`Evidencia eliminada de la base de datos.`);
+      showToast('Evidencia eliminada correctamente.');
     } catch (error) {
-      showToast(error.message || 'No se pudo eliminar la evidencia.');
+      showToast(error.message || 'No se pudo eliminar la evidencia.', 'error');
     }
   };
 
-  // --- CRUD de Mensajes (ContributorMessage) ---
+  // --- CRUD de Mensajes ---
   const handleSendMessage = async (msgPayload) => {
     try {
       const apiBody = {
@@ -645,11 +661,10 @@ export const useAdminDashboard = () => {
         await createContributorMessage(apiBody);
       }
       setContactModalDonor(null);
-      showToast(
-        `Comunicación enviada y registrada en ContributorMessage (${apiBody.tipo_canal}).`
-      );
+      const canalLabel = CHANNEL_LABELS[apiBody.tipo_canal] || 'correo electrónico';
+      showToast(`Mensaje enviado correctamente por ${canalLabel}.`);
     } catch (error) {
-      showToast(error.message || 'No se pudo registrar el mensaje.');
+      showToast(error.message || 'No se pudo enviar el mensaje.', 'error');
     }
   };
 
@@ -660,18 +675,22 @@ export const useAdminDashboard = () => {
         nextStatus,
         nextStatus === 'ENVIADO' ? new Date().toISOString() : undefined
       );
-      showToast(`Estado del mensaje actualizado a ${nextStatus}.`);
+      const statusLabel = MESSAGE_STATUS_LABELS[nextStatus] || nextStatus;
+      showToast(`Estado del mensaje actualizado a "${statusLabel}".`);
     } catch (error) {
-      showToast(error.message || 'No se pudo actualizar el estado del mensaje.');
+      showToast(
+        error.message || 'No se pudo actualizar el estado del mensaje.',
+        'error'
+      );
     }
   };
 
   const handleDeleteMessage = async (messageId) => {
     try {
       await deleteContributorMessage(messageId);
-      showToast(`Mensaje eliminado de la bitácora.`);
+      showToast('Mensaje eliminado de la bitácora.');
     } catch (error) {
-      showToast(error.message || 'No se pudo eliminar el mensaje.');
+      showToast(error.message || 'No se pudo eliminar el mensaje.', 'error');
     }
   };
 
@@ -698,10 +717,13 @@ export const useAdminDashboard = () => {
         new CustomEvent(EVENT_SIGNERS_CONFIG_UPDATED, { detail: updatedConfig })
       );
       showToast(
-        'Configuración del Revisor Fiscal y foto de firma digital guardadas en la base de datos.'
+        'Datos de firmantes y firma digital guardados correctamente.'
       );
     } catch (err) {
-      showToast(err.message || 'No se pudo guardar la configuración de firmantes.');
+      showToast(
+        err.message || 'No se pudo guardar la configuración de firmantes.',
+        'error'
+      );
     }
   };
 
@@ -714,9 +736,12 @@ export const useAdminDashboard = () => {
       window.dispatchEvent(
         new CustomEvent(EVENT_WHATSAPP_UPDATED, { detail: persisted })
       );
-      showToast('Número de WhatsApp guardado exitosamente en la base de datos.');
+      showToast('Número de WhatsApp guardado exitosamente.');
     } catch (err) {
-      showToast(err.message || 'No se pudo guardar el número de WhatsApp.');
+      showToast(
+        err.message || 'No se pudo guardar el número de WhatsApp.',
+        'error'
+      );
     }
   };
 
@@ -737,7 +762,7 @@ export const useAdminDashboard = () => {
       window.dispatchEvent(new CustomEvent(EVENT_INITIATIVES_UPDATED));
       return true;
     } catch (err) {
-      showToast(err.message || 'No se pudo guardar la iniciativa.');
+      showToast(err.message || 'No se pudo guardar la iniciativa.', 'error');
       return false;
     }
   };
@@ -745,10 +770,14 @@ export const useAdminDashboard = () => {
   const handleChangeInitiativeStatus = async (initiativeId, estado) => {
     try {
       await updateInitiativeApi(initiativeId, { estado });
-      showToast(`Iniciativa marcada como ${estado.toLowerCase()}.`);
+      const statusLabel = INITIATIVE_STATUS_LABELS[estado] || estado.toLowerCase();
+      showToast(`Iniciativa marcada como ${statusLabel}.`);
       window.dispatchEvent(new CustomEvent(EVENT_INITIATIVES_UPDATED));
     } catch (err) {
-      showToast(err.message || 'No se pudo cambiar el estado de la iniciativa.');
+      showToast(
+        err.message || 'No se pudo cambiar el estado de la iniciativa.',
+        'error'
+      );
     }
   };
 
@@ -758,7 +787,7 @@ export const useAdminDashboard = () => {
       showToast('Iniciativa eliminada.');
       window.dispatchEvent(new CustomEvent(EVENT_INITIATIVES_UPDATED));
     } catch (err) {
-      showToast(err.message || 'No se pudo eliminar la iniciativa.');
+      showToast(err.message || 'No se pudo eliminar la iniciativa.', 'error');
     }
   };
 

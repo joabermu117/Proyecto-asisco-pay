@@ -4,8 +4,8 @@
  * Nombres de roles leídos desde variables de entorno (con valores por defecto alineados a ms-security).
  */
 export const ROLES = {
-  ADMIN: (import.meta.env?.VITE_ROLE_ADMIN || 'ADMINISTRADOR').trim().toUpperCase(),
-  REVISOR_FISCAL: (import.meta.env?.VITE_ROLE_REVISOR_FISCAL || 'REVISOR_FISCAL')
+  ADMIN: (import.meta.env?.VITE_ROLE_ADMIN || 'ADMIN,ADMINISTRADOR').trim().toUpperCase(),
+  REVISOR_FISCAL: (import.meta.env?.VITE_ROLE_REVISOR_FISCAL || 'REVISOR FISCAL,REVISOR_FISCAL')
     .trim()
     .toUpperCase(),
   DONANTE: (import.meta.env?.VITE_ROLE_DONANTE || 'DONANTE').trim().toUpperCase(),

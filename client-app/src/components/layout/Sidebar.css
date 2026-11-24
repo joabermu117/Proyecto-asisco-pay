@@ -10,6 +10,7 @@
   position: sticky;
   top: 0;
   height: 100vh;
+  overflow-y: auto;
 }
 
 .asisco-sidebar__brand {
@@ -104,6 +105,72 @@
   background-color: var(--color-primary-light);
   color: var(--color-primary);
   font-weight: 700;
+}
+
+.asisco-sidebar__user-card {
+  background-color: var(--bg-app);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.asisco-sidebar__user-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.asisco-sidebar__user-role {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.asisco-sidebar__utility-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.asisco-sidebar__public-link {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.asisco-sidebar__public-link:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.asisco-sidebar__logout-btn {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid #f2c9c9;
+  background-color: #fff5f5;
+  color: #b42318;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.asisco-sidebar__logout-btn:hover {
+  background-color: #fee4e2;
+  border-color: #f04438;
 }
 
 .asisco-sidebar__org-card {

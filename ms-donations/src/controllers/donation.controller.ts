@@ -29,9 +29,27 @@ export class DonationController {
       filter.suscripcion_id = req.query['suscripcion_id'].trim();
     }
     if (typeof req.query['tipo'] === 'string') {
-      const upperTipo = req.query['tipo'].trim().toUpperCase();
-      if (Object.values(TipoDonacion).includes(upperTipo as TipoDonacion)) {
-        filter.tipo = upperTipo as TipoDonacion;
+      const parts = req.query['tipo']
+        .split(',')
+        .map((t) => t.trim().toUpperCase())
+        .filter((t): t is TipoDonacion =>
+          Object.values(TipoDonacion).includes(t as TipoDonacion)
+        );
+      if (parts.length === 1) {
+        filter.tipo = parts[0];
+      } else if (parts.length > 1) {
+        filter.tipo = parts;
+      }
+    } else if (Array.isArray(req.query['tipo'])) {
+      const parts = req.query['tipo']
+        .map((t) => (typeof t === 'string' ? t.trim().toUpperCase() : ''))
+        .filter((t): t is TipoDonacion =>
+          Object.values(TipoDonacion).includes(t as TipoDonacion)
+        );
+      if (parts.length === 1) {
+        filter.tipo = parts[0];
+      } else if (parts.length > 1) {
+        filter.tipo = parts;
       }
     }
     if (typeof req.query['estado_transaccion'] === 'string') {
@@ -94,6 +112,23 @@ export class DonationController {
       const filter = this.extractFilter(req);
       const stats = await this.service.getDonationsStats(filter);
       res.status(200).json(createSuccessResponse(stats));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * GET /api/donations/public-impact
+   * Public endpoint returning aggregated, non-sensitive impact metrics for the landing page.
+   */
+  public getPublicImpact = async (
+    _req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const impact = await this.service.getPublicImpact();
+      res.status(200).json(createSuccessResponse(impact));
     } catch (err) {
       next(err);
     }

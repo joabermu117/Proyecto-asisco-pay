@@ -15,7 +15,7 @@ export const FOOTER_LINKS = {
     { label: 'Donar',                           to: '/donar' },
     { label: 'Plan Padrino',                    to: '/#plan-padrino' },
     { label: 'Mis certificados',                to: '/mis-certificados' },
-    { label: 'Política de tratamiento de datos', to: '/' },
+    { label: 'Política de tratamiento de datos', to: '/politica-datos' },
   ],
 };
 

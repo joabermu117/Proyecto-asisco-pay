@@ -13,6 +13,7 @@ import Pagination from "../../../components/ui/Pagination.jsx";
 import SearchInput from "../../../components/ui/SearchInput.jsx";
 import { NativeModalDialog } from "../../donations/components/DonorActionModals.jsx";
 import "../../donations/components/DonorsTable.css";
+import { useAuth } from "../../auth/context/AuthContext.jsx";
 import { usePaginatedResource } from "../hooks/usePaginatedResource.js";
 import {
   fetchDonorById,
@@ -42,12 +43,20 @@ const getInitials = (name = "") => {
   return String(name).slice(0, 2).toUpperCase() || "DN";
 };
 
-/**
- * Modal de historial completo del donante.
- * Carga el perfil relacional completo bajo demanda mediante GET /api/donors/:id
- * para no penalizar la carga paginada de la lista principal.
- */
-const DonorHistoryModal = ({ donor, onClose, onIssueCertificate }) => {
+const TX_STATUS_LABELS = {
+  APROBADA: "Aprobada",
+  ENTREGADA: "Entregada",
+  PENDIENTE: "Pendiente",
+  RECHAZADA: "Rechazada",
+  ANULADA: "Anulada",
+};
+
+const DonorHistoryModal = ({
+  donor,
+  onClose,
+  onIssueCertificate,
+  canIssueCertificate = false,
+}) => {
   const titleId = useId();
   const [fullDonor, setFullDonor] = useState(donor);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
@@ -176,21 +185,26 @@ const DonorHistoryModal = ({ donor, onClose, onIssueCertificate }) => {
                 <th>VALOR / DETALLE</th>
                 <th>FECHA</th>
                 <th>ESTADO</th>
-                <th>ACCIÓN</th>
+                {canIssueCertificate && <th>ACCIÓN</th>}
               </tr>
             </thead>
             <tbody>
               {isLoadingHistory ? (
                 <tr>
-                  <td colSpan={6} className="asisco-donors-table__empty">
-                    Cargando historial de donaciones bajo demanda...
+                  <td
+                    colSpan={canIssueCertificate ? 6 : 5}
+                    className="asisco-donors-table__empty"
+                  >
+                    Cargando historial de donaciones...
                   </td>
                 </tr>
               ) : donations.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="asisco-donors-table__empty">
-                    Este donante aún no registra transacciones en la base de
-                    datos.
+                  <td
+                    colSpan={canIssueCertificate ? 6 : 5}
+                    className="asisco-donors-table__empty"
+                  >
+                    Este donante aún no registra transacciones.
                   </td>
                 </tr>
               ) : (
@@ -235,31 +249,34 @@ const DonorHistoryModal = ({ donor, onClose, onIssueCertificate }) => {
                         }
                         showDot
                       >
-                        {d.estado_transaccion}
+                        {TX_STATUS_LABELS[d.estado_transaccion] ||
+                          d.estado_transaccion}
                       </Badge>
                     </td>
-                    <td>
-                      <Button
-                        variant="link"
-                        size="sm"
-                        onClick={() => {
-                          onClose();
-                          onIssueCertificate?.({
-                            donacion_id: d.id,
-                            donante_id: activeDonor.id,
-                            nombre: activeDonor.nombre_razon_social,
-                            documento: activeDonor.numero_documento,
-                            tipoDocumento: activeDonor.tipo_documento,
-                            monto: d.monto || 100000,
-                            fecha: formatDate(d.createdAt),
-                            esEspecie: d.tipo === "EN_ESPECIE",
-                            descripcionBienes: d.descripcion_especie,
-                          });
-                        }}
-                      >
-                        Emitir certificado
-                      </Button>
-                    </td>
+                    {canIssueCertificate && (
+                      <td>
+                        <Button
+                          variant="link"
+                          size="sm"
+                          onClick={() => {
+                            onClose();
+                            onIssueCertificate?.({
+                              donacion_id: d.id,
+                              donante_id: activeDonor.id,
+                              nombre: activeDonor.nombre_razon_social,
+                              documento: activeDonor.numero_documento,
+                              tipoDocumento: activeDonor.tipo_documento,
+                              monto: d.monto || 100000,
+                              fecha: formatDate(d.createdAt),
+                              esEspecie: d.tipo === "EN_ESPECIE",
+                              descripcionBienes: d.descripcion_especie,
+                            });
+                          }}
+                        >
+                          Emitir certificado
+                        </Button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -407,6 +424,7 @@ const DonorsDirectoryPage = ({
   onUpdateDonor,
   onIssueCertificateFromDonor,
 }) => {
+  const { isRevisorFiscal } = useAuth();
   const [search, setSearch] = useState("");
   const [personaFilter, setPersonaFilter] = useState("todos");
   const [selectedDonorHistory, setSelectedDonorHistory] = useState(null);
@@ -506,8 +524,8 @@ const DonorsDirectoryPage = ({
             Directorio de Donantes
           </h1>
           <p className="asisco-donors-dir-page__subtitle">
-            Base de datos consolidada de personas naturales y empresas
-            benefactoras con su historial auditable
+            Directorio consolidado de personas naturales y empresas
+            benefactoras con su historial de aportes
           </p>
         </div>
 
@@ -520,14 +538,14 @@ const DonorsDirectoryPage = ({
         </Button> */}
       </header>
 
-      {/* Tarjetas KPI desde /donors/stats */}
+      {/* Tarjetas KPI */}
       <section
         className="asisco-donors-dir-page__kpis"
         aria-label="Resumen de donantes"
       >
         <KpiCard
           value={String(stats.total)}
-          label="Total Donantes en BD"
+          label="Total Donantes"
           sublabel="Perfiles únicos registrados"
           tone="primary"
           icon={<UsersIcon size={20} />}
@@ -612,7 +630,7 @@ const DonorsDirectoryPage = ({
                 <th>IDENTIFICACIÓN</th>
                 <th>CONTACTO Y CIUDAD</th>
                 <th>TOTAL APORTADO</th>
-                <th>HISTORIAL BD</th>
+                <th>HISTORIAL</th>
                 <th>ÚLTIMO APORTE</th>
                 <th>ACCIÓN</th>
               </tr>
@@ -621,7 +639,7 @@ const DonorsDirectoryPage = ({
               {isLoading && displayedDonors.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="asisco-donors-table__empty">
-                    Cargando directorio de donantes desde PostgreSQL...
+                    Cargando directorio de donantes...
                   </td>
                 </tr>
               ) : displayedDonors.length === 0 ? (
@@ -737,12 +755,13 @@ const DonorsDirectoryPage = ({
         />
       </section>
 
-      {/* Modal de historial cargado bajo demanda */}
+      {/* Modal de historial */}
       {selectedDonorHistory && (
         <DonorHistoryModal
           donor={selectedDonorHistory}
           onClose={() => setSelectedDonorHistory(null)}
           onIssueCertificate={onIssueCertificateFromDonor}
+          canIssueCertificate={isRevisorFiscal}
         />
       )}
 

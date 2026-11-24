@@ -14,6 +14,7 @@ import { redirectToWompiCheckout } from '../../services/donationApi.js';
 const DonationSection = () => {
   const navigate = useNavigate();
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
   const {
     donationType,
     padrinoFrequency,
@@ -36,6 +37,7 @@ const DonationSection = () => {
   } = useDonationForm();
 
   const handleTabSelect = (typeId) => {
+    setCheckoutError('');
     if (typeId === 'inkind') {
       navigate('/donar-en-especie');
       return;
@@ -53,9 +55,14 @@ const DonationSection = () => {
       return;
     }
 
+    setCheckoutError('');
     setIsRedirecting(true);
     try {
       await redirectToWompiCheckout(validation.data);
+    } catch {
+      setCheckoutError(
+        'No pudimos abrir la pasarela de pago en este momento. Por favor intenta nuevamente.'
+      );
     } finally {
       setIsRedirecting(false);
     }
@@ -73,7 +80,7 @@ const DonationSection = () => {
           wantsCertificate={wantsCertificate}
           autoPay={autoPay}
           formattedDisplayAmount={formattedDisplayAmount}
-          amountError={amountError}
+          amountError={amountError || checkoutError}
           onSelectType={handleTabSelect}
           onSelectFrequency={handleSelectFrequency}
           onSelectAmount={handleSelectAmount}

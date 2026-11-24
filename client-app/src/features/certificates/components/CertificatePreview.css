@@ -87,14 +87,6 @@
   font-weight: 700;
 }
 
-.asisco-cert-preview__placeholder {
-  background-color: var(--color-amber-light);
-  color: var(--color-amber-dark);
-  padding: 1px 4px;
-  border-radius: 3px;
-  font-weight: 600;
-}
-
 .asisco-cert-preview__certifica-title {
   text-align: center;
   font-size: 0.92rem;

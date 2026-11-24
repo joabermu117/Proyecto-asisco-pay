@@ -84,12 +84,24 @@ donationRouter.get('/reference/:reference', (req, res, next) =>
 );
 
 /**
- * GET /api/donations/stats
- * Retrieves aggregated donation financial and distribution statistics.
+ * GET /api/donations/public-impact
+ * Public endpoint returning aggregated, non-sensitive impact figures for the landing page.
  * Note: Declared BEFORE /:id to prevent routing collisions.
  */
-donationRouter.get('/stats', (req, res, next) =>
-  donationController.getStats(req, res, next)
+donationRouter.get('/public-impact', (req, res, next) =>
+  donationController.getPublicImpact(req, res, next)
+);
+
+/**
+ * GET /api/donations/stats
+ * Retrieves aggregated donation financial and distribution statistics.
+ * [SEGURIDAD RBAC - ADMINISTRADOR]: Protegido con ROLE_ADMIN.
+ * Note: Declared BEFORE /:id to prevent routing collisions.
+ */
+donationRouter.get(
+  '/stats',
+  requireAdmin,
+  (req, res, next) => donationController.getStats(req, res, next)
 );
 
 /**

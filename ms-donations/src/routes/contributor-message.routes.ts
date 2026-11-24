@@ -29,10 +29,13 @@ contributorMessageRouter.post('/', (req, res, next) =>
 /**
  * GET /api/messages/stats
  * Aggregates contributor communication counts by delivery status and channel.
+ * [SEGURIDAD RBAC - ADMINISTRADOR]: Protegido con ROLE_ADMIN.
  * Note: Declared BEFORE /:id to prevent routing collisions.
  */
-contributorMessageRouter.get('/stats', (req, res, next) =>
-  contributorMessageController.getStats(req, res, next)
+contributorMessageRouter.get(
+  '/stats',
+  requireAdmin,
+  (req, res, next) => contributorMessageController.getStats(req, res, next)
 );
 
 /**

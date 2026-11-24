@@ -27,10 +27,13 @@ donorRouter.post('/', (req, res, next) => donorController.createDonor(req, res, 
 /**
  * GET /api/donors/stats
  * Aggregated demographic and sponsorship metrics for donors.
+ * [SEGURIDAD RBAC - ADMINISTRADOR]: Protegido con ROLE_ADMIN.
  * Note: Declared BEFORE /:id to prevent routing collisions.
  */
-donorRouter.get('/stats', (req, res, next) =>
-  donorController.getStats(req, res, next)
+donorRouter.get(
+  '/stats',
+  requireAdmin,
+  (req, res, next) => donorController.getStats(req, res, next)
 );
 
 /**

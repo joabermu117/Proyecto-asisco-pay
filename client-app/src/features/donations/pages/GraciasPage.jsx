@@ -64,12 +64,20 @@ function loadSavedDonationSnapshot() {
   }
 }
 
+function getFriendlyError(err, fallback) {
+  const raw = err?.message || '';
+  const isTechnical =
+    !raw ||
+    /failed to fetch|networkerror|load failed|http\s*\d{3}|database|prisma|postgres|econnrefused|unexpected token/i.test(
+      raw
+    );
+  return isTechnical ? fallback : raw;
+}
+
 /**
  * Página de confirmación y verificación de pago con Wompi (/donar/gracias).
  * - Recibe el retorno desde Wompi (?id=<wompi_tx_id>&ref=<reference>).
- * - Sincroniza el estado real de la transacción servidor a servidor contra el API de Wompi,
- *   garantizando que se emitan el COMPROBANTE_PAGO y el CERTIFICADO_TRIBUTARIO (pendiente de firma RF)
- *   incluso antes de desplegar públicamente el webhook (/api/webhooks/wompi).
+ * - Sincroniza el estado real de la transacción servidor a servidor contra Wompi.
  */
 const GraciasPage = () => {
   const { isAuthenticated, quickRegister } = useAuth();
@@ -79,6 +87,9 @@ const GraciasPage = () => {
 
   const [savedSnapshot] = useState(() => loadSavedDonationSnapshot());
   const stateData = location.state || savedSnapshot || null;
+  const hasTransactionContext = Boolean(
+    wompiTransactionId || urlReference || stateData?.reference || stateData?.amount
+  );
 
   const [fetchedRecord, setFetchedRecord] = useState(null);
   const [isVerifying, setIsVerifying] = useState(
@@ -134,13 +145,19 @@ const GraciasPage = () => {
           } catch {
             if (!silent) {
               setSyncError(
-                err?.message || 'No pudimos verificar el estado con Wompi en este momento.'
+                getFriendlyError(
+                  err,
+                  'No pudimos verificar el estado de tu pago en este momento. Intenta actualizar en unos segundos.'
+                )
               );
             }
           }
         } else if (!silent) {
           setSyncError(
-            err?.message || 'No pudimos verificar la transacción de Wompi.'
+            getFriendlyError(
+              err,
+              'No pudimos verificar el estado de tu transacción en este momento.'
+            )
           );
         }
         return null;
@@ -215,7 +232,7 @@ const GraciasPage = () => {
     stateData?.fullName ||
     'Donante ASISCO';
   const amount = Number(
-    fetchedRecord?.monto ?? stateData?.amount ?? 100000
+    fetchedRecord?.monto ?? stateData?.amount ?? 0
   );
 
   const upperRef = (activeReference || '').toUpperCase();
@@ -238,7 +255,7 @@ const GraciasPage = () => {
   const email =
     donorFromFetch?.correo ||
     stateData?.email ||
-    'correo@asisco.org';
+    '';
   const docType =
     donorFromFetch?.tipo_documento ||
     stateData?.docType ||
@@ -373,8 +390,10 @@ const GraciasPage = () => {
       setQuickConfirmPassword('');
     } catch (err) {
       setQuickRegisterError(
-        err?.message ||
-          'No pudimos crear tu cuenta rápida. Si ya estás registrado, usa "Iniciar sesión".'
+        getFriendlyError(
+          err,
+          'No pudimos crear tu cuenta rápida en este momento. Si ya estás registrado, usa "Iniciar sesión".'
+        )
       );
     } finally {
       setQuickRegisterLoading(false);
@@ -419,20 +438,18 @@ const GraciasPage = () => {
         );
       } else {
         setPreferenceSavedMessage(
-          `Te enviaremos una notificación de recordatorio a ${email} cada período (${
+          `Te enviaremos una notificación de recordatorio${email ? ` a ${email}` : ' a tu correo'} cada período (${
             selectedFrequency === 'ANUAL' ? 'anual' : 'mensual'
           }) para que puedas realizar tu donación fácilmente.`
         );
       }
-    } catch {
-      // Si la API falla o no hay conexión de red directa, registramos la confirmación en la UI
-      setPreferenceSaved(true);
-      setPreferenceSavedMessage(
-        selectedOption === 'AUTO'
-          ? `Preferencia registrada: Programado para cobro periódico (${
-              selectedFrequency === 'ANUAL' ? 'anual' : 'mensual'
-            }).`
-          : `Preferencia registrada: Te enviaremos un correo recordatorio a ${email} para realizar tu siguiente aporte.`
+    } catch (err) {
+      setPreferenceSaved(false);
+      setPreferenceError(
+        getFriendlyError(
+          err,
+          'No pudimos guardar tu preferencia de recordatorio en este momento. Por favor intenta nuevamente.'
+        )
       );
     } finally {
       setIsSavingPreference(false);
@@ -495,6 +512,48 @@ const GraciasPage = () => {
       signersConfig,
     });
   };
+
+  if (!hasTransactionContext && !fetchedRecord) {
+    return (
+      <main className={styles.page}>
+        <div className={styles.container}>
+          <div className={styles.card}>
+            <div className={styles.modalBadge} aria-hidden="true" style={{ margin: '0 auto 16px' }}>
+              <HeartIcon size={26} strokeWidth={2.2} />
+            </div>
+            <h1 className={styles.title}>No encontramos una donación reciente</h1>
+            <p className={styles.subtitle}>
+              Para ver el comprobante de un aporte o consultar tus certificados, puedes realizar una
+              nueva donación o ingresar a tu cuenta.
+            </p>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+                marginTop: '24px',
+              }}
+            >
+              <Link
+                to="/donar"
+                className={styles.downloadBtn}
+                style={{ textDecoration: 'none', display: 'block', textAlign: 'center' }}
+              >
+                Hacer una donación
+              </Link>
+              <Link
+                to={isAuthenticated ? '/mi-cuenta' : '/iniciar-sesion'}
+                className={styles.homeLink}
+                style={{ marginTop: '4px' }}
+              >
+                {isAuthenticated ? 'Ir a Mi Cuenta' : 'Iniciar sesión para ver mi historial'}
+              </Link>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className={styles.page}>
@@ -971,7 +1030,9 @@ const GraciasPage = () => {
                     <p className={styles.trackerStepTitle}>
                       {isTaxSigned
                         ? 'Disponible en Mis Certificados'
-                        : `Disponible tras firma (${email})`}
+                        : email
+                        ? `Disponible tras firma (${email})`
+                        : 'Disponible tras firma'}
                     </p>
                     <p className={styles.trackerStepDesc}>
                       En PDF oficial Ley 1819 de 2016 con firma del Revisor Fiscal.

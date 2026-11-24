@@ -27,6 +27,8 @@ export interface CertificateWithRelations extends DonationCertificate {
 export interface CertificateStats {
   total: number;
   firmados_contador: number;
+  pendientes_firma: number;
+  ultimo_consecutivo: string | null;
   por_tipo: {
     CERTIFICADO_TRIBUTARIO: number;
     COMPROBANTE_PAGO: number;
@@ -208,6 +210,7 @@ export class CertificateService {
 
   /**
    * Aggregates certificates metrics by signed status and type.
+   * Respects deduplicar=true using the exact same per-donation deduplication rules as getAllCertificates.
    */
   public async getCertificatesStats(
     filter?: CertificateFilterDTO & { deduplicar?: boolean | undefined }
@@ -227,18 +230,90 @@ export class CertificateService {
       where.firmado_por_contador = filter.firmado_por_contador;
     }
 
-    const [total, firmadosCount, tipoGroup] = await Promise.all([
-      this.db.donationCertificate.count({ where }),
-      this.db.donationCertificate.count({
-        where: {
-          ...where,
+    if (filter?.deduplicar) {
+      const candidates = await this.db.donationCertificate.findMany({
+        where,
+        select: {
+          id: true,
+          donacion_id: true,
           firmado_por_contador: true,
+          tipo_certificado: true,
+          fecha_emision: true,
+          numero_consecutivo: true,
         },
-      }),
+        orderBy: { fecha_emision: 'desc' },
+      });
+
+      const map = new Map<string, typeof candidates[0]>();
+      for (const cert of candidates) {
+        const existing = map.get(cert.donacion_id);
+        if (!existing) {
+          map.set(cert.donacion_id, cert);
+        } else {
+          if (!existing.firmado_por_contador && cert.firmado_por_contador) {
+            map.set(cert.donacion_id, cert);
+          } else if (
+            existing.firmado_por_contador === cert.firmado_por_contador &&
+            existing.tipo_certificado !== TipoCertificado.CERTIFICADO_TRIBUTARIO &&
+            cert.tipo_certificado === TipoCertificado.CERTIFICADO_TRIBUTARIO
+          ) {
+            map.set(cert.donacion_id, cert);
+          }
+        }
+      }
+
+      const deduplicated = Array.from(map.values());
+      deduplicated.sort(
+        (a, b) => new Date(b.fecha_emision).getTime() - new Date(a.fecha_emision).getTime()
+      );
+
+      const por_tipo = {
+        CERTIFICADO_TRIBUTARIO: 0,
+        COMPROBANTE_PAGO: 0,
+      };
+      let firmadosCount = 0;
+
+      for (const cert of deduplicated) {
+        if (cert.firmado_por_contador) {
+          firmadosCount += 1;
+        }
+        if (cert.tipo_certificado in por_tipo) {
+          por_tipo[cert.tipo_certificado as keyof typeof por_tipo] += 1;
+        }
+      }
+
+      const total = deduplicated.length;
+      const pendientes_firma = total - firmadosCount;
+      const ultimo_consecutivo = deduplicated[0]?.numero_consecutivo ?? null;
+
+      return {
+        total,
+        firmados_contador: firmadosCount,
+        pendientes_firma,
+        ultimo_consecutivo,
+        por_tipo,
+      };
+    }
+
+    const [total, firmadosCount, tipoGroup, latestCert] = await Promise.all([
+      this.db.donationCertificate.count({ where }),
+      filter?.firmado_por_contador === false
+        ? Promise.resolve(0)
+        : this.db.donationCertificate.count({
+            where: {
+              ...where,
+              firmado_por_contador: true,
+            },
+          }),
       this.db.donationCertificate.groupBy({
         by: ['tipo_certificado'],
         where,
         _count: { id: true },
+      }),
+      this.db.donationCertificate.findFirst({
+        where,
+        orderBy: [{ fecha_emision: 'desc' }, { createdAt: 'desc' }],
+        select: { numero_consecutivo: true },
       }),
     ]);
 
@@ -256,6 +331,8 @@ export class CertificateService {
     return {
       total,
       firmados_contador: firmadosCount,
+      pendientes_firma: total - firmadosCount,
+      ultimo_consecutivo: latestCert?.numero_consecutivo ?? null,
       por_tipo,
     };
   }

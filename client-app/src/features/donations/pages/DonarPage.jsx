@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import styles from './DonarPage.module.css';
 import { useDonationForm } from '../hooks/useDonationForm.js';
 import DonationForm from '../components/DonationForm/DonationForm.jsx';
@@ -26,6 +26,7 @@ const DonarPage = () => {
   };
 
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
 
   const {
     donationType,
@@ -49,6 +50,7 @@ const DonarPage = () => {
   } = useDonationForm(initialFormState);
 
   const handleTabClick = (typeId) => {
+    setCheckoutError('');
     if (typeId === 'inkind') {
       navigate('/donar-en-especie');
       return;
@@ -66,9 +68,14 @@ const DonarPage = () => {
       return;
     }
 
+    setCheckoutError('');
     setIsRedirecting(true);
     try {
       await redirectToWompiCheckout(validation.data);
+    } catch {
+      setCheckoutError(
+        'No pudimos abrir la pasarela de pago en este momento. Por favor intenta nuevamente.'
+      );
     } finally {
       setIsRedirecting(false);
     }
@@ -104,7 +111,19 @@ const DonarPage = () => {
               </div>
               <div className={styles.statItem}>
                 <dt className={styles.statValue}>Certificado</dt>
-                <dd className={styles.statLabel}>firmado por el revisor fiscal</dd>
+                <dd className={styles.statLabel}>
+                  firmado por el revisor fiscal ·{' '}
+                  <Link
+                    to="/mis-certificados"
+                    style={{
+                      color: '#fef3c7',
+                      fontWeight: 700,
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    Mis certificados
+                  </Link>
+                </dd>
               </div>
             </dl>
           </div>
@@ -125,7 +144,7 @@ const DonarPage = () => {
             wantsCertificate={wantsCertificate}
             autoPay={autoPay}
             formattedDisplayAmount={formattedDisplayAmount}
-            amountError={amountError}
+            amountError={amountError || checkoutError}
             onSelectType={handleTabClick}
             onSelectFrequency={handleSelectFrequency}
             onSelectAmount={handleSelectAmount}

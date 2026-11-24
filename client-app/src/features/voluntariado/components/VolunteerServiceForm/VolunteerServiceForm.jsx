@@ -65,7 +65,7 @@ const WORK_MODALITIES = [
   {
     id: 'presencial',
     title: 'Presencial en Sede',
-    desc: 'Cra. 15 #45-32, Bogotá · Sede ASISCO UP',
+    desc: 'Calle 58 #23 a 30, Manizales · Sede ASISCO UP',
   },
   {
     id: 'virtual',
