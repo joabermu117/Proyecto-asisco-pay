@@ -20,7 +20,7 @@ impactReportRouter.get('/', (req, res, next) =>
  */
 impactReportRouter.post(
   '/',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => impactReportController.createImpactReport(req, res, next)
 );
 
@@ -39,7 +39,7 @@ impactReportRouter.get('/:id', (req, res, next) =>
  */
 impactReportRouter.put(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => impactReportController.updateImpactReport(req, res, next)
 );
 
@@ -50,7 +50,7 @@ impactReportRouter.put(
  */
 impactReportRouter.patch(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => impactReportController.updateImpactReport(req, res, next)
 );
 
@@ -61,7 +61,7 @@ impactReportRouter.patch(
  */
 impactReportRouter.delete(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => impactReportController.deleteImpactReport(req, res, next)
 );
 

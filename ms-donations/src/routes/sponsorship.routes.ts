@@ -17,7 +17,7 @@ const sponsorshipRouter = Router();
  */
 sponsorshipRouter.get(
   '/',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => sponsorshipController.listSponsorships(req, res, next)
 );
 
@@ -43,7 +43,7 @@ sponsorshipRouter.post('/', (req, res, next) =>
  */
 sponsorshipRouter.post(
   '/process-due',
-  /* requireAdminOrCronSecret, */
+  requireAdminOrCronSecret,
   (req, res, next) => sponsorshipController.processDueSponsorships(req, res, next)
 );
 
@@ -86,7 +86,7 @@ sponsorshipRouter.post(
  */
 sponsorshipRouter.post(
   '/:id/charge',
-  /* requireAdminOrCronSecret, */
+  requireAdminOrCronSecret,
   (req, res, next) => sponsorshipController.chargeSponsorship(req, res, next)
 );
 

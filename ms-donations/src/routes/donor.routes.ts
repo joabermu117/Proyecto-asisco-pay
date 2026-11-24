@@ -14,7 +14,7 @@ const donorRouter = Router();
  */
 donorRouter.get(
   '/',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => donorController.listDonors(req, res, next)
 );
 
@@ -74,7 +74,7 @@ donorRouter.patch(
  */
 donorRouter.delete(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => donorController.deleteDonor(req, res, next)
 );
 

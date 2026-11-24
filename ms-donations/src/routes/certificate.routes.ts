@@ -27,7 +27,7 @@ certificateRouter.get(
  */
 certificateRouter.put(
   '/signers-config',
-  /* requireAdminOrRevisorFiscal, */
+  requireAdminOrRevisorFiscal,
   (req, res, next) => certificateController.saveSignersConfig(req, res, next)
 );
 
@@ -38,7 +38,7 @@ certificateRouter.put(
  */
 certificateRouter.post(
   '/signers-config',
-  /* requireAdminOrRevisorFiscal, */
+  requireAdminOrRevisorFiscal,
   (req, res, next) => certificateController.saveSignersConfig(req, res, next)
 );
 
@@ -51,7 +51,7 @@ certificateRouter.post(
  */
 certificateRouter.get(
   '/',
-  /* requireAdminOrRevisorFiscal, */
+  requireAdminOrRevisorFiscal,
   (req, res, next) => certificateController.listCertificates(req, res, next)
 );
 
@@ -63,7 +63,7 @@ certificateRouter.get(
  */
 certificateRouter.post(
   '/',
-  /* requireAdminOrRevisorFiscal, */
+  requireAdminOrRevisorFiscal,
   (req, res, next) => certificateController.createCertificate(req, res, next)
 );
 
@@ -105,7 +105,7 @@ certificateRouter.get(
  */
 certificateRouter.put(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => certificateController.updateCertificate(req, res, next)
 );
 
@@ -116,7 +116,7 @@ certificateRouter.put(
  */
 certificateRouter.patch(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => certificateController.updateCertificate(req, res, next)
 );
 
@@ -129,7 +129,7 @@ certificateRouter.patch(
  */
 certificateRouter.patch(
   '/:id/sign',
-  /* requireRevisorFiscal, */
+  requireRevisorFiscal,
   (req, res, next) => certificateController.signCertificate(req, res, next)
 );
 
@@ -141,7 +141,7 @@ certificateRouter.patch(
  */
 certificateRouter.post(
   '/:id/sign',
-  /* requireRevisorFiscal, */
+  requireRevisorFiscal,
   (req, res, next) => certificateController.signCertificate(req, res, next)
 );
 
@@ -152,7 +152,7 @@ certificateRouter.post(
  */
 certificateRouter.delete(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => certificateController.deleteCertificate(req, res, next)
 );
 

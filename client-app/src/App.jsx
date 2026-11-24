@@ -81,18 +81,14 @@ const App = () => (
       <InstitutionalConfigSync />
       <ScrollToTop />
       <Routes>
-        {/*
-          [SEGURIDAD RBAC - DESCOMENTAR PARA ACTIVAR PROTECCIÓN DEL PORTAL ADMIN Y FIRMAS]
-          <Route
-            path="/admin/*"
-            element={
-              <RoleGuard allowedRoles={[ROLES.ADMIN, ROLES.REVISOR_FISCAL]}>
-                <AdminDashboardApp />
-              </RoleGuard>
-            }
-          />
-        */}
-        <Route path="/admin/*" element={<AdminDashboardApp />} />
+        <Route
+          path="/admin/*"
+          element={
+            <RoleGuard allowedRoles={[ROLES.ADMIN, ROLES.REVISOR_FISCAL]}>
+              <AdminDashboardApp />
+            </RoleGuard>
+          }
+        />
         <Route path="/*" element={<PublicLayout />} />
       </Routes>
     </AuthProvider>

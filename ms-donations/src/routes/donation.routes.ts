@@ -14,7 +14,7 @@ const donationRouter = Router();
  */
 donationRouter.get(
   '/',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => donationController.listDonations(req, res, next)
 );
 
@@ -70,7 +70,7 @@ donationRouter.get('/ref/:reference', (req, res, next) =>
  */
 donationRouter.post(
   '/ref/:reference/simulate-wompi',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => donationController.simulateWompiStatus(req, res, next)
 );
 
@@ -111,7 +111,7 @@ donationRouter.get(
  */
 donationRouter.patch(
   '/:id/delivery-status',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => donationController.updateDeliveryStatus(req, res, next)
 );
 
@@ -122,7 +122,7 @@ donationRouter.patch(
  */
 donationRouter.put(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => donationController.updateDonation(req, res, next)
 );
 
@@ -133,7 +133,7 @@ donationRouter.put(
  */
 donationRouter.patch(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => donationController.updateDonation(req, res, next)
 );
 
@@ -144,7 +144,7 @@ donationRouter.patch(
  */
 donationRouter.delete(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => donationController.deleteDonation(req, res, next)
 );
 

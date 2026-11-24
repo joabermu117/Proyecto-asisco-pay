@@ -7,7 +7,12 @@ import {
   UnauthorizedError,
   ForbiddenError,
 } from '../utils/errors.js';
-import { getRoleCacheTtlMs } from '../config/roles.js';
+import {
+  getRoleCacheTtlMs,
+  getAdminRoles,
+  getRevisorFiscalRoles,
+  normalizeRoleName,
+} from '../config/roles.js';
 
 export interface SecurityUser {
   id: string;
@@ -572,7 +577,11 @@ export class SecurityService {
 
     let rol = 'DONANTE';
     if (extractedRoles.length > 0 && extractedRoles[0]) {
-      rol = extractedRoles[0];
+      const adminRolesSet = new Set(getAdminRoles());
+      const revisorRolesSet = new Set(getRevisorFiscalRoles());
+      const matchedAdmin = extractedRoles.find((r) => adminRolesSet.has(normalizeRoleName(r)));
+      const matchedRevisor = extractedRoles.find((r) => revisorRolesSet.has(normalizeRoleName(r)));
+      rol = matchedAdmin ?? matchedRevisor ?? extractedRoles[0];
     } else if (raw.rol) {
       rol = String(raw.rol).trim();
       extractedRoles.push(rol);

@@ -19,9 +19,8 @@ const CertificateForm = ({
   onSubmitToSignature,
   onSaveDraft,
 }) => {
-  // [SEGURIDAD RBAC]: Descomentar `const canSignCertificate = isRevisorFiscal;` cuando se active la seguridad por roles.
   const { isRevisorFiscal } = useAuth();
-  const canSignCertificate = true; /* isRevisorFiscal; */
+  const canSignCertificate = isRevisorFiscal;
 
   const valorEnLetras = numberToSpanishWords(formData.valorNumerico);
   const valorFormateado = formatCopCurrency(formData.valorNumerico);

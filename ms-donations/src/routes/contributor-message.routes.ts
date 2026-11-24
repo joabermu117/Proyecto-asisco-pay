@@ -14,7 +14,7 @@ const contributorMessageRouter = Router();
  */
 contributorMessageRouter.get(
   '/',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => contributorMessageController.listMessages(req, res, next)
 );
 
@@ -42,7 +42,7 @@ contributorMessageRouter.get('/stats', (req, res, next) =>
  */
 contributorMessageRouter.get(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => contributorMessageController.getMessageById(req, res, next)
 );
 
@@ -53,7 +53,7 @@ contributorMessageRouter.get(
  */
 contributorMessageRouter.put(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => contributorMessageController.updateMessage(req, res, next)
 );
 
@@ -64,7 +64,7 @@ contributorMessageRouter.put(
  */
 contributorMessageRouter.patch(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => contributorMessageController.updateMessage(req, res, next)
 );
 
@@ -75,7 +75,7 @@ contributorMessageRouter.patch(
  */
 contributorMessageRouter.patch(
   '/:id/status',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => contributorMessageController.updateMessageStatus(req, res, next)
 );
 
@@ -86,7 +86,7 @@ contributorMessageRouter.patch(
  */
 contributorMessageRouter.delete(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => contributorMessageController.deleteMessage(req, res, next)
 );
 

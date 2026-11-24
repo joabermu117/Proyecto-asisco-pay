@@ -106,7 +106,7 @@ Microservicio ligero independiente para envío asíncrono de correos (Resend + R
 
 ## Seguridad Basada en Roles (RBAC) y Caché de `ms-security`
 
-> **Estado actual (Modo Demostración):** Toda la lógica de validación de roles, caché de 5 minutos y guardianes de vistas ya está creada y probada, pero **se encuentra comentada en los puntos de enrutamiento (Backend y Frontend)** para que todas las vistas y endpoints permanezcan públicos durante la demostración del sistema.
+> **Estado actual (Seguridad Activa):** Toda la lógica de validación de roles, caché de 5 minutos y guardianes de vistas se encuentra **activa** tanto en el Backend (`ms-donations`) como en el Frontend (`client-app`), protegiendo el portal `/admin/*` tras inicio de sesión obligatorio y validación de roles contra `ms-security`.
 
 ### 1. Cómo funciona el flujo de seguridad y el caché de 5 minutos
 
@@ -135,8 +135,8 @@ Microservicio ligero independiente para envío asíncrono de correos (Resend + R
 ```env
 # Nombre de los roles tal como existen en la base de datos de ms-security
 # (Soporta múltiples alias separados por coma, ej: ROLE_REVISOR_FISCAL="REVISOR_FISCAL,CONTADOR")
-ROLE_ADMIN="ADMINISTRADOR"
-ROLE_REVISOR_FISCAL="REVISOR_FISCAL"
+ROLE_ADMIN="ADMIN,ADMINISTRADOR"
+ROLE_REVISOR_FISCAL="REVISOR FISCAL,REVISOR_FISCAL"
 ROLE_DONANTE="DONANTE"
 
 # Tiempo en caché del rol/perfil en milisegundos (300000 ms = 5 minutos)
@@ -146,8 +146,8 @@ ROLE_CACHE_TTL_MS=300000
 #### En `client-app/.env` (Frontend)
 
 ```env
-VITE_ROLE_ADMIN="ADMINISTRADOR"
-VITE_ROLE_REVISOR_FISCAL="REVISOR_FISCAL"
+VITE_ROLE_ADMIN="ADMIN,ADMINISTRADOR"
+VITE_ROLE_REVISOR_FISCAL="REVISOR FISCAL,REVISOR_FISCAL"
 VITE_ROLE_DONANTE="DONANTE"
 ```
 

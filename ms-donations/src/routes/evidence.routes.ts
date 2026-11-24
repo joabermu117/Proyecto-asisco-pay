@@ -15,7 +15,7 @@ const photoUploadJsonParser = express.json({ limit: '10mb' });
  */
 evidenceRouter.get(
   '/',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => evidenceController.listEvidences(req, res, next)
 );
 
@@ -26,7 +26,7 @@ evidenceRouter.get(
  */
 evidenceRouter.post(
   '/',
-  /* requireAdmin, */
+  requireAdmin,
   photoUploadJsonParser,
   (req, res, next) => evidenceController.createEvidence(req, res, next)
 );
@@ -38,7 +38,7 @@ evidenceRouter.post(
  */
 evidenceRouter.delete(
   '/photos/:photoId',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => evidenceController.deleteEvidencePhoto(req, res, next)
 );
 
@@ -66,7 +66,7 @@ evidenceRouter.get('/:id', (req, res, next) =>
  */
 evidenceRouter.put(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   photoUploadJsonParser,
   (req, res, next) => evidenceController.updateEvidence(req, res, next)
 );
@@ -78,7 +78,7 @@ evidenceRouter.put(
  */
 evidenceRouter.patch(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   photoUploadJsonParser,
   (req, res, next) => evidenceController.updateEvidence(req, res, next)
 );
@@ -90,7 +90,7 @@ evidenceRouter.patch(
  */
 evidenceRouter.delete(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => evidenceController.deleteEvidence(req, res, next)
 );
 
@@ -109,7 +109,7 @@ evidenceRouter.get('/:id/photos', (req, res, next) =>
  */
 evidenceRouter.post(
   '/:id/photos',
-  /* requireAdmin, */
+  requireAdmin,
   photoUploadJsonParser,
   (req, res, next) => evidenceController.addEvidencePhoto(req, res, next)
 );
@@ -121,7 +121,7 @@ evidenceRouter.post(
  */
 evidenceRouter.post(
   '/:id/photos/upload',
-  /* requireAdmin, */
+  requireAdmin,
   photoUploadJsonParser,
   (req, res, next) => evidenceController.addEvidencePhoto(req, res, next)
 );
@@ -133,7 +133,7 @@ evidenceRouter.post(
  */
 evidenceRouter.delete(
   '/:id/photos/:photoId',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => evidenceController.deleteEvidencePhoto(req, res, next)
 );
 

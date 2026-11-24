@@ -14,10 +14,8 @@ const CertificatesTable = ({
   onSignCertificate,
   onDeleteCertificate,
 }) => {
-  // [SEGURIDAD RBAC]: Cuando se active la seguridad por roles, descomentar `canSignCertificate = isRevisorFiscal`
-  // para que únicamente el Revisor Fiscal vea y ejecute la acción de "Firmar RF".
   const { isRevisorFiscal } = useAuth();
-  const canSignCertificate = true; /* isRevisorFiscal; */
+  const canSignCertificate = isRevisorFiscal;
 
   const handleDownloadSignedPdf = (cert) => {
     const signersConfig = getStoredSignersConfig();

@@ -18,7 +18,7 @@ configRouter.get('/system', configController.getSystemConfig);
  */
 configRouter.put(
   '/system',
-  /* requireAdmin, */
+  requireAdmin,
   configController.updateSystemConfig
 );
 

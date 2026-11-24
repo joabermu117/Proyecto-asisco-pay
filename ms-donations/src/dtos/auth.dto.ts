@@ -106,6 +106,7 @@ export interface AuthUserPayload {
   nombre: string;
   email: string;
   rol: string;
+  roles?: string[] | undefined;
 }
 
 export interface AuthSuccessPayload {

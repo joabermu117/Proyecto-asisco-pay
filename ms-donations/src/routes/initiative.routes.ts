@@ -40,7 +40,7 @@ initiativeRouter.get('/stats', (req, res, next) =>
  */
 initiativeRouter.post(
   '/',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => initiativeController.createInitiative(req, res, next)
 );
 
@@ -60,7 +60,7 @@ initiativeRouter.get('/:id', (req, res, next) =>
  */
 initiativeRouter.put(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => initiativeController.updateInitiative(req, res, next)
 );
 
@@ -71,7 +71,7 @@ initiativeRouter.put(
  */
 initiativeRouter.patch(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => initiativeController.updateInitiative(req, res, next)
 );
 
@@ -82,7 +82,7 @@ initiativeRouter.patch(
  */
 initiativeRouter.delete(
   '/:id',
-  /* requireAdmin, */
+  requireAdmin,
   (req, res, next) => initiativeController.deleteInitiative(req, res, next)
 );
 

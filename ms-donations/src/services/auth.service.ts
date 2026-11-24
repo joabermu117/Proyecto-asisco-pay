@@ -194,6 +194,7 @@ export class AuthService {
         nombre: secResponse.usuario.nombre,
         email: secResponse.usuario.email,
         rol: secResponse.usuario.rol,
+        roles: secResponse.usuario.roles,
       },
       donor: savedDonor,
     };
@@ -262,6 +263,7 @@ export class AuthService {
         nombre: secResponse.usuario.nombre,
         email: secResponse.usuario.email,
         rol: secResponse.usuario.rol,
+        roles: secResponse.usuario.roles,
       },
       donor,
     };
@@ -347,6 +349,7 @@ export class AuthService {
         nombre: secUser.nombre,
         email: secUser.email,
         rol: secUser.rol,
+        roles: secUser.roles,
       },
       donor: donor
         ? {
