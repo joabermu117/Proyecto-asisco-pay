@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import Sidebar from './Sidebar.jsx';
 import './AdminLayout.css';
 
@@ -10,15 +10,34 @@ const AdminLayout = ({
   onDismissNotification,
   children,
 }) => {
+  const toastMessage =
+    typeof notification === 'string' ? notification : notification?.message || '';
+  const toastType =
+    typeof notification === 'object' && notification?.type === 'error'
+      ? 'error'
+      : 'success';
+
+  useEffect(() => {
+    if (!toastMessage) return undefined;
+    const timer = setTimeout(() => {
+      onDismissNotification?.();
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [toastMessage, notification, onDismissNotification]);
+
   return (
     <div className="asisco-admin-layout">
       <Sidebar activeItem={activeNav} onSelectItem={onSelectNav} badges={badges} />
       <div className="asisco-admin-layout__content-wrapper">
-        {notification && (
-          <div className="asisco-toast" role="status" aria-live="polite">
+        {toastMessage && (
+          <div
+            className={`asisco-toast asisco-toast--${toastType}`}
+            role={toastType === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+          >
             <div className="asisco-toast__body">
               <span className="asisco-toast__dot" />
-              <span>{notification}</span>
+              <span>{toastMessage}</span>
             </div>
             <button
               type="button"

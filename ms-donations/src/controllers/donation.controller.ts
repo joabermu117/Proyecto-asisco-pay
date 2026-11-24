@@ -10,12 +10,72 @@ import {
   TipoDonacion,
 } from '../generated/prisma/client.js';
 
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
+import type { DonationFilter } from '../services/donation.service.js';
+
 export class DonationController {
   constructor(private readonly service: DonationService = donationService) {}
 
+  private extractFilter(req: Request): DonationFilter {
+    const filter: DonationFilter = {};
+
+    if (typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()) {
+      filter.donante_id = req.query['donante_id'].trim();
+    }
+    if (typeof req.query['iniciativa_id'] === 'string' && req.query['iniciativa_id'].trim()) {
+      filter.iniciativa_id = req.query['iniciativa_id'].trim();
+    }
+    if (typeof req.query['suscripcion_id'] === 'string' && req.query['suscripcion_id'].trim()) {
+      filter.suscripcion_id = req.query['suscripcion_id'].trim();
+    }
+    if (typeof req.query['tipo'] === 'string') {
+      const parts = req.query['tipo']
+        .split(',')
+        .map((t) => t.trim().toUpperCase())
+        .filter((t): t is TipoDonacion =>
+          Object.values(TipoDonacion).includes(t as TipoDonacion)
+        );
+      if (parts.length === 1) {
+        filter.tipo = parts[0];
+      } else if (parts.length > 1) {
+        filter.tipo = parts;
+      }
+    } else if (Array.isArray(req.query['tipo'])) {
+      const parts = req.query['tipo']
+        .map((t) => (typeof t === 'string' ? t.trim().toUpperCase() : ''))
+        .filter((t): t is TipoDonacion =>
+          Object.values(TipoDonacion).includes(t as TipoDonacion)
+        );
+      if (parts.length === 1) {
+        filter.tipo = parts[0];
+      } else if (parts.length > 1) {
+        filter.tipo = parts;
+      }
+    }
+    if (typeof req.query['estado_transaccion'] === 'string') {
+      const upperTx = req.query['estado_transaccion'].trim().toUpperCase();
+      if (Object.values(EstadoTransaccion).includes(upperTx as EstadoTransaccion)) {
+        filter.estado_transaccion = upperTx as EstadoTransaccion;
+      }
+    }
+    if (typeof req.query['estado_entrega'] === 'string') {
+      const upperDel = req.query['estado_entrega'].trim().toUpperCase();
+      if (Object.values(EstadoEntrega).includes(upperDel as EstadoEntrega)) {
+        filter.estado_entrega = upperDel as EstadoEntrega;
+      }
+    }
+    if (typeof req.query['search'] === 'string' && req.query['search'].trim()) {
+      filter.search = req.query['search'].trim();
+    }
+
+    return filter;
+  }
+
   /**
    * Lists donations with optional query filters:
-   * ?donante_id=...&iniciativa_id=...&suscripcion_id=...&tipo=...&estado_transaccion=...&estado_entrega=...
+   * ?donante_id=...&iniciativa_id=...&suscripcion_id=...&tipo=...&estado_transaccion=...&estado_entrega=...&search=...&page=...&limit=...
+   * Opt-in pagination: returns { data, meta: { pagination } } when page/limit are provided,
+   * otherwise returns full collection array inside data without meta.pagination.
    */
   public listDonations = async (
     req: Request,
@@ -23,45 +83,52 @@ export class DonationController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const filter: {
-        donante_id?: string | undefined;
-        iniciativa_id?: string | undefined;
-        suscripcion_id?: string | undefined;
-        tipo?: TipoDonacion | undefined;
-        estado_transaccion?: EstadoTransaccion | undefined;
-        estado_entrega?: EstadoEntrega | undefined;
-      } = {};
+      const filter = this.extractFilter(req);
+      const pagination = parsePagination(req.query);
+      const result = await this.service.getAllDonations(filter, pagination);
 
-      if (typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()) {
-        filter.donante_id = req.query['donante_id'].trim();
+      if (pagination.isPaginated && 'total' in result) {
+        const meta = buildPaginationMeta(result.total, pagination.page, pagination.limit);
+        res.status(200).json(createSuccessResponse(result.data, { pagination: meta }));
+      } else {
+        const list = Array.isArray(result) ? result : result.data;
+        res.status(200).json(createSuccessResponse(list));
       }
-      if (typeof req.query['iniciativa_id'] === 'string' && req.query['iniciativa_id'].trim()) {
-        filter.iniciativa_id = req.query['iniciativa_id'].trim();
-      }
-      if (typeof req.query['suscripcion_id'] === 'string' && req.query['suscripcion_id'].trim()) {
-        filter.suscripcion_id = req.query['suscripcion_id'].trim();
-      }
-      if (typeof req.query['tipo'] === 'string') {
-        const upperTipo = req.query['tipo'].trim().toUpperCase();
-        if (Object.values(TipoDonacion).includes(upperTipo as TipoDonacion)) {
-          filter.tipo = upperTipo as TipoDonacion;
-        }
-      }
-      if (typeof req.query['estado_transaccion'] === 'string') {
-        const upperTx = req.query['estado_transaccion'].trim().toUpperCase();
-        if (Object.values(EstadoTransaccion).includes(upperTx as EstadoTransaccion)) {
-          filter.estado_transaccion = upperTx as EstadoTransaccion;
-        }
-      }
-      if (typeof req.query['estado_entrega'] === 'string') {
-        const upperDel = req.query['estado_entrega'].trim().toUpperCase();
-        if (Object.values(EstadoEntrega).includes(upperDel as EstadoEntrega)) {
-          filter.estado_entrega = upperDel as EstadoEntrega;
-        }
-      }
+    } catch (err) {
+      next(err);
+    }
+  };
 
-      const donations = await this.service.getAllDonations(filter);
-      res.status(200).json(createSuccessResponse(donations));
+  /**
+   * GET /api/donations/stats
+   * Aggregation endpoint for total donations, financial sum, and distribution metrics.
+   */
+  public getStats = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const filter = this.extractFilter(req);
+      const stats = await this.service.getDonationsStats(filter);
+      res.status(200).json(createSuccessResponse(stats));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * GET /api/donations/public-impact
+   * Public endpoint returning aggregated, non-sensitive impact metrics for the landing page.
+   */
+  public getPublicImpact = async (
+    _req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const impact = await this.service.getPublicImpact();
+      res.status(200).json(createSuccessResponse(impact));
     } catch (err) {
       next(err);
     }
@@ -107,6 +174,17 @@ export class DonationController {
       const tipo =
         rawTipo === 'RECURRENTE_PADRINO' ? 'RECURRENTE_PADRINO' : 'MONETARIA';
 
+      const rawFreq =
+        typeof body['frecuencia'] === 'string'
+          ? body['frecuencia'].trim().toUpperCase()
+          : '';
+      const frecuencia: 'MENSUAL' | 'ANUAL' | undefined =
+        tipo === 'RECURRENTE_PADRINO'
+          ? rawFreq === 'ANUAL' || rawFreq === 'ANNUAL'
+            ? 'ANUAL'
+            : 'MENSUAL'
+          : undefined;
+
       const requiereCertificado =
         typeof body['requiere_certificado'] === 'boolean'
           ? body['requiere_certificado']
@@ -117,9 +195,14 @@ export class DonationController {
           ? body['redirectUrl'].trim()
           : undefined;
 
+      const pagoAutomatico =
+        tipo === 'RECURRENTE_PADRINO' && body['pago_automatico'] === true;
+
       const session = this.service.prepareCheckoutSession({
         monto,
         tipo,
+        frecuencia,
+        pago_automatico: pagoAutomatico,
         requiere_certificado: requiereCertificado,
         redirectUrl,
       });

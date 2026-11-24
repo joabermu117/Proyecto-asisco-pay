@@ -1,6 +1,16 @@
 const DEFAULT_API_BASE = import.meta.env.VITE_API_URL || '/api';
 const FALLBACK_API_BASE = 'http://localhost:3000/api';
 
+function sanitizeApiMessage(rawMessage, fallbackMessage) {
+  if (!rawMessage || typeof rawMessage !== 'string') return fallbackMessage;
+  const trimmed = rawMessage.trim();
+  const isTechnical =
+    /failed to fetch|networkerror|load failed|http\s*\d{3}|database|prisma|postgres|redis|bullmq|econnrefused|unexpected token|internal server/i.test(
+      trimmed
+    );
+  return isTechnical ? fallbackMessage : trimmed;
+}
+
 /**
  * Ejecuta una petición HTTP contra el backend de donaciones.
  * Utiliza por defecto el proxy configurado en Vite (/api) o VITE_API_URL en producción.
@@ -27,11 +37,19 @@ async function apiRequest(path, options = {}) {
     ) {
       response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
     }
-  } catch (networkErr) {
+  } catch {
     if (DEFAULT_API_BASE === '/api') {
-      response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
+      try {
+        response = await fetch(`${FALLBACK_API_BASE}${path}`, fetchConfig);
+      } catch {
+        throw new Error(
+          'No pudimos conectarnos en este momento. Verifica tu conexión a internet e intenta nuevamente.'
+        );
+      }
     } else {
-      throw networkErr;
+      throw new Error(
+        'No pudimos conectarnos en este momento. Verifica tu conexión a internet e intenta nuevamente.'
+      );
     }
   }
 
@@ -43,11 +61,11 @@ async function apiRequest(path, options = {}) {
       Array.isArray(details) && details.length > 0
         ? details.map((d) => d.message).join('. ')
         : null;
-    const message =
-      detailMsg ||
-      json?.error?.message ||
-      json?.message ||
-      `Error al procesar la solicitud (HTTP ${response.status})`;
+    const rawMsg = detailMsg || json?.error?.message || json?.message || '';
+    const message = sanitizeApiMessage(
+      rawMsg,
+      'No pudimos completar tu solicitud en este momento. Por favor intenta nuevamente.'
+    );
     const error = new Error(message);
     error.status = response.status;
     error.details = details || [];
@@ -55,6 +73,15 @@ async function apiRequest(path, options = {}) {
   }
 
   return json?.data ?? json;
+}
+
+/**
+ * Consulta las cifras públicas de impacto de la fundación (donaciones aprobadas y padrinos activos).
+ */
+export async function fetchPublicImpact() {
+  return apiRequest('/donations/public-impact', {
+    method: 'GET',
+  });
 }
 
 /**
@@ -105,6 +132,8 @@ export async function syncWompiTransaction({ transactionId, reference }) {
 export async function createWompiCheckoutSession({
   monto,
   tipo = 'MONETARIA',
+  frecuencia,
+  pago_automatico = false,
   requiere_certificado = true,
   redirectUrl,
 }) {
@@ -113,6 +142,8 @@ export async function createWompiCheckoutSession({
     body: JSON.stringify({
       monto: Number(monto),
       tipo,
+      ...(frecuencia ? { frecuencia } : {}),
+      ...(tipo === 'RECURRENTE_PADRINO' ? { pago_automatico: Boolean(pago_automatico) } : {}),
       requiere_certificado: Boolean(requiere_certificado),
       ...(redirectUrl ? { redirectUrl } : {}),
     }),
@@ -179,22 +210,36 @@ function ensureWompiWidgetScript() {
 /**
  * Abre la pasarela de Wompi (usando el Widget oficial de Wompi `WidgetCheckout` para evitar
  * el bloqueo 403 de CloudFront WAF con `localhost` y capturar el `transaction.id` al finalizar).
- * Activa `collectCustomerLegalId: 'true'` para que Wompi solicite obligatoriamente:
- * Correo electrónico, Nombre completo / Razón social, Tipo y Número de documento, y Celular.
+ * Soporta donación única y Plan Padrino (Mensual o Anual).
  */
 export async function redirectToWompiCheckout({
   amount,
   donationType = 'once',
+  padrinoFrequency = 'monthly',
+  frecuencia,
+  autoPay = false,
   wantsCertificate = true,
   donor = null,
 }) {
   const numericAmount = Number(amount || 100000);
-  const backendTipo =
-    donationType === 'monthly' || donationType === 'RECURRENTE_PADRINO'
-      ? 'RECURRENTE_PADRINO'
-      : 'MONETARIA';
-  const typeLabel =
-    backendTipo === 'RECURRENTE_PADRINO' ? 'Padrino mensual' : 'Donación única';
+  const isPadrino =
+    donationType === 'padrino' ||
+    donationType === 'monthly' ||
+    donationType === 'RECURRENTE_PADRINO';
+
+  const backendTipo = isPadrino ? 'RECURRENTE_PADRINO' : 'MONETARIA';
+  const rawFreq = (frecuencia || padrinoFrequency || 'monthly').toString().toUpperCase();
+  const backendFrecuencia = isPadrino
+    ? rawFreq === 'ANNUAL' || rawFreq === 'ANUAL'
+      ? 'ANUAL'
+      : 'MENSUAL'
+    : undefined;
+
+  const typeLabel = isPadrino
+    ? backendFrecuencia === 'ANUAL'
+      ? 'Padrino anual'
+      : 'Padrino mensual'
+    : 'Donación única';
 
   const redirectUrl =
     import.meta.env.VITE_WOMPI_REDIRECT_URL ||
@@ -203,6 +248,8 @@ export async function redirectToWompiCheckout({
   const session = await createWompiCheckoutSession({
     monto: numericAmount,
     tipo: backendTipo,
+    ...(backendFrecuencia ? { frecuencia: backendFrecuencia } : {}),
+    pago_automatico: isPadrino ? Boolean(autoPay) : false,
     requiere_certificado: Boolean(wantsCertificate),
     redirectUrl,
   });
@@ -216,6 +263,8 @@ export async function redirectToWompiCheckout({
         reference,
         amount: numericAmount,
         donationType: typeLabel,
+        padrinoFrequency: backendFrecuencia === 'ANUAL' ? 'annual' : 'monthly',
+        ...(backendFrecuencia ? { frecuencia: backendFrecuencia } : {}),
         wantsCertificate: Boolean(wantsCertificate),
         issueDate: new Date().toISOString(),
         ...(donor
@@ -351,7 +400,6 @@ export function buildWompiCheckoutUrl(checkout, donor) {
   return `${normalizedBase}?${params.toString()}`;
 }
 
-
 /**
  * Crea o actualiza el perfil de un donante o voluntario en ms-donations (POST /api/donors).
  */
@@ -458,4 +506,41 @@ export async function registerVolunteerService({
     message: savedMessage,
     reference,
   };
+}
+
+/**
+ * Guarda la preferencia de donación periódica (Cobro automático vs. Notificación de recordatorio)
+ * registrando o actualizando la suscripción en ms-donations (POST /api/sponsorships).
+ */
+export async function saveDonationRecurringPreference({
+  donor,
+  amount,
+  frequency = 'MENSUAL',
+  preference = 'REMINDER', // 'AUTO' | 'REMINDER'
+}) {
+  const diaCobro = Math.min(Math.max(new Date().getDate(), 1), 28);
+  const tokenMetodo = `FRECUENCIA:${frequency}|MODE:${preference}`;
+
+  const payload = {
+    donor: {
+      tipo_persona: donor?.tipo_persona || 'NATURAL',
+      tipo_documento: donor?.tipo_documento || 'CC',
+      numero_documento: String(donor?.numero_documento || '00000000').trim(),
+      nombre_razon_social: donor?.nombre_razon_social || 'Donante ASISCO',
+      correo: donor?.correo || 'donante@asisco.org',
+      celular: donor?.celular || undefined,
+      ciudad: donor?.ciudad || 'Manizales',
+    },
+    cuota_mensual: Number(amount) || 50000,
+    dia_cobro: diaCobro,
+    frecuencia: frequency,
+    pago_automatico: preference === 'AUTO',
+    token_metodo_pago: tokenMetodo,
+    habeas_data: true,
+  };
+
+  return apiRequest('/sponsorships', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }

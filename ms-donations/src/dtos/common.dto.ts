@@ -1,5 +1,6 @@
 // src/dtos/common.dto.ts
 import { ValidationError, type ValidationErrorDetail } from '../utils/errors.js';
+import type { PaginationMeta } from '../utils/pagination.js';
 
 /**
  * Domain types matching database model enums and business definitions.
@@ -21,7 +22,7 @@ export type CertificateType = 'COMPROBANTE_PAGO' | 'COMPROBANTE_INMEDIATO' | 'CE
 export type CommunicationChannel = 'EMAIL' | 'SMS' | 'WHATSAPP';
 export type MessageDeliveryStatus = 'PENDIENTE' | 'ENVIADO' | 'FALLIDO';
 
-export type { ValidationErrorDetail };
+export type { PaginationMeta, ValidationErrorDetail };
 export { ValidationError };
 
 /**
@@ -43,6 +44,7 @@ export interface ApiResponse<T = unknown> {
   meta?: {
     timestamp: string;
     requestId?: string | undefined;
+    pagination?: PaginationMeta | undefined;
   } | undefined;
 }
 
@@ -63,7 +65,10 @@ export interface ApiErrorResponse {
  */
 export function createSuccessResponse<T>(
   data: T,
-  meta?: { requestId?: string | undefined }
+  meta?: {
+    requestId?: string | undefined;
+    pagination?: PaginationMeta | undefined;
+  }
 ): ApiResponse<T> {
   return {
     success: true,
@@ -71,6 +76,7 @@ export function createSuccessResponse<T>(
     meta: {
       timestamp: new Date().toISOString(),
       ...(meta?.requestId ? { requestId: meta.requestId } : {}),
+      ...(meta?.pagination ? { pagination: meta.pagination } : {}),
     },
   };
 }

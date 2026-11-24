@@ -1,11 +1,38 @@
 /**
- * Tipos de donación disponibles en el formulario.
+ * Tipos de donación disponibles en el formulario (Home y /donar).
  */
 export const DONATION_TYPES = [
-  { id: 'once',    label: 'Una vez' },
-  { id: 'monthly', label: 'Mensual' },
-  { id: 'inkind',  label: 'En especie' },
+  { id: 'once',      label: 'Una vez' },
+  { id: 'padrino',   label: 'Padrino' },
+  { id: 'inkind',    label: 'En especie' },
+  { id: 'volunteer', label: 'Voluntariado' },
 ];
+
+/**
+ * Frecuencias disponibles para el Plan Padrino.
+ */
+export const PADRINO_FREQUENCIES = [
+  {
+    id: 'monthly',
+    label: 'Mensual',
+    backendValue: 'MENSUAL',
+    suffix: '/ mes',
+    badgeLabel: 'Padrino mensual',
+  },
+  {
+    id: 'annual',
+    label: 'Anual',
+    backendValue: 'ANUAL',
+    suffix: '/ año',
+    badgeLabel: 'Padrino anual',
+  },
+];
+
+/**
+ * Descripción breve del Plan Padrino mostrada dentro del formulario de donación.
+ */
+export const PADRINO_DESCRIPTION =
+  'Como Padrino sostienes de manera continua la educación no formal, estimulación temprana y programas culturales de los participantes de ASISCO. Elige la periodicidad de tu aporte:';
 
 /**
  * Montos predefinidos de donación (en COP).
@@ -33,9 +60,9 @@ export const DONATION_BENEFITS = [
 export const ORGANIZATION_INFO = {
   name: 'Entidad sin ánimo de lucro',
   nit: '830.500.388-9',
-  address: 'Calle 88 #23 a 30, Manizales, Caldas',
-  phone: '300 287 50 41 · 891 69 66',
-  email: 'asisco.truinfo@gmail.com',
+  address: 'Calle 58 #23 a 30, Manizales, Caldas',
+  phone: '300 267 50 41 · 891 69 88',
+  email: 'asisco.triunfos@gmail.com',
   website: 'www.asiscoup.org',
   fullName: 'Asociación de Interés Social Comunitario ASISCO',
 };
@@ -88,7 +115,7 @@ export const INVESTMENT_CATEGORIES = [
   {
     id: 'stimulation',
     title: 'Estimulación temprana',
-    description: 'Acompañamiento a bebés y niños pequeños y orientación a sus familias.',
+    description: 'Acompañamiento a personas con síndrome de Down y orientación a sus familias.',
     color: 'naranja',
     icon: 'star',
   },
@@ -109,38 +136,38 @@ export const INVESTMENT_CATEGORIES = [
 ];
 
 /**
- * Logros de impacto de ejemplo para la sección "Tu aporte logró…".
+ * Logros de impacto institucional para la sección "Tu aporte logró…".
  */
 export const IMPACT_STORIES = [
   {
     id: 'materials',
-    text: '$50.000 compraron materiales de estimulación para una semana de trabajo en casa.',
-    tag: '«niños beneficiados este mes»',
+    text: 'Cada aporte sostiene materiales pedagógicos y sesiones de estimulación temprana para las familias de Manizales.',
+    tag: 'Estimulación y educación',
     color: 'verde',
     icon: 'book',
   },
   {
     id: 'padrinos',
-    text: 'Los padrinos de este mes renovaron los insumos del taller de arte y autonomía.',
-    tag: '«padrinos activos»',
+    text: 'Nuestros padrinos dan continuidad a los procesos de autonomía, formación y acompañamiento integral durante todo el año.',
+    tag: 'Plan Padrino ASISCO UP',
     color: 'naranja',
     icon: 'star',
     featured: true,
   },
   {
-    id: 'inkind',
-    text: 'Una donación en especie de 20 colchones llegó a las familias damnificadas por el terremoto de agosto.',
-    tag: '• Certificado 012-2026',
+    id: 'culture',
+    text: 'En los talleres de danza, arte y acompañamiento juvenil, los participantes fortalecen su expresión, confianza e inclusión comunitaria.',
+    tag: 'Talleres ASISCO UP · Manizales',
     color: 'verde',
     icon: 'gift',
   },
 ];
 
-
 /**
- * Beneficios del Plan Padrino (donación mensual recurrente).
+ * Beneficios del Plan Padrino (donación recurrente mensual o anual).
  */
 export const PLAN_PADRINO_BENEFITS = [
+  'Elige tu modalidad de apadrinamiento: aporte mensual o aporte anual',
   'Informe trimestral de los programas',
   'Certificado anual de donación con la suma de tus aportes',
   'Invitación a los eventos de la fundación',

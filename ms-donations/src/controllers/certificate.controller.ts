@@ -4,19 +4,85 @@ import { certificateService, CertificateService } from '../services/certificate.
 import {
   assertValidCreateCertificateDTO,
   assertValidSignCertificateDTO,
+  assertValidSignersConfigDTO,
   type CertificateFilterDTO,
   type UpdateCertificateDTO,
 } from '../dtos/certificate.dto.js';
 import { createSuccessResponse } from '../dtos/common.dto.js';
 import { BadRequestError, ValidationError, type ErrorDetail } from '../utils/errors.js';
 import { TipoCertificado } from '../generated/prisma/client.js';
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 export class CertificateController {
   constructor(private readonly service: CertificateService = certificateService) {}
 
   /**
+   * GET /api/certificates/signers-config
+   * Retrieves the persistent institutional signers configuration from PostgreSQL.
+   */
+  public getSignersConfig = async (
+    _req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const config = await this.service.getSignersConfig();
+      res.status(200).json(createSuccessResponse(config));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * PUT /api/certificates/signers-config
+   * Saves or updates the persistent institutional signers configuration and signature images in PostgreSQL.
+   */
+  public saveSignersConfig = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const dto = assertValidSignersConfigDTO(req.body);
+      const saved = await this.service.upsertSignersConfig(dto);
+      res.status(200).json(createSuccessResponse(saved));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  private extractFilter(req: Request): CertificateFilterDTO & { deduplicar?: boolean | undefined } {
+    const filter: CertificateFilterDTO & { deduplicar?: boolean | undefined } = {};
+
+    if (typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()) {
+      filter.donante_id = req.query['donante_id'].trim();
+    }
+    if (typeof req.query['donacion_id'] === 'string' && req.query['donacion_id'].trim()) {
+      filter.donacion_id = req.query['donacion_id'].trim();
+    }
+    if (typeof req.query['tipo_certificado'] === 'string') {
+      const upperType = req.query['tipo_certificado'].trim().toUpperCase();
+      if (Object.values(TipoCertificado).includes(upperType as TipoCertificado)) {
+        filter.tipo_certificado = upperType as TipoCertificado;
+      }
+    }
+    if (typeof req.query['firmado_por_contador'] === 'string') {
+      const rawFirmado = req.query['firmado_por_contador'].trim().toLowerCase();
+      if (rawFirmado === 'true') filter.firmado_por_contador = true;
+      if (rawFirmado === 'false') filter.firmado_por_contador = false;
+    }
+    if (req.query['deduplicar'] === 'true' || (req.query['deduplicar'] as unknown) === true) {
+      filter.deduplicar = true;
+    }
+
+    return filter;
+  }
+
+  /**
    * Lists donation certificates with optional query filtering
-   * (?donante_id=...&donacion_id=...&tipo_certificado=...&firmado_por_contador=...).
+   * (?donante_id=...&donacion_id=...&tipo_certificado=...&firmado_por_contador=...&deduplicar=true&page=...&limit=...).
+   * Opt-in pagination: returns { data, meta: { pagination } } when page/limit are provided,
+   * otherwise returns full collection array inside data.
    */
   public listCertificates = async (
     req: Request,
@@ -24,28 +90,35 @@ export class CertificateController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const filter: CertificateFilterDTO = {};
+      const filter = this.extractFilter(req);
+      const pagination = parsePagination(req.query);
+      const result = await this.service.getAllCertificates(filter, pagination);
 
-      if (typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()) {
-        filter.donante_id = req.query['donante_id'].trim();
+      if (pagination.isPaginated && 'total' in result) {
+        const meta = buildPaginationMeta(result.total, pagination.page, pagination.limit);
+        res.status(200).json(createSuccessResponse(result.data, { pagination: meta }));
+      } else {
+        const list = Array.isArray(result) ? result : result.data;
+        res.status(200).json(createSuccessResponse(list));
       }
-      if (typeof req.query['donacion_id'] === 'string' && req.query['donacion_id'].trim()) {
-        filter.donacion_id = req.query['donacion_id'].trim();
-      }
-      if (typeof req.query['tipo_certificado'] === 'string') {
-        const upperType = req.query['tipo_certificado'].trim().toUpperCase();
-        if (Object.values(TipoCertificado).includes(upperType as TipoCertificado)) {
-          filter.tipo_certificado = upperType as TipoCertificado;
-        }
-      }
-      if (typeof req.query['firmado_por_contador'] === 'string') {
-        const rawFirmado = req.query['firmado_por_contador'].trim().toLowerCase();
-        if (rawFirmado === 'true') filter.firmado_por_contador = true;
-        if (rawFirmado === 'false') filter.firmado_por_contador = false;
-      }
+    } catch (err) {
+      next(err);
+    }
+  };
 
-      const certificates = await this.service.getAllCertificates(filter);
-      res.status(200).json(createSuccessResponse(certificates));
+  /**
+   * GET /api/certificates/stats
+   * Aggregates certificates metrics by signed status and type.
+   */
+  public getStats = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const filter = this.extractFilter(req);
+      const stats = await this.service.getCertificatesStats(filter);
+      res.status(200).json(createSuccessResponse(stats));
     } catch (err) {
       next(err);
     }
@@ -187,6 +260,13 @@ export class CertificateController {
         }
       }
 
+      if (body['cedula_contador'] !== undefined) {
+        dto.cedula_contador =
+          body['cedula_contador'] === null
+            ? null
+            : String(body['cedula_contador']).trim() || null;
+      }
+
       if (body['tarjeta_profesional_contador'] !== undefined) {
         if (body['tarjeta_profesional_contador'] === null) {
           dto.tarjeta_profesional_contador = null;
@@ -201,6 +281,13 @@ export class CertificateController {
             message: 'tarjeta_profesional_contador must be a non-empty string or null',
           });
         }
+      }
+
+      if (body['firma_contador_imagen'] !== undefined) {
+        dto.firma_contador_imagen =
+          body['firma_contador_imagen'] === null
+            ? null
+            : String(body['firma_contador_imagen']).trim() || null;
       }
 
       if (body['fecha_firma'] !== undefined) {

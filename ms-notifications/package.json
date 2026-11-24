@@ -1,0 +1,42 @@
+{
+  "name": "ms-notifications",
+  "version": "1.0.0",
+  "description": "Microservicio de notificaciones multicanal (React Email + WebSockets) para el ecosistema Asisco Up",
+  "main": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx tests/runner.ts"
+  },
+  "keywords": [
+    "notifications",
+    "email",
+    "websockets",
+    "socket.io",
+    "resend",
+    "asisco"
+  ],
+  "author": "Fundación ASISCO UP",
+  "license": "ISC",
+  "dependencies": {
+    "@react-email/components": "^0.0.33",
+    "@react-email/render": "^1.0.5",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.0.1",
+    "react": "^19.0.0",
+    "resend": "^4.1.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.7",
+    "@types/react": "^19.0.7",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

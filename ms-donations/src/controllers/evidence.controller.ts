@@ -4,17 +4,35 @@ import { evidenceService, EvidenceService } from '../services/evidence.service.j
 import {
   assertValidCreateEvidenceDTO,
   assertValidCreateEvidencePhotoInputDTO,
+  validateCreateEvidencePhotoInputDTO,
   type EvidenceFilterDTO,
   type UpdateEvidenceDTO,
 } from '../dtos/evidence.dto.js';
 import { createSuccessResponse } from '../dtos/common.dto.js';
 import { BadRequestError, ValidationError, type ErrorDetail } from '../utils/errors.js';
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 export class EvidenceController {
   constructor(private readonly service: EvidenceService = evidenceService) {}
 
+  private extractFilter(req: Request): EvidenceFilterDTO {
+    const filter: EvidenceFilterDTO = {};
+    if (
+      typeof req.query['reporte_impacto_id'] === 'string' &&
+      req.query['reporte_impacto_id'].trim()
+    ) {
+      filter.reporte_impacto_id = req.query['reporte_impacto_id'].trim();
+    }
+    if (typeof req.query['search'] === 'string' && req.query['search'].trim()) {
+      filter.search = req.query['search'].trim();
+    }
+    return filter;
+  }
+
   /**
-   * Lists evidences with optional filtering by impact report ID (?reporte_impacto_id=...).
+   * Lists evidences with optional filtering by impact report ID (?reporte_impacto_id=...), search (?search=...), or pagination (?page=...&limit=...).
+   * Opt-in pagination: returns { data, meta: { pagination } } when page/limit are provided,
+   * otherwise returns full collection array inside data.
    */
   public listEvidences = async (
     req: Request,
@@ -22,16 +40,35 @@ export class EvidenceController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const filter: EvidenceFilterDTO = {};
-      if (
-        typeof req.query['reporte_impacto_id'] === 'string' &&
-        req.query['reporte_impacto_id'].trim()
-      ) {
-        filter.reporte_impacto_id = req.query['reporte_impacto_id'].trim();
-      }
+      const filter = this.extractFilter(req);
+      const pagination = parsePagination(req.query);
+      const result = await this.service.getAllEvidences(filter, pagination);
 
-      const evidences = await this.service.getAllEvidences(filter);
-      res.status(200).json(createSuccessResponse(evidences));
+      if (pagination.isPaginated && 'total' in result) {
+        const meta = buildPaginationMeta(result.total, pagination.page, pagination.limit);
+        res.status(200).json(createSuccessResponse(result.data, { pagination: meta }));
+      } else {
+        const list = Array.isArray(result) ? result : result.data;
+        res.status(200).json(createSuccessResponse(list));
+      }
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * GET /api/evidences/stats
+   * Aggregates total evidences and associated photos.
+   */
+  public getStats = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const filter = this.extractFilter(req);
+      const stats = await this.service.getEvidencesStats(filter);
+      res.status(200).json(createSuccessResponse(stats));
     } catch (err) {
       next(err);
     }
@@ -76,7 +113,7 @@ export class EvidenceController {
   };
 
   /**
-   * Updates an existing evidence record.
+   * Updates an existing evidence record (including descripcion, fecha_registro, and optional photo replacement).
    */
   public updateEvidence = async (
     req: Request,
@@ -97,7 +134,7 @@ export class EvidenceController {
       const details: ErrorDetail[] = [];
       const dto: UpdateEvidenceDTO = {};
 
-      if (body['descripcion'] !== undefined) {
+      if (body['descripcion'] !== undefined && body['descripcion'] !== null) {
         if (typeof body['descripcion'] === 'string' && body['descripcion'].trim().length >= 3) {
           dto.descripcion = body['descripcion'].trim();
         } else {
@@ -116,6 +153,32 @@ export class EvidenceController {
             field: 'fecha_registro',
             message: 'fecha_registro must be a valid date string',
           });
+        }
+      }
+
+      // Support replacing photos via photos array or top-level url_foto / file_base64
+      if (Array.isArray(body['photos'])) {
+        dto.photos = [];
+        body['photos'].forEach((item, index) => {
+          const check = validateCreateEvidencePhotoInputDTO(item, `photos[${index}]`);
+          if (!check.isValid || !check.value) {
+            if (check.details) details.push(...check.details);
+          } else {
+            dto.photos?.push(check.value);
+          }
+        });
+      } else if (body['url_foto'] || body['file_base64']) {
+        const check = validateCreateEvidencePhotoInputDTO({
+          url_foto: body['url_foto'],
+          file_base64: body['file_base64'],
+          file_name: body['file_name'],
+          content_type: body['content_type'],
+          caption: body['caption'],
+        });
+        if (!check.isValid || !check.value) {
+          if (check.details) details.push(...check.details);
+        } else {
+          dto.photos = [check.value];
         }
       }
 

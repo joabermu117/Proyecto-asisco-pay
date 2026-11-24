@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import styles from './DonarPage.module.css';
 import { useDonationForm } from '../hooks/useDonationForm.js';
 import DonationForm from '../components/DonationForm/DonationForm.jsx';
@@ -14,29 +14,49 @@ import { redirectToWompiCheckout } from '../services/donationApi.js';
 const DonarPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const incomingState = location.state || {};
+  const queryTipo = searchParams.get('tipo') || searchParams.get('type');
+  const queryFrecuencia = searchParams.get('frecuencia') || searchParams.get('frequency');
+
+  const initialFormState = {
+    ...incomingState,
+    donationType: queryTipo || incomingState.donationType,
+    padrinoFrequency: queryFrecuencia || incomingState.padrinoFrequency,
+  };
+
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
 
   const {
     donationType,
+    padrinoFrequency,
     selectedAmount,
     isCustomAmount,
     customAmountValue,
     wantsCertificate,
+    autoPay,
     formattedDisplayAmount,
     amountError,
     handleSelectType,
+    handleSelectFrequency,
     handleSelectAmount,
     handleSelectCustom,
     handleCustomAmountChange,
     handleCustomAmountBlur,
     handleToggleCertificate,
+    handleToggleAutoPay,
     validateStep,
-  } = useDonationForm(incomingState);
+  } = useDonationForm(initialFormState);
 
   const handleTabClick = (typeId) => {
+    setCheckoutError('');
     if (typeId === 'inkind') {
       navigate('/donar-en-especie');
+      return;
+    }
+    if (typeId === 'volunteer') {
+      navigate('/voluntariado');
       return;
     }
     handleSelectType(typeId);
@@ -48,9 +68,14 @@ const DonarPage = () => {
       return;
     }
 
+    setCheckoutError('');
     setIsRedirecting(true);
     try {
       await redirectToWompiCheckout(validation.data);
+    } catch {
+      setCheckoutError(
+        'No pudimos abrir la pasarela de pago en este momento. Por favor intenta nuevamente.'
+      );
     } finally {
       setIsRedirecting(false);
     }
@@ -86,7 +111,19 @@ const DonarPage = () => {
               </div>
               <div className={styles.statItem}>
                 <dt className={styles.statValue}>Certificado</dt>
-                <dd className={styles.statLabel}>firmado por el revisor fiscal</dd>
+                <dd className={styles.statLabel}>
+                  firmado por el revisor fiscal ·{' '}
+                  <Link
+                    to="/mis-certificados"
+                    style={{
+                      color: '#fef3c7',
+                      fontWeight: 700,
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    Mis certificados
+                  </Link>
+                </dd>
               </div>
             </dl>
           </div>
@@ -100,18 +137,22 @@ const DonarPage = () => {
             showSecurityNote
             idPrefix="donar-page"
             donationType={donationType}
+            padrinoFrequency={padrinoFrequency}
             selectedAmount={selectedAmount}
             isCustomAmount={isCustomAmount}
             customAmountValue={customAmountValue}
             wantsCertificate={wantsCertificate}
+            autoPay={autoPay}
             formattedDisplayAmount={formattedDisplayAmount}
-            amountError={amountError}
+            amountError={amountError || checkoutError}
             onSelectType={handleTabClick}
+            onSelectFrequency={handleSelectFrequency}
             onSelectAmount={handleSelectAmount}
             onSelectCustom={handleSelectCustom}
             onCustomAmountChange={handleCustomAmountChange}
             onCustomAmountBlur={handleCustomAmountBlur}
             onToggleCertificate={handleToggleCertificate}
+            onToggleAutoPay={handleToggleAutoPay}
             onDonate={handleContinue}
             isSubmitting={isRedirecting}
           />

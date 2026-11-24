@@ -14,12 +14,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-4);
+  box-sizing: border-box;
 }
 
 /* ---- Logo ---- */
 .logo {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .logoImg {
@@ -28,10 +31,18 @@
 }
 
 /* ---- Links de navegación ---- */
+.desktopNav {
+  display: flex;
+  align-items: center;
+}
+
 .navLinks {
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-6);
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .navLink {
@@ -49,6 +60,11 @@
 .navLinkActive {
   color: var(--color-primary) !important;
   font-weight: 700;
+}
+
+.desktopActions {
+  display: flex;
+  align-items: center;
 }
 
 /* ---- Botón Iniciar Sesión ---- */
@@ -73,6 +89,25 @@
   box-shadow: 0 4px 12px rgba(29, 99, 91, 0.28);
 }
 
+/* ---- Botón Acceso Panel por Rol ---- */
+.roleButton {
+  background-color: var(--color-accent, #f39200);
+  color: var(--color-white, #ffffff);
+  padding: 8px 16px;
+  border-radius: var(--radius-md, 12px);
+  font-weight: 700;
+  font-size: 0.88rem;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(243, 146, 0, 0.22);
+  transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+.roleButton:hover {
+  background-color: var(--color-accent-hover, #d97706);
+  transform: translateY(-1px);
+}
+
 /* ---- Botón CTA (legacy) ---- */
 .ctaButton {
   background-color: var(--color-accent);
@@ -93,7 +128,7 @@
 .userMenu {
   display: flex;
   align-items: center;
-  gap: var(--space-4, 12px);
+  gap: 10px;
 }
 
 .userBadge {
@@ -111,10 +146,10 @@
 .accountButton {
   background-color: var(--color-primary, #1d635b);
   color: var(--color-white, #ffffff);
-  padding: 8px 18px;
+  padding: 8px 16px;
   border-radius: var(--radius-md, 12px);
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   text-decoration: none;
   white-space: nowrap;
   box-shadow: 0 2px 6px rgba(29, 99, 91, 0.18);
@@ -130,10 +165,10 @@
   background: none;
   border: 1px solid var(--border-control, #8fa19d);
   color: var(--text-secondary, #566360);
-  padding: 7px 14px;
+  padding: 7px 12px;
   border-radius: var(--radius-md, 12px);
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   cursor: pointer;
   transition: all 0.2s ease;
   white-space: nowrap;
@@ -145,12 +180,132 @@
   color: #b91c1c;
 }
 
+/* ---- Menú Móvil ---- */
+.mobileMenuBtn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-light, #e2e8f0);
+  background-color: var(--color-white, #ffffff);
+  color: var(--color-primary, #1d635b);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mobileMenu {
+  display: none;
+  background-color: var(--color-white, #ffffff);
+  border-top: 1px solid var(--color-border-light, #e5e7eb);
+  padding: 16px;
+  box-shadow: 0 12px 24px rgba(17, 24, 39, 0.08);
+}
+
+.mobileNavLinks {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mobileNavLink {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--color-text-dark, #1f2937);
+  font-size: 0.98rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.mobileNavLinkActive {
+  background-color: var(--color-primary-light, #e8f4f2);
+  color: var(--color-primary, #1d635b);
+}
+
+.mobileActions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-light, #e5e7eb);
+}
+
+.mobileUserBadge {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-primary, #1d635b);
+  padding: 0 4px;
+}
+
+.mobilePrimaryBtn {
+  display: block;
+  text-align: center;
+  background-color: var(--color-primary, #1d635b);
+  color: #ffffff;
+  padding: 11px 16px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+
+.mobileRoleBtn {
+  display: block;
+  text-align: center;
+  background-color: var(--color-accent, #f39200);
+  color: #ffffff;
+  padding: 11px 16px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+
+.mobileLogoutBtn {
+  width: 100%;
+  background: none;
+  border: 1px solid #d1d5db;
+  color: #4b5563;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+@media (max-width: 960px) {
+  .container {
+    padding: 0 var(--space-4);
+  }
+  .navLinks {
+    gap: var(--space-4);
+  }
+  .userBadge {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
   .container {
     padding: 0 var(--space-4);
     height: 64px;
   }
-  .navLinks {
+  .logoImg {
+    height: 32px;
+  }
+  .desktopNav,
+  .desktopActions {
     display: none;
+  }
+  .mobileMenuBtn {
+    display: inline-flex;
+  }
+  .mobileMenu {
+    display: block;
   }
 }

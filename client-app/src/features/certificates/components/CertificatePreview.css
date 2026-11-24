@@ -4,12 +4,36 @@
   gap: 14px;
 }
 
+.asisco-cert-preview__top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .asisco-cert-preview__heading {
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-secondary);
+}
+
+.asisco-cert-preview__pdf-btn {
+  padding: 6px 14px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--color-primary, #1b5e3a);
+  background: #eef6f1;
+  color: var(--color-primary, #1b5e3a);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.asisco-cert-preview__pdf-btn:hover {
+  background: #dceee3;
 }
 
 .asisco-cert-preview__sheet {
@@ -63,14 +87,6 @@
   font-weight: 700;
 }
 
-.asisco-cert-preview__placeholder {
-  background-color: var(--color-amber-light);
-  color: var(--color-amber-dark);
-  padding: 1px 4px;
-  border-radius: 3px;
-  font-weight: 600;
-}
-
 .asisco-cert-preview__certifica-title {
   text-align: center;
   font-size: 0.92rem;
@@ -84,7 +100,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 28px;
-  margin-top: 34px;
+  margin-top: 22px;
   padding-top: 8px;
 }
 
@@ -93,6 +109,20 @@
   flex-direction: column;
   gap: 2px;
   font-size: 0.7rem;
+}
+
+.asisco-cert-preview__signature-img-wrap {
+  height: 62px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.asisco-cert-preview__signature-img {
+  max-height: 58px;
+  max-width: 185px;
+  object-fit: contain;
 }
 
 .asisco-cert-preview__signature-line {

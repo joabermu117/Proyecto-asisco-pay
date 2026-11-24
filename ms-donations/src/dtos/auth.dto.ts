@@ -65,6 +65,18 @@ export interface RegisterDonorDto {
   ciudad?: string | null | undefined;
 }
 
+// 2b. Quick Register Donor DTO (fast account creation using donation data + user's password only)
+export interface QuickRegisterDonorDto {
+  nombre: string;
+  email: string;
+  password: string;
+  tipo_documento: DocumentType;
+  numero_documento: string;
+  tipo_persona?: PersonaType | undefined;
+  celular?: string | null | undefined;
+  ciudad?: string | null | undefined;
+}
+
 // 3. Login DTO
 export interface LoginDto {
   email: string;
@@ -83,6 +95,9 @@ export interface UpdateMySponsorshipDto {
   monto?: number | undefined;
   cuota_mensual?: number | undefined;
   dia_cobro?: number | undefined;
+  frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
+  pago_automatico?: boolean | undefined;
+  token_metodo_pago?: string | null | undefined;
 }
 
 // 6. Response Payloads
@@ -91,6 +106,7 @@ export interface AuthUserPayload {
   nombre: string;
   email: string;
   rol: string;
+  roles?: string[] | undefined;
 }
 
 export interface AuthSuccessPayload {
@@ -319,6 +335,111 @@ export function assertValidRegisterDonorDTO(input: unknown): RegisterDonorDto {
   return result.value;
 }
 
+export function validateQuickRegisterDonorDTO(
+  input: unknown
+): ValidationResult<QuickRegisterDonorDto> {
+  const details: ValidationErrorDetail[] = [];
+  if (!input || typeof input !== 'object') {
+    details.push({ field: 'body', message: 'Request body must be a valid JSON object' });
+    return { isValid: false, errors: details.map((d) => `${d.field}: ${d.message}`), details };
+  }
+
+  const data = input as Record<string, unknown>;
+
+  const rawNombre = data['nombre'] ?? data['nombre_razon_social'] ?? '';
+  const nombre = typeof rawNombre === 'string' ? rawNombre.trim() : '';
+  if (nombre.length < 2 || nombre.length > 150) {
+    details.push({ field: 'nombre', message: 'El nombre debe tener entre 2 y 150 caracteres' });
+  }
+
+  const rawEmail = data['email'] ?? data['correo'] ?? data['correo_usuario'] ?? '';
+  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+  if (!EMAIL_REGEX.test(email)) {
+    details.push({ field: 'email', message: 'El correo electrónico no es válido' });
+  }
+
+  const rawPassword = data['password'] ?? data['contraseña'] ?? data['contraseña_usuario'] ?? '';
+  const password = typeof rawPassword === 'string' ? rawPassword : '';
+  if (!PASSWORD_REGEX.test(password)) {
+    details.push({
+      field: 'password',
+      message:
+        'La contraseña debe tener al menos 8 caracteres e incluir mayúsculas, minúsculas, números y un carácter especial',
+    });
+  }
+
+  const rawTipoDoc = data['tipo_documento'] ?? 'CC';
+  const tipoDoc =
+    typeof rawTipoDoc === 'string'
+      ? (rawTipoDoc.trim().toUpperCase() as DocumentType)
+      : ('CC' as DocumentType);
+  if (!VALID_DOC_TYPES.has(tipoDoc)) {
+    details.push({
+      field: 'tipo_documento',
+      message: `tipo_documento must be one of: ${Array.from(VALID_DOC_TYPES).join(', ')}`,
+    });
+  }
+
+  const rawDocNum =
+    data['numero_documento'] ?? data['documento'] ?? data['numero_identificacion'] ?? '';
+  const docNum =
+    typeof rawDocNum === 'string' ? rawDocNum.trim().replace(/[\s.]/g, '') : '';
+  if (docNum.length < 4 || docNum.length > 20 || !DOC_NUMBER_REGEX.test(docNum)) {
+    details.push({
+      field: 'numero_documento',
+      message: 'El número de documento debe tener entre 4 y 20 caracteres',
+    });
+  }
+
+  let tipoPersona: PersonaType = tipoDoc === 'NIT' ? 'JURIDICA' : 'NATURAL';
+  if (data['tipo_persona'] !== undefined && data['tipo_persona'] !== null) {
+    const rawPersona =
+      typeof data['tipo_persona'] === 'string' ? data['tipo_persona'].trim().toUpperCase() : '';
+    if (VALID_PERSONA_TYPES.has(rawPersona)) {
+      tipoPersona = rawPersona as PersonaType;
+    }
+  }
+
+  let celular: string | null = null;
+  if (typeof data['celular'] === 'string') {
+    const sanitizedPhone = data['celular'].trim().replace(/[\s()-]/g, '');
+    if (sanitizedPhone.length > 0 && PHONE_REGEX.test(sanitizedPhone)) {
+      celular = sanitizedPhone;
+    }
+  }
+
+  let ciudad: string | null = null;
+  if (typeof data['ciudad'] === 'string') {
+    ciudad = data['ciudad'].trim() || null;
+  }
+
+  if (details.length > 0) {
+    return { isValid: false, errors: details.map((d) => `${d.field}: ${d.message}`), details };
+  }
+
+  return {
+    isValid: true,
+    value: {
+      nombre,
+      email,
+      password,
+      tipo_documento: tipoDoc,
+      numero_documento: docNum,
+      tipo_persona: tipoPersona,
+      celular,
+      ciudad,
+    },
+  };
+}
+
+export function assertValidQuickRegisterDonorDTO(input: unknown): QuickRegisterDonorDto {
+  const result = validateQuickRegisterDonorDTO(input);
+  if (!result.isValid || !result.value) {
+    throw new ValidationError('Validation failed for quick-register', result.details ?? []);
+  }
+  return result.value;
+}
+
 export function validateLoginDTO(input: unknown): ValidationResult<LoginDto> {
   const details: ValidationErrorDetail[] = [];
   if (!input || typeof input !== 'object') {
@@ -449,6 +570,48 @@ export function validateUpdateMySponsorshipDTO(
     } else {
       result.dia_cobro = dia;
     }
+  }
+
+  if (data['frecuencia'] !== undefined && data['frecuencia'] !== null) {
+    const freqStr = String(data['frecuencia']).trim().toUpperCase();
+    if (!['MENSUAL', 'ANUAL', 'MONTHLY', 'ANNUAL'].includes(freqStr)) {
+      details.push({
+        field: 'frecuencia',
+        message: 'La frecuencia debe ser MENSUAL o ANUAL',
+      });
+    } else {
+      result.frecuencia = freqStr === 'ANUAL' || freqStr === 'ANNUAL' ? 'ANUAL' : 'MENSUAL';
+    }
+  }
+
+  if (data['pago_automatico'] !== undefined && data['pago_automatico'] !== null) {
+    if (typeof data['pago_automatico'] === 'boolean') {
+      result.pago_automatico = data['pago_automatico'];
+    } else if (typeof data['pago_automatico'] === 'string') {
+      const normalized = data['pago_automatico'].trim().toLowerCase();
+      if (normalized === 'true' || normalized === '1') {
+        result.pago_automatico = true;
+      } else if (normalized === 'false' || normalized === '0') {
+        result.pago_automatico = false;
+      } else {
+        details.push({
+          field: 'pago_automatico',
+          message: 'pago_automatico debe ser un valor booleano (true o false)',
+        });
+      }
+    } else {
+      details.push({
+        field: 'pago_automatico',
+        message: 'pago_automatico debe ser un valor booleano (true o false)',
+      });
+    }
+  }
+
+  if (data['token_metodo_pago'] !== undefined) {
+    result.token_metodo_pago =
+      typeof data['token_metodo_pago'] === 'string' && data['token_metodo_pago'].trim().length > 0
+        ? data['token_metodo_pago'].trim()
+        : null;
   }
 
   if (details.length > 0) {

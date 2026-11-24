@@ -34,6 +34,8 @@ export interface ContributorMessageFilterDTO {
   donacion_id?: string | undefined;
   tipo_canal?: CanalComunicacion | undefined;
   estado_envio?: EstadoEnvio | undefined;
+  asunto_contains?: string | undefined;
+  search?: string | undefined;
 }
 
 const VALID_CHANNELS = Object.values(CanalComunicacion);

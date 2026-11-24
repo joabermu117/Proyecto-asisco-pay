@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import styles from './Footer.module.css';
 import { CONTACT_INFO, FOOTER_LINKS } from '../../constants/siteConfig.js';
 import { ORGANIZATION_INFO } from '../../features/donations/constants/donationOptions.js';
+import footerLogo from '../../assets/logo-asiscoup-navbar.png';
 
 /**
  * Footer global de ASISCO.
@@ -14,14 +15,37 @@ const Footer = () => {
       <div className={styles.container}>
         {/* ---- Columna: Marca ---- */}
         <div className={styles.brandCol}>
-          <p className={styles.logoText} aria-label="ASISCO">
-            <span>asis</span>
-            <span className={styles.logoTextAccent}>co</span>
-          </p>
-          <p className={styles.tagline}>¡No somos Down, somos UP!</p>
+          <img
+            className={styles.logo}
+            src={footerLogo}
+            alt="ASISCO UP, ¡No somos Down, somos UP!"
+          />
           <p className={styles.brandDesc}>
             {ORGANIZATION_INFO.fullName} NIT {ORGANIZATION_INFO.nit}
           </p>
+          <a
+            className={styles.instagramLink}
+            href="https://www.instagram.com/asiscoup/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Síguenos en Instagram"
+          >
+            <svg
+              className={styles.instagramIcon}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="3" width="18" height="18" rx="5" />
+              <circle cx="12" cy="12" r="4" />
+              <circle cx="17.5" cy="6.5" r="0.75" fill="currentColor" stroke="none" />
+            </svg>
+            <span>Instagram</span>
+          </a>
         </div>
 
         {/* ---- Columna: Contacto ---- */}

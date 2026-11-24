@@ -71,13 +71,13 @@ const DELIVERY_MODALITY_OPTIONS = [
   {
     id: 'sede',
     title: 'Entrega en Sede',
-    desc: 'Llevar directamente a la sede de la Fundación ASISCO UP',
+    desc: 'Calle 58 #23 a 30, Manizales, Caldas · Sede Fundación ASISCO UP',
     backendStatus: 'PENDIENTE_RECEPCION',
   },
   {
     id: 'recogida',
     title: 'Coordinar Recogida',
-    desc: 'Programar recogida a domicilio para donaciones voluminosas',
+    desc: 'Programar recogida a domicilio en Manizales para donaciones voluminosas',
     backendStatus: 'PENDIENTE_ENTREGA',
   },
 ];
@@ -95,6 +95,8 @@ const InKindDonationForm = () => {
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
   const [photoError, setPhotoError] = useState('');
+  const [pickupAddress, setPickupAddress] = useState('');
+  const [pickupAddressError, setPickupAddressError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [serverError, setServerError] = useState('');
   const [submissionResult, setSubmissionResult] = useState(null);
@@ -248,6 +250,18 @@ const InKindDonationForm = () => {
 
   const onSubmit = async (formData) => {
     setServerError('');
+    setPickupAddressError('');
+
+    if (formData.deliveryMethod === 'recogida') {
+      const cleanedAddress = pickupAddress.trim();
+      if (cleanedAddress.length < 6) {
+        setPickupAddressError(
+          'Ingresa una dirección válida en Manizales para coordinar la recogida.'
+        );
+        return;
+      }
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -263,7 +277,10 @@ const InKindDonationForm = () => {
         `Estado: ${formData.itemCondition}`,
         `Cantidad estimada: ${formData.estimatedQuantity.trim()}`,
         `Modalidad: ${modalityObj.title}`,
-        photoFile ? `Foto adjunta: ${photoFile.name}` : null,
+        formData.deliveryMethod === 'recogida' && pickupAddress.trim()
+          ? `Dirección de recogida: ${pickupAddress.trim()}`
+          : 'Entrega en sede: Calle 58 #23 a 30, Manizales, Caldas',
+        photoFile ? `Referencia de foto (coordinar por WhatsApp): ${photoFile.name}` : null,
       ]
         .filter(Boolean)
         .join(' · ');
@@ -293,7 +310,10 @@ const InKindDonationForm = () => {
         description: formData.description.trim(),
         itemCondition: formData.itemCondition,
         estimatedQuantity: formData.estimatedQuantity.trim(),
-        deliveryLabel: modalityObj.title,
+        deliveryLabel:
+          formData.deliveryMethod === 'recogida'
+            ? `${modalityObj.title} — ${pickupAddress.trim()}`
+            : `${modalityObj.title} (Calle 58 #23 a 30, Manizales, Caldas)`,
         donorName: formData.fullName.trim(),
         email: formData.email.trim(),
         phone: formData.phone.trim(),
@@ -315,6 +335,8 @@ const InKindDonationForm = () => {
   const handleResetForm = () => {
     setSubmissionResult(null);
     setServerError('');
+    setPickupAddress('');
+    setPickupAddressError('');
     handleRemovePhoto();
     reset();
   };
@@ -527,10 +549,10 @@ const InKindDonationForm = () => {
                   />
                 </div>
 
-                {/* Adjuntar imagen del producto (opcional) */}
+                {/* Referencia de imagen del producto (opcional) */}
                 <div className={f.uploadBlock}>
                   <span className={f.uploadLabel}>
-                    Adjuntar imagen del producto{' '}
+                    Referencia fotográfica del producto{' '}
                     <span className={f.uploadOptionalTag}>(opcional)</span>
                   </span>
 
@@ -549,8 +571,11 @@ const InKindDonationForm = () => {
                       <span className={f.uploadIcon} aria-hidden="true">
                         <CameraIcon size={28} strokeWidth={1.7} />
                       </span>
-                      <span className={f.uploadTitle}>Haz clic para adjuntar una foto</span>
-                      <span className={f.uploadHint}>JPG, PNG o WEBP · Máximo 5MB</span>
+                      <span className={f.uploadTitle}>Seleccionar foto de referencia</span>
+                      <span className={f.uploadHint}>
+                        Registraremos el nombre del archivo para coordinar el envío de la foto por
+                        WhatsApp si el equipo la necesita.
+                      </span>
                     </label>
                   ) : (
                     <div className={f.uploadPreviewCard}>
@@ -565,7 +590,8 @@ const InKindDonationForm = () => {
                         <div>
                           <p className={f.uploadFileName}>{photoFile.name}</p>
                           <p className={f.uploadFileSize}>
-                            {(photoFile.size / 1024).toFixed(1)} KB
+                            {(photoFile.size / 1024).toFixed(1)} KB · Se registrará como referencia
+                            para coordinar por WhatsApp
                           </p>
                         </div>
                       </div>
@@ -613,12 +639,15 @@ const InKindDonationForm = () => {
                         className={`${f.optionCard} ${
                           isSelected ? f.optionCardSelectedAmber : ''
                         }`}
-                        onClick={() =>
+                        onClick={() => {
                           setValue('deliveryMethod', mod.id, {
                             shouldValidate: true,
                             shouldDirty: true,
-                          })
-                        }
+                          });
+                          if (mod.id !== 'recogida') {
+                            setPickupAddressError('');
+                          }
+                        }}
                       >
                         {isSelected && (
                           <span
@@ -634,6 +663,79 @@ const InKindDonationForm = () => {
                     );
                   })}
                 </div>
+
+                {deliveryMethod === 'sede' ? (
+                  <div
+                    style={{
+                      marginTop: '14px',
+                      padding: '14px 16px',
+                      borderRadius: '12px',
+                      backgroundColor: '#e8f4f2',
+                      border: '1px solid #b7dfd7',
+                      color: '#17544b',
+                      fontSize: '0.9rem',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    <strong>Dirección de nuestra sede:</strong> Calle 58 #23 a 30, Manizales,
+                    Caldas. Una vez registres tu donación, nuestro equipo coordinará contigo el
+                    horario de recepción.
+                  </div>
+                ) : (
+                  <div style={{ marginTop: '14px' }}>
+                    <label
+                      htmlFor="inkind-pickup-address"
+                      style={{
+                        display: 'block',
+                        fontSize: '0.88rem',
+                        fontWeight: 700,
+                        color: '#1f2937',
+                        marginBottom: '6px',
+                      }}
+                    >
+                      Dirección de recogida en Manizales <span style={{ color: '#dc2626' }}>*</span>
+                    </label>
+                    <input
+                      id="inkind-pickup-address"
+                      type="text"
+                      value={pickupAddress}
+                      onChange={(e) => {
+                        setPickupAddress(e.target.value);
+                        if (pickupAddressError && e.target.value.trim().length >= 6) {
+                          setPickupAddressError('');
+                        }
+                      }}
+                      onBlur={() => {
+                        if (pickupAddress.trim().length < 6) {
+                          setPickupAddressError(
+                            'Ingresa una dirección válida en Manizales para coordinar la recogida.'
+                          );
+                        }
+                      }}
+                      placeholder="Ej: Carrera 23 #62-45, Barrio Palermo, Manizales"
+                      disabled={isSubmitting}
+                      aria-invalid={pickupAddressError ? 'true' : 'false'}
+                      style={{
+                        width: '100%',
+                        padding: '12px 14px',
+                        borderRadius: '10px',
+                        border: pickupAddressError ? '1.5px solid #dc2626' : '1.5px solid #cbd5e1',
+                        backgroundColor: '#f8fafc',
+                        fontSize: '0.94rem',
+                        boxSizing: 'border-box',
+                      }}
+                      required
+                    />
+                    {pickupAddressError && (
+                      <div className={f.fieldErrorMsg} role="alert" style={{ marginTop: '6px' }}>
+                        <span className={f.fieldErrorIcon} aria-hidden="true">
+                          !
+                        </span>
+                        <span>{pickupAddressError}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* PASO 4: Datos de contacto */}

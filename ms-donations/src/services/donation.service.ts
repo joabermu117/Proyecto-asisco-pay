@@ -4,6 +4,7 @@ import {
   EstadoTransaccion,
   EstadoEntrega,
   EstadoSuscripcion,
+  EstadoIniciativa,
   TipoCertificado,
   TipoDonacion,
   type Donor,
@@ -34,8 +35,41 @@ import {
   DonationStrategyFactory,
   donationStrategyFactory,
 } from '../strategies/donation-strategy.factory.js';
+import {
+  encodeSponsorshipTokenMetadata,
+} from './sponsorship.service.js';
+
+import { notificationClient } from './notification-client.service.js';
+import type { ParsedPagination } from '../utils/pagination.js';
 
 export type { WebhookProcessingResult };
+
+export interface DonationFilter {
+  donante_id?: string | undefined;
+  iniciativa_id?: string | undefined;
+  suscripcion_id?: string | undefined;
+  tipo?: TipoDonacion | TipoDonacion[] | undefined;
+  estado_transaccion?: EstadoTransaccion | undefined;
+  estado_entrega?: EstadoEntrega | undefined;
+  search?: string | undefined;
+}
+
+export interface DonationStats {
+  total: number;
+  total_monto: number;
+  total_monto_anio_actual: number;
+  aprobadas_count: number;
+  en_especie_pendientes: number;
+  por_tipo: Record<string, number>;
+  por_estado: Record<string, number>;
+}
+
+export interface PublicImpactMetrics {
+  total_donaciones_aprobadas: number;
+  padrinos_activos: number;
+  total_recaudado: number;
+  total_donantes: number;
+}
 
 export interface DonationWithRelations extends Donation {
   donante?: Donor | undefined;
@@ -45,6 +79,7 @@ export interface DonationWithRelations extends Donation {
   taxCertificate?: DonationCertificate | null | undefined;
   iniciativa?: FundraisingInitiative | null | undefined;
   suscripcion?: Sponsorship | null | undefined;
+  frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
   isReturningDonor?: boolean | undefined;
   previousDonationsCount?: number | undefined;
   hasSecurityAccount?: boolean | undefined;
@@ -54,6 +89,27 @@ export interface UpsertDonorWithHistoryResult {
   donor: Donor;
   isReturningDonor: boolean;
   previousDonationsCount: number;
+}
+
+function resolveDonationFrequency(
+  reference: string,
+  tipo: TipoDonacion | string,
+  suscripcion?: Sponsorship | null
+): 'MENSUAL' | 'ANUAL' | undefined {
+  if (tipo !== TipoDonacion.RECURRENTE_PADRINO && tipo !== 'RECURRENTE_PADRINO') {
+    return undefined;
+  }
+  const upperRef = (reference || '').toUpperCase();
+  if (upperRef.startsWith('ASISCO-PADA-') || upperRef.startsWith('ASISCO-PADAC-')) {
+    return 'ANUAL';
+  }
+  if (
+    suscripcion?.token_metodo_pago &&
+    suscripcion.token_metodo_pago.toUpperCase().includes('ANUAL')
+  ) {
+    return 'ANUAL';
+  }
+  return 'MENSUAL';
 }
 
 export class DonationService {
@@ -238,12 +294,18 @@ export class DonationService {
     const hasSecurityAccount = Boolean(
       donation.donante?.usuario_id || donation.usuario_id
     );
+    const frecuencia = resolveDonationFrequency(
+      donation.referencia,
+      donation.tipo,
+      donation.suscripcion
+    );
 
     return {
       ...donation,
       donor: donation.donante,
       ...(receiptCert ? { certificate: receiptCert } : {}),
       ...(taxCert ? { taxCertificate: taxCert } : {}),
+      ...(frecuencia ? { frecuencia } : {}),
       previousDonationsCount,
       isReturningDonor,
       hasSecurityAccount,
@@ -278,34 +340,83 @@ export class DonationService {
       donation.certificates?.find(
         (c) => c.tipo_certificado === TipoCertificado.CERTIFICADO_TRIBUTARIO
       ) ?? null;
+    const frecuencia = resolveDonationFrequency(
+      donation.referencia,
+      donation.tipo,
+      donation.suscripcion
+    );
 
     return {
       ...donation,
       donor: donation.donante,
       ...(receiptCert ? { certificate: receiptCert } : {}),
       ...(taxCert ? { taxCertificate: taxCert } : {}),
+      ...(frecuencia ? { frecuencia } : {}),
     };
   }
 
-  /**
-   * Lists donations with optional filtering by donor, initiative, sponsorship, type, or status.
-   */
-  public async getAllDonations(filter?: {
-    donante_id?: string | undefined;
-    iniciativa_id?: string | undefined;
-    suscripcion_id?: string | undefined;
-    tipo?: TipoDonacion | undefined;
-    estado_transaccion?: EstadoTransaccion | undefined;
-    estado_entrega?: EstadoEntrega | undefined;
-  }): Promise<DonationWithRelations[]> {
+  private buildDonationWhere(filter?: DonationFilter): Prisma.DonationWhereInput {
     const where: Prisma.DonationWhereInput = {};
 
     if (filter?.donante_id) where.donante_id = filter.donante_id;
     if (filter?.iniciativa_id) where.iniciativa_id = filter.iniciativa_id;
     if (filter?.suscripcion_id) where.suscripcion_id = filter.suscripcion_id;
-    if (filter?.tipo) where.tipo = filter.tipo;
+    if (filter?.tipo) {
+      if (Array.isArray(filter.tipo)) {
+        const firstTipo = filter.tipo[0];
+        if (filter.tipo.length === 1 && firstTipo) {
+          where.tipo = firstTipo;
+        } else if (filter.tipo.length > 1) {
+          where.tipo = { in: filter.tipo };
+        }
+      } else {
+        where.tipo = filter.tipo;
+      }
+    }
     if (filter?.estado_transaccion) where.estado_transaccion = filter.estado_transaccion;
     if (filter?.estado_entrega) where.estado_entrega = filter.estado_entrega;
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.trim();
+      where.OR = [
+        { referencia: { contains: q, mode: 'insensitive' } },
+        { descripcion_especie: { contains: q, mode: 'insensitive' } },
+        { donante: { nombre_razon_social: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    return where;
+  }
+
+  /**
+   * Lists donations with optional filtering by donor, initiative, sponsorship, type, status, or search query.
+   * Supports opt-in pagination: returns { data, total } when pagination.isPaginated is true, otherwise returns full array.
+   */
+  public async getAllDonations(
+    filter?: DonationFilter,
+    pagination?: ParsedPagination
+  ): Promise<{ data: DonationWithRelations[]; total: number } | DonationWithRelations[]> {
+    const where = this.buildDonationWhere(filter);
+
+    if (pagination?.isPaginated) {
+      const [data, total] = await Promise.all([
+        this.db.donation.findMany({
+          where,
+          include: {
+            donante: true,
+            iniciativa: true,
+            suscripcion: true,
+            certificates: {
+              orderBy: { createdAt: 'desc' },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: pagination.skip,
+          take: pagination.take,
+        }),
+        this.db.donation.count({ where }),
+      ]);
+      return { data, total };
+    }
 
     return this.db.donation.findMany({
       where,
@@ -319,6 +430,112 @@ export class DonationService {
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  /**
+   * Aggregates financial and distribution KPIs for donations.
+   */
+  public async getDonationsStats(filter?: DonationFilter): Promise<DonationStats> {
+    const where = this.buildDonationWhere(filter);
+    const startOfCurrentYear = new Date(new Date().getFullYear(), 0, 1);
+
+    const [
+      total,
+      approvedAgg,
+      approvedCurrentYearAgg,
+      inKindPendingCount,
+      tipoGroup,
+      estadoGroup,
+    ] = await Promise.all([
+      this.db.donation.count({ where }),
+      this.db.donation.aggregate({
+        where: {
+          ...where,
+          estado_transaccion: EstadoTransaccion.APROBADA,
+        },
+        _sum: { monto: true },
+        _count: { id: true },
+      }),
+      this.db.donation.aggregate({
+        where: {
+          ...where,
+          estado_transaccion: EstadoTransaccion.APROBADA,
+          createdAt: { gte: startOfCurrentYear },
+        },
+        _sum: { monto: true },
+      }),
+      this.db.donation.count({
+        where: {
+          ...where,
+          tipo: TipoDonacion.EN_ESPECIE,
+          estado_transaccion: EstadoTransaccion.PENDIENTE,
+        },
+      }),
+      this.db.donation.groupBy({
+        by: ['tipo'],
+        where,
+        _count: { id: true },
+      }),
+      this.db.donation.groupBy({
+        by: ['estado_transaccion'],
+        where,
+        _count: { id: true },
+      }),
+    ]);
+
+    const por_tipo: Record<string, number> = {
+      MONETARIA: 0,
+      EN_ESPECIE: 0,
+      RECURRENTE_PADRINO: 0,
+    };
+    for (const g of tipoGroup) {
+      por_tipo[g.tipo] = g._count.id;
+    }
+
+    const por_estado: Record<string, number> = {
+      PENDIENTE: 0,
+      APROBADA: 0,
+      RECHAZADA: 0,
+      ENTREGADA: 0,
+      ANULADA: 0,
+    };
+    for (const g of estadoGroup) {
+      por_estado[g.estado_transaccion] = g._count.id;
+    }
+
+    return {
+      total,
+      total_monto: Number(approvedAgg._sum.monto ?? 0),
+      total_monto_anio_actual: Number(approvedCurrentYearAgg._sum.monto ?? 0),
+      aprobadas_count: approvedAgg._count.id,
+      en_especie_pendientes: inKindPendingCount,
+      por_tipo,
+      por_estado,
+    };
+  }
+
+  /**
+   * Returns aggregated, non-sensitive public impact metrics for the landing page.
+   */
+  public async getPublicImpact(): Promise<PublicImpactMetrics> {
+    const [approvedAgg, activeSponsorships, totalDonors] = await Promise.all([
+      this.db.donation.aggregate({
+        where: { estado_transaccion: EstadoTransaccion.APROBADA },
+        _sum: { monto: true },
+        _count: { id: true },
+      }),
+      this.db.sponsorship.count({
+        where: { estado: EstadoSuscripcion.ACTIVA },
+      }),
+      this.db.donor.count(),
+    ]);
+
+    return {
+      total_donaciones_aprobadas: approvedAgg._count.id,
+      padrinos_activos: activeSponsorships,
+      total_recaudado: Number(approvedAgg._sum.monto ?? 0),
+      total_donantes: totalDonors,
+    };
   }
 
   /**
@@ -361,18 +578,22 @@ export class DonationService {
   /**
    * Generates a signed Wompi checkout payload (reference + SHA-256 integrity signature)
    * WITHOUT creating any record in the database.
-   * The actual Donor, Donation, and Certificates are only created when Wompi confirms
+   * The actual Donor, Donation, Sponsorship, and Certificates are only created when Wompi confirms
    * the payment as APPROVED (via Webhook or direct API verification), preventing false/abandoned donations.
    */
   public prepareCheckoutSession(params: {
     monto: number;
     tipo?: 'MONETARIA' | 'RECURRENTE_PADRINO' | undefined;
+    frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
+    pago_automatico?: boolean | undefined;
     requiere_certificado?: boolean | undefined;
     redirectUrl?: string | undefined;
   }): {
     checkout: WompiCheckoutPayload;
     reference: string;
     tipo: 'MONETARIA' | 'RECURRENTE_PADRINO';
+    frecuencia?: 'MENSUAL' | 'ANUAL' | undefined;
+    pago_automatico?: boolean | undefined;
     monto: number;
     requiere_certificado: boolean;
   } {
@@ -384,12 +605,32 @@ export class DonationService {
     const tipo =
       params.tipo === 'RECURRENTE_PADRINO' ? 'RECURRENTE_PADRINO' : 'MONETARIA';
     const requiereCertificado = params.requiere_certificado !== false;
+    const frecuencia: 'MENSUAL' | 'ANUAL' | undefined =
+      tipo === 'RECURRENTE_PADRINO'
+        ? params.frecuencia === 'ANUAL'
+          ? 'ANUAL'
+          : 'MENSUAL'
+        : undefined;
+    const pagoAutomatico =
+      tipo === 'RECURRENTE_PADRINO' ? Boolean(params.pago_automatico) : false;
 
     const prefix =
       tipo === 'RECURRENTE_PADRINO'
-        ? requiereCertificado
-          ? 'PADC'
-          : 'PAD'
+        ? frecuencia === 'ANUAL'
+          ? pagoAutomatico
+            ? requiereCertificado
+              ? 'PADAAUC'
+              : 'PADAAU'
+            : requiereCertificado
+              ? 'PADAC'
+              : 'PADA'
+          : pagoAutomatico
+            ? requiereCertificado
+              ? 'PADAUC'
+              : 'PADAU'
+            : requiereCertificado
+              ? 'PADC'
+              : 'PAD'
         : requiereCertificado
         ? 'MONC'
         : 'MON';
@@ -405,6 +646,7 @@ export class DonationService {
       checkout,
       reference,
       tipo,
+      ...(frecuencia ? { frecuencia, pago_automatico: pagoAutomatico } : {}),
       monto,
       requiere_certificado: requiereCertificado,
     };
@@ -518,7 +760,7 @@ export class DonationService {
     // 1b. Direct Wompi Checkout Flow: donation does not exist in DB yet
     if (!donation) {
       const isDirectCheckoutRef =
-        /^ASISCO-(MONC|PADC|MON|PAD)-\d+-[0-9A-F]{6}$/i.test(reference) ||
+        /^ASISCO-(MONC|PADC|PADAC|MON|PAD|PADA)-\d+-[0-9A-F]{6}$/i.test(reference) ||
         Boolean(transaction.customer_data);
       const canPersistDonor = typeof this.db.donor?.upsert === 'function';
 
@@ -553,16 +795,22 @@ export class DonationService {
       const donorDTO = this.extractDonorFromWompiTransaction(transaction);
       const { donor } = await this.upsertDonorWithHistory(donorDTO);
 
+      const upperRef = reference.toUpperCase();
       const meta =
         typeof this.wompi.parseReferenceMetadata === 'function'
           ? this.wompi.parseReferenceMetadata(reference)
           : {
-              tipo: reference.toUpperCase().startsWith('ASISCO-PAD')
+              tipo: upperRef.startsWith('ASISCO-PAD')
                 ? ('RECURRENTE_PADRINO' as const)
                 : ('MONETARIA' as const),
+              frecuencia:
+                upperRef.startsWith('ASISCO-PADA-') || upperRef.startsWith('ASISCO-PADAC-')
+                  ? ('ANUAL' as const)
+                  : ('MENSUAL' as const),
               requiereCertificado:
-                reference.toUpperCase().startsWith('ASISCO-MONC-') ||
-                reference.toUpperCase().startsWith('ASISCO-PADC-'),
+                upperRef.startsWith('ASISCO-MONC-') ||
+                upperRef.startsWith('ASISCO-PADC-') ||
+                upperRef.startsWith('ASISCO-PADAC-'),
             };
 
       const createdResult = await this.db.$transaction(
@@ -595,6 +843,7 @@ export class DonationService {
 
           let sponsorshipId: string | null = null;
           if (meta.tipo === 'RECURRENTE_PADRINO' && typeof tx.sponsorship?.create === 'function') {
+            const rawPaymentSourceId = (transaction as unknown as Record<string, unknown>)['payment_source_id'];
             const sponsorship = await tx.sponsorship.create({
               data: {
                 donante_id: donor.id,
@@ -602,18 +851,40 @@ export class DonationService {
                 cuota_mensual: montoCOP,
                 dia_cobro: new Date().getDate(),
                 estado: EstadoSuscripcion.ACTIVA,
-                token_metodo_pago: null,
+                token_metodo_pago: encodeSponsorshipTokenMetadata({
+                  frecuencia: meta.frecuencia,
+                  pagoAutomatico: Boolean(
+                    'pagoAutomatico' in meta ? meta.pagoAutomatico : false
+                  ),
+                  paymentToken:
+                    rawPaymentSourceId !== undefined && rawPaymentSourceId !== null
+                      ? String(rawPaymentSourceId)
+                      : null,
+                }),
                 fecha_inicio: new Date(),
               },
             });
             sponsorshipId = sponsorship.id;
           }
 
+          let initiativeId: string | null = null;
+          try {
+            const activeInit = await tx.fundraisingInitiative.findFirst({
+              where: { estado: EstadoIniciativa.ACTIVA },
+              orderBy: { createdAt: 'desc' },
+            });
+            if (activeInit) {
+              initiativeId = activeInit.id;
+            }
+          } catch {
+            // fallback
+          }
+
           const newDonation = await tx.donation.create({
             data: {
               donante_id: donor.id,
               usuario_id: donor.usuario_id ?? null,
-              iniciativa_id: null,
+              iniciativa_id: initiativeId,
               suscripcion_id: sponsorshipId,
               monto: montoCOP,
               tipo:
@@ -635,6 +906,21 @@ export class DonationService {
               certificates: true,
             },
           });
+
+          if (initiativeId && montoCOP > 0) {
+            try {
+              await tx.fundraisingInitiative.update({
+                where: { id: initiativeId },
+                data: {
+                  monto_recaudado: {
+                    increment: montoCOP,
+                  },
+                },
+              });
+            } catch {
+              // Ignore if initiative update fails
+            }
+          }
 
           const certNumber = `CERT-${Date.now()}-${reference.slice(-6).replace(/[^A-Z0-9]/gi, '').toUpperCase()}`;
           const certificate = await tx.donationCertificate.create({
@@ -674,6 +960,13 @@ export class DonationService {
         },
         { maxWait: 10000, timeout: 20000 }
       );
+
+      if (!createdResult.idempotentSkip) {
+        void this.dispatchDonationApprovedNotifications(
+          createdResult.updatedDonation,
+          createdResult.certificate
+        );
+      }
 
       return {
         success: true,
@@ -783,15 +1076,35 @@ export class DonationService {
 
         // B. Post-Approval Operations: Accrue Initiative & Generate Certificate
         if (targetStatus === EstadoTransaccion.APROBADA) {
-          // Increment initiative funds if associated and exists
-          if (updatedDonation.iniciativa_id && updatedDonation.monto) {
+          // Increment initiative funds if associated, or associate to current active initiative
+          let targetInitiativeId = updatedDonation.iniciativa_id;
+
+          if (!targetInitiativeId && updatedDonation.monto && Number(updatedDonation.monto) > 0) {
+            try {
+              const activeInit = await tx.fundraisingInitiative.findFirst({
+                where: { estado: EstadoIniciativa.ACTIVA },
+                orderBy: { createdAt: 'desc' },
+              });
+              if (activeInit) {
+                targetInitiativeId = activeInit.id;
+                await tx.donation.update({
+                  where: { id: updatedDonation.id },
+                  data: { iniciativa_id: activeInit.id },
+                });
+              }
+            } catch {
+              // fallback
+            }
+          }
+
+          if (targetInitiativeId && updatedDonation.monto && Number(updatedDonation.monto) > 0) {
             try {
               const init = await tx.fundraisingInitiative.findUnique({
-                where: { id: updatedDonation.iniciativa_id },
+                where: { id: targetInitiativeId },
               });
               if (init) {
                 await tx.fundraisingInitiative.update({
-                  where: { id: updatedDonation.iniciativa_id },
+                  where: { id: targetInitiativeId },
                   data: {
                     monto_recaudado: {
                       increment: updatedDonation.monto,
@@ -858,6 +1171,13 @@ export class DonationService {
       };
     }
 
+    if (targetStatus === EstadoTransaccion.APROBADA) {
+      void this.dispatchDonationApprovedNotifications(
+        mutationResult.updatedDonation,
+        mutationResult.certificate
+      );
+    }
+
     return {
       success: true,
       processed: true,
@@ -878,16 +1198,22 @@ export class DonationService {
    */
   private buildTransientGatewayPreview(wompiTx: WompiWebhookTransaction): DonationWithRelations {
     const donorDTO = this.extractDonorFromWompiTransaction(wompiTx);
+    const upperRef = wompiTx.reference.toUpperCase();
     const meta =
       typeof this.wompi.parseReferenceMetadata === 'function'
         ? this.wompi.parseReferenceMetadata(wompiTx.reference)
         : {
-            tipo: wompiTx.reference.toUpperCase().startsWith('ASISCO-PAD')
+            tipo: upperRef.startsWith('ASISCO-PAD')
               ? ('RECURRENTE_PADRINO' as const)
               : ('MONETARIA' as const),
+            frecuencia:
+              upperRef.startsWith('ASISCO-PADA-') || upperRef.startsWith('ASISCO-PADAC-')
+                ? ('ANUAL' as const)
+                : ('MENSUAL' as const),
             requiereCertificado:
-              wompiTx.reference.toUpperCase().startsWith('ASISCO-MONC-') ||
-              wompiTx.reference.toUpperCase().startsWith('ASISCO-PADC-'),
+              upperRef.startsWith('ASISCO-MONC-') ||
+              upperRef.startsWith('ASISCO-PADC-') ||
+              upperRef.startsWith('ASISCO-PADAC-'),
           };
 
     let targetStatus: EstadoTransaccion = EstadoTransaccion.PENDIENTE;
@@ -925,6 +1251,7 @@ export class DonationService {
         meta.tipo === 'RECURRENTE_PADRINO'
           ? TipoDonacion.RECURRENTE_PADRINO
           : TipoDonacion.MONETARIA,
+      ...(meta.frecuencia ? { frecuencia: meta.frecuencia } : {}),
       medio_pago: wompiTx.payment_method_type ?? 'WOMPI',
       referencia: wompiTx.reference,
       id_transaccion_pasarela: wompiTx.id,
@@ -1278,6 +1605,63 @@ export class DonationService {
   /**
    * Deletes a donation record by ID along with its dependent certificates and messages.
    */
+  
+  /**
+   * Dispara notificaciones asíncronas de agradecimiento y comprobante al donante
+   */
+  public async dispatchDonationApprovedNotifications(
+    donation: DonationWithRelations,
+    certificate?: DonationCertificate | null
+  ): Promise<void> {
+    try {
+      const donor = donation.donante || donation.donor;
+      if (!donor || !donor.correo) return;
+
+      const receiptNumber = certificate?.numero_consecutivo || `REC-${donation.referencia.slice(-8)}`;
+      const donorName = donor.nombre_razon_social || 'Donante';
+      const amountNum = Number(donation.monto ?? 0);
+
+      // 1. Registrar en la bitácora ContributorMessage de la BD
+      let messageRecord = null;
+      try {
+        messageRecord = await this.db.contributorMessage.create({
+          data: {
+            donante_id: donor.id,
+            donacion_id: donation.id,
+            tipo_canal: 'EMAIL',
+            asunto: `Agradecimiento y comprobante de donación (${donation.referencia})`,
+            cuerpo: `Aporte de ${amountNum.toLocaleString('es-CO')} para ${donation.iniciativa?.titulo || 'Fundación ASISCO UP'}. Comprobante: ${receiptNumber}.`,
+            estado_envio: 'PENDIENTE',
+          },
+        });
+      } catch {
+        // Continuar si ya existe o falla registro
+      }
+
+      // 2. Invocar microservicio ms-notifications: Agradecimiento
+      await notificationClient.sendDonationThankYou({
+        to: donor.correo,
+        donorName,
+        amount: amountNum,
+        reference: donation.referencia,
+        initiativeTitle: donation.iniciativa?.titulo || undefined,
+        messageId: messageRecord?.id,
+      });
+
+      // 3. Enviar comprobante de pago
+      await notificationClient.sendPaymentReceipt({
+        to: donor.correo,
+        donorName,
+        receiptNumber,
+        amount: amountNum,
+        paymentMethod: donation.medio_pago || 'Wompi',
+        messageId: messageRecord?.id,
+      });
+    } catch (notifErr) {
+      console.warn('[DonationService] Error en despacho de notificaciones a donante:', notifErr);
+    }
+  }
+
   public async deleteDonation(id: string): Promise<Donation> {
     await this.getDonationById(id);
 

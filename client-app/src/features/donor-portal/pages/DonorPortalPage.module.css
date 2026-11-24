@@ -307,6 +307,89 @@
   color: var(--text-primary);
 }
 
+.autoPayToggleCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  border: 1px dashed var(--border-card);
+  border-radius: var(--radius-sm);
+  background-color: #fafcfb;
+}
+
+.autoPayToggleInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.autoPayToggleTitle {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.autoPayOptionalBadge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background-color: #e2e8f0;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.autoPayToggleDesc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.autoPaySwitch {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--border-control);
+  background-color: #cbd5e1;
+  padding: 2px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+}
+
+.autoPaySwitch:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.autoPaySwitchOn {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.autoPayThumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transform: translateX(0);
+  transition: transform 0.2s ease;
+}
+
+.autoPaySwitchOn .autoPayThumb {
+  transform: translateX(20px);
+}
+
 .sponsorshipActions {
   display: flex;
   gap: 12px;
@@ -588,4 +671,116 @@
   .mainContainer {
     padding: 0 16px;
   }
+}
+
+
+/* --- Canceled Sponsorship Notice & Dissuasive Modal Styles --- */
+.canceledNotice {
+  background-color: #f8fafc;
+  border-left: 4px solid var(--color-primary);
+  color: var(--text-secondary);
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+.modalCardWide {
+  max-width: 580px;
+}
+
+.dissuasiveBox {
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  margin-bottom: 22px;
+}
+
+.dissuasiveLead {
+  font-size: 0.96rem;
+  color: #14532d;
+  line-height: 1.55;
+  margin-bottom: 12px;
+}
+
+.dissuasiveText {
+  font-size: 0.9rem;
+  color: #166534;
+  line-height: 1.55;
+  margin-bottom: 12px;
+}
+
+.dissuasiveAlternatives {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #bbf7d0;
+}
+
+.altActionBtn {
+  background-color: #ffffff;
+  color: var(--color-primary-active);
+  border: 1px solid var(--color-primary);
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.altActionBtn:hover {
+  background-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.altPauseBtn {
+  background-color: var(--color-amber-light);
+  color: var(--color-amber-dark);
+  border: 1px solid var(--color-amber-border);
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.altPauseBtn:hover {
+  background-color: var(--color-amber-medium);
+  color: #ffffff;
+}
+
+.presetQuotasRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.presetQuotaChip {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-control);
+  background-color: #f9fafb;
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.presetQuotaChip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.presetQuotaChipActive {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
 }

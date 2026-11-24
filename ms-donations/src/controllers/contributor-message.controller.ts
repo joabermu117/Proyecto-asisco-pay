@@ -13,15 +13,49 @@ import {
 import { createSuccessResponse } from '../dtos/common.dto.js';
 import { BadRequestError, ValidationError, type ErrorDetail } from '../utils/errors.js';
 import { CanalComunicacion, EstadoEnvio } from '../generated/prisma/client.js';
+import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
 
 export class ContributorMessageController {
   constructor(
     private readonly service: ContributorMessageService = contributorMessageService
   ) {}
 
+  private extractFilter(req: Request): ContributorMessageFilterDTO {
+    const filter: ContributorMessageFilterDTO = {};
+
+    if (typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()) {
+      filter.donante_id = req.query['donante_id'].trim();
+    }
+    if (typeof req.query['donacion_id'] === 'string' && req.query['donacion_id'].trim()) {
+      filter.donacion_id = req.query['donacion_id'].trim();
+    }
+    if (typeof req.query['tipo_canal'] === 'string') {
+      const upperCanal = req.query['tipo_canal'].trim().toUpperCase();
+      if (Object.values(CanalComunicacion).includes(upperCanal as CanalComunicacion)) {
+        filter.tipo_canal = upperCanal as CanalComunicacion;
+      }
+    }
+    if (typeof req.query['estado_envio'] === 'string') {
+      const upperEstado = req.query['estado_envio'].trim().toUpperCase();
+      if (Object.values(EstadoEnvio).includes(upperEstado as EstadoEnvio)) {
+        filter.estado_envio = upperEstado as EstadoEnvio;
+      }
+    }
+    if (typeof req.query['asunto_contains'] === 'string' && req.query['asunto_contains'].trim()) {
+      filter.asunto_contains = req.query['asunto_contains'].trim();
+    }
+    if (typeof req.query['search'] === 'string' && req.query['search'].trim()) {
+      filter.search = req.query['search'].trim();
+    }
+
+    return filter;
+  }
+
   /**
    * Lists contributor messages with optional query filtering
-   * (?donante_id=...&donacion_id=...&tipo_canal=...&estado_envio=...).
+   * (?donante_id=...&donacion_id=...&tipo_canal=...&estado_envio=...&page=...&limit=...).
+   * Opt-in pagination: returns { data, meta: { pagination } } when page/limit are provided,
+   * otherwise returns full collection array inside data.
    */
   public listMessages = async (
     req: Request,
@@ -29,29 +63,35 @@ export class ContributorMessageController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const filter: ContributorMessageFilterDTO = {};
+      const filter = this.extractFilter(req);
+      const pagination = parsePagination(req.query);
+      const result = await this.service.getAllMessages(filter, pagination);
 
-      if (typeof req.query['donante_id'] === 'string' && req.query['donante_id'].trim()) {
-        filter.donante_id = req.query['donante_id'].trim();
+      if (pagination.isPaginated && 'total' in result) {
+        const meta = buildPaginationMeta(result.total, pagination.page, pagination.limit);
+        res.status(200).json(createSuccessResponse(result.data, { pagination: meta }));
+      } else {
+        const list = Array.isArray(result) ? result : result.data;
+        res.status(200).json(createSuccessResponse(list));
       }
-      if (typeof req.query['donacion_id'] === 'string' && req.query['donacion_id'].trim()) {
-        filter.donacion_id = req.query['donacion_id'].trim();
-      }
-      if (typeof req.query['tipo_canal'] === 'string') {
-        const upperCanal = req.query['tipo_canal'].trim().toUpperCase();
-        if (Object.values(CanalComunicacion).includes(upperCanal as CanalComunicacion)) {
-          filter.tipo_canal = upperCanal as CanalComunicacion;
-        }
-      }
-      if (typeof req.query['estado_envio'] === 'string') {
-        const upperEstado = req.query['estado_envio'].trim().toUpperCase();
-        if (Object.values(EstadoEnvio).includes(upperEstado as EstadoEnvio)) {
-          filter.estado_envio = upperEstado as EstadoEnvio;
-        }
-      }
+    } catch (err) {
+      next(err);
+    }
+  };
 
-      const messages = await this.service.getAllMessages(filter);
-      res.status(200).json(createSuccessResponse(messages));
+  /**
+   * GET /api/messages/stats
+   * Aggregates contributor communication counts by delivery status and channel.
+   */
+  public getStats = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const filter = this.extractFilter(req);
+      const stats = await this.service.getMessagesStats(filter);
+      res.status(200).json(createSuccessResponse(stats));
     } catch (err) {
       next(err);
     }

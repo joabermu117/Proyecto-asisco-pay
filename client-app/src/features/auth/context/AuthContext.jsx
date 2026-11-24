@@ -3,10 +3,17 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import {
   login as apiLogin,
   registerDonor as apiRegisterDonor,
+  quickRegisterDonor as apiQuickRegisterDonor,
   getProfile as apiGetProfile,
   cambiarContrasena as apiCambiarContrasena,
   updateMySponsorship as apiUpdateMySponsorship,
 } from '../services/authApi.js';
+import {
+  ROLES,
+  userHasAnyRole,
+  isUserAdmin,
+  isUserRevisorFiscal,
+} from '../constants/roles.js';
 
 export const TOKEN_STORAGE_KEY = 'asisco_auth_token';
 export const USER_STORAGE_KEY = 'asisco_auth_user';
@@ -144,7 +151,7 @@ export const AuthProvider = ({ children }) => {
         const newDonor = result?.donor || null;
 
         if (!newToken) {
-          throw new Error('Respuesta de inicio de sesión no contiene token');
+          throw new Error('No pudimos iniciar tu sesión en este momento. Intenta nuevamente.');
         }
 
         setToken(newToken);
@@ -217,6 +224,44 @@ export const AuthProvider = ({ children }) => {
     [refreshProfile]
   );
 
+  const quickRegister = useCallback(
+    async (donorData) => {
+      setIsLoading(true);
+      try {
+        const result = await apiQuickRegisterDonor(donorData);
+        const newToken = result?.token;
+        const newUser = result?.user;
+        const newDonor = result?.donor || null;
+
+        if (newToken) {
+          setToken(newToken);
+          setUser(newUser);
+          setDonor(newDonor);
+
+          try {
+            localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
+            if (newUser) {
+              localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(newUser));
+            }
+          } catch {
+            // ignore
+          }
+
+          try {
+            await refreshProfile(newToken);
+          } catch {
+            // continuar
+          }
+        }
+
+        return result;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [refreshProfile]
+  );
+
   const changePassword = useCallback(
     async (contrasenaActual, nuevaContrasena) => {
       if (!token) {
@@ -248,6 +293,11 @@ export const AuthProvider = ({ children }) => {
     [token, refreshProfile]
   );
 
+  const hasRole = useCallback(
+    (allowedRoles) => userHasAnyRole(user, allowedRoles),
+    [user]
+  );
+
   const value = {
     token,
     user,
@@ -257,9 +307,14 @@ export const AuthProvider = ({ children }) => {
     certificates,
     metrics,
     isAuthenticated: Boolean(token && user),
+    isAdmin: isUserAdmin(user),
+    isRevisorFiscal: isUserRevisorFiscal(user),
+    hasRole,
+    roles: ROLES,
     isLoading,
     login,
     register,
+    quickRegister,
     logout,
     changePassword,
     refreshProfile,

@@ -15,9 +15,15 @@ export const MAX_DONATION_AMOUNT = 500000000;
  * Equivalente declarativo a Validators de Angular.
  */
 export const amountStepSchema = z.object({
-  donationType: z.enum(['once', 'monthly', 'inkind'], {
+  donationType: z.enum(['once', 'padrino', 'monthly', 'inkind', 'volunteer'], {
     error: 'Selecciona una modalidad de donación válida.',
   }),
+  padrinoFrequency: z
+    .enum(['monthly', 'annual'], {
+      error: 'Selecciona si tu aporte de Padrino será mensual o anual.',
+    })
+    .optional()
+    .default('monthly'),
   amount: z
     .number({
       error: 'Ingresa un monto válido en pesos colombianos.',
@@ -32,6 +38,7 @@ export const amountStepSchema = z.object({
       `El monto máximo permitido por transacción es $${MAX_DONATION_AMOUNT.toLocaleString('es-CO')} COP.`
     ),
   wantsCertificate: z.boolean(),
+  autoPay: z.boolean().optional().default(false),
 });
 
 /**
@@ -208,7 +215,6 @@ export const adminRegisterDonationSchema = z
       }
     }
   });
-
 
 /**
  * Esquema Zod para el formulario de Donación de Materiales / En Especie (/donar-en-especie).

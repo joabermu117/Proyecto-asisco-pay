@@ -16,6 +16,7 @@ import type {
   LookupDonorDto,
   LookupDonorResult,
   RegisterDonorDto,
+  QuickRegisterDonorDto,
   LoginDto,
   ChangePasswordDto,
   AuthSuccessPayload,
@@ -27,6 +28,11 @@ import {
   BadRequestError,
   ForbiddenError,
 } from '../utils/errors.js';
+import {
+  decodeSponsorshipTokenMetadata,
+  encodeSponsorshipTokenMetadata,
+  enrichSponsorshipRecord,
+} from './sponsorship.service.js';
 
 export class AuthService {
   constructor(
@@ -188,9 +194,24 @@ export class AuthService {
         nombre: secResponse.usuario.nombre,
         email: secResponse.usuario.email,
         rol: secResponse.usuario.rol,
+        roles: secResponse.usuario.roles,
       },
       donor: savedDonor,
     };
+  }
+
+  /**
+   * Quick donor registration ("Ingreso rápido"):
+   * Creates the donor's account in ms-security using ONLY the data already collected
+   * in the donation flow plus the password chosen directly by the donor.
+   */
+  public async quickRegisterDonor(
+    dto: QuickRegisterDonorDto
+  ): Promise<AuthSuccessPayload> {
+    return this.registerDonor({
+      ...dto,
+      password: dto.password,
+    });
   }
 
   /**
@@ -242,6 +263,7 @@ export class AuthService {
         nombre: secResponse.usuario.nombre,
         email: secResponse.usuario.email,
         rol: secResponse.usuario.rol,
+        roles: secResponse.usuario.roles,
       },
       donor,
     };
@@ -298,7 +320,9 @@ export class AuthService {
     }
 
     const donations = donor?.donations ?? [];
-    const sponsorships = donor?.sponsorships ?? [];
+    const sponsorships = (donor?.sponsorships ?? []).map((s) =>
+      enrichSponsorshipRecord(s)
+    );
     const certificates = donor?.certificates ?? [];
 
     const approvedDonations = donations.filter(
@@ -325,6 +349,7 @@ export class AuthService {
         nombre: secUser.nombre,
         email: secUser.email,
         rol: secUser.rol,
+        roles: secUser.roles,
       },
       donor: donor
         ? {
@@ -425,7 +450,27 @@ export class AuthService {
       data.fecha_fin = estadoStr === 'CANCELADA' ? new Date() : null;
     }
 
-    return this.db.sponsorship.update({
+    if (
+      dto.frecuencia !== undefined ||
+      dto.token_metodo_pago !== undefined ||
+      dto.pago_automatico !== undefined
+    ) {
+      const currentMeta = decodeSponsorshipTokenMetadata(sponsorship.token_metodo_pago);
+      data.token_metodo_pago = encodeSponsorshipTokenMetadata({
+        frecuencia: dto.frecuencia ?? currentMeta.frecuencia,
+        paymentToken:
+          dto.token_metodo_pago !== undefined
+            ? dto.token_metodo_pago
+            : currentMeta.paymentSourceId,
+        pagoAutomatico:
+          dto.pago_automatico !== undefined
+            ? dto.pago_automatico
+            : currentMeta.pagoAutomatico,
+        existingRawToken: sponsorship.token_metodo_pago,
+      });
+    }
+
+    const updated = await this.db.sponsorship.update({
       where: { id: sponsorshipId },
       data,
       include: {
@@ -436,6 +481,8 @@ export class AuthService {
         },
       },
     });
+
+    return enrichSponsorshipRecord(updated);
   }
 }
 

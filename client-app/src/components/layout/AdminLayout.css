@@ -37,6 +37,20 @@
   animation: toastSlideUp 0.22s ease-out;
 }
 
+.asisco-toast--success {
+  background-color: var(--color-primary);
+  color: var(--text-on-primary);
+}
+
+.asisco-toast--error {
+  background-color: #b42318;
+  color: #ffffff;
+}
+
+.asisco-toast--error .asisco-toast__dot {
+  background-color: #fecaca;
+}
+
 .asisco-toast__body {
   display: flex;
   align-items: center;

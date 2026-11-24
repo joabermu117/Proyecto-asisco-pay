@@ -4,6 +4,7 @@ import { authService, AuthService } from '../services/auth.service.js';
 import {
   assertValidLookupDonorDTO,
   assertValidRegisterDonorDTO,
+  assertValidQuickRegisterDonorDTO,
   assertValidLoginDTO,
   assertValidChangePasswordDTO,
   assertValidUpdateMySponsorshipDTO,
@@ -50,6 +51,23 @@ export class AuthController {
     try {
       const dto = assertValidRegisterDonorDTO(req.body);
       const result = await this.service.registerDonor(dto);
+      res.status(201).json(createSuccessResponse(result));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * POST /api/auth/quick-register & POST /api/auth/ingreso-rapido
+   */
+  public quickRegisterDonor = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const dto = assertValidQuickRegisterDonorDTO(req.body);
+      const result = await this.service.quickRegisterDonor(dto);
       res.status(201).json(createSuccessResponse(result));
     } catch (err) {
       next(err);

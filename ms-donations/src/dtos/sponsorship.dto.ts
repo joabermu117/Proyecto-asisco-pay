@@ -8,10 +8,14 @@ import { ValidationError } from './common.dto.js';
 import type { CreateDonorDTO } from './donation.dto.js';
 import { validateDonorDTO } from './donation.dto.js';
 
+export type SponsorshipFrequency = 'MENSUAL' | 'ANUAL';
+
 export interface CreateSponsorshipDTO {
   donor: CreateDonorDTO;
   cuota_mensual: number;
   dia_cobro: number;
+  frecuencia?: SponsorshipFrequency | undefined;
+  pago_automatico?: boolean | undefined;
   token_metodo_pago?: string | null | undefined;
   habeas_data: boolean;
 }
@@ -27,6 +31,8 @@ export interface SponsorshipResult {
     token_metodo_pago?: string | null | undefined;
     fecha_inicio: Date | string;
     fecha_fin?: Date | string | null | undefined;
+    frecuencia?: SponsorshipFrequency | undefined;
+    pago_automatico?: boolean | undefined;
   } | undefined;
   donor?: {
     id: string;
@@ -46,6 +52,7 @@ export interface SponsorshipResult {
   token_metodo_pago?: string | null | undefined;
   fecha_inicio?: Date | string | undefined;
   fecha_fin?: Date | string | null | undefined;
+  frecuencia?: SponsorshipFrequency | undefined;
 }
 
 /**
@@ -108,6 +115,27 @@ export function validateCreateSponsorshipDTO(input: unknown): ValidationResult<C
     }
   }
 
+  // 4b. frecuencia (optional: 'MENSUAL' | 'ANUAL')
+  let frecuencia: SponsorshipFrequency | undefined = undefined;
+  if (data['frecuencia'] !== undefined && data['frecuencia'] !== null) {
+    const upperFreq =
+      typeof data['frecuencia'] === 'string'
+        ? data['frecuencia'].trim().toUpperCase()
+        : '';
+    if (upperFreq === 'MENSUAL' || upperFreq === 'ANUAL') {
+      frecuencia = upperFreq as SponsorshipFrequency;
+    } else {
+      details.push({
+        field: 'frecuencia',
+        message: "frecuencia must be either 'MENSUAL' or 'ANUAL'",
+      });
+    }
+  }
+
+  // 4c. pago_automatico (optional boolean, defaults to false — reminder only)
+  const pagoAutomatico =
+    typeof data['pago_automatico'] === 'boolean' ? data['pago_automatico'] : undefined;
+
   // 5. habeas_data (Statutory compliance: Colombian Law 1581 of 2012)
   if (data['habeas_data'] === false) {
     details.push({
@@ -128,6 +156,8 @@ export function validateCreateSponsorshipDTO(input: unknown): ValidationResult<C
     donor: donorResult.value,
     cuota_mensual: cuota as number,
     dia_cobro: diaCobro as number,
+    ...(frecuencia ? { frecuencia } : {}),
+    ...(pagoAutomatico !== undefined ? { pago_automatico: pagoAutomatico } : {}),
     token_metodo_pago: tokenSanitized,
     habeas_data: true,
   };

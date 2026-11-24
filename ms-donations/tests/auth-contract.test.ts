@@ -7,27 +7,32 @@
  * 2. Contract mapping to ms-security schemas (nombres, apellidos, numero_identificacion, correo_usuario, contraseña_usuario).
  * 3. Successful donor activation/registration flow with auto-login token chaining and donor linkage.
  * 4. Resilient handling of field aliases (documento/numero_documento, correo/email, etc.).
+ * 5. Role-Based Access Control (RBAC) middlewares & 5-minute in-memory profile/role cache.
  */
 
 import {
   splitFullName,
   SecurityService,
   type RegisterUserPayload,
-  type SecurityAuthResponse,
 } from '../src/services/security.service.js';
 import {
   validateRegisterDonorDTO,
   assertValidRegisterDonorDTO,
-  validateLookupDonorDTO,
-  validateLoginDTO,
-  validateChangePasswordDTO,
 } from '../src/dtos/auth.dto.js';
-import { MockSecurityService } from './mocks/mock-security.service.js';
+import {
+  createRoleMiddleware,
+  createAdminOrCronSecretMiddleware,
+} from '../src/middlewares/auth.middleware.js';
+import {
+  getAdminRoles,
+  getRevisorFiscalRoles,
+} from '../src/config/roles.js';
 import {
   ValidationError,
   BadRequestError,
   ConflictError,
   UnauthorizedError,
+  ForbiddenError,
 } from '../src/utils/errors.js';
 import type { TestCase, TestContext } from './e2e/types.js';
 
@@ -477,7 +482,7 @@ export const authContractTests: TestCase[] = [
     run: async () => {
       const calls: string[] = [];
 
-      const customFetch = async (url: string | URL | Request, init?: RequestInit) => {
+      const customFetch = async (url: string | URL | Request, _init?: RequestInit) => {
         const urlStr = String(url);
         if (urlStr.includes('/registro')) {
           calls.push('POST /registro');
@@ -650,6 +655,296 @@ export const authContractTests: TestCase[] = [
         assertEqual((err as UnauthorizedError).statusCode, 401, 'Status must be 401');
       }
       assert(threw, 'Must throw on 401');
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  // 6. RBAC Role Middleware & 5-Minute Profile/Role Cache
+  // ---------------------------------------------------------------------------
+  {
+    id: 'CONTRACT-RBAC-CACHE-1',
+    tier: 1,
+    feature: 'RBAC & 5-Minute Role Cache',
+    name: 'SecurityService caches user role/profile for 5 minutes avoiding redundant ms-security DB calls',
+    run: async () => {
+      let fetchCount = 0;
+
+      const customFetch = async () => {
+        fetchCount++;
+        return new Response(
+          JSON.stringify({
+            id_usuario: 77,
+            correo_usuario: 'admin@asisco.org',
+            nombres: 'Directora',
+            apellidos: 'ASISCO',
+            roles: [{ id_rol: 1, nombre_rol: 'ADMINISTRADOR' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      };
+
+      const secService = new SecurityService({
+        baseUrl: 'https://ms-security.local',
+        fetchFn: customFetch,
+        cacheTtlMs: 300_000, // 5 minutes
+      });
+
+      const first = await secService.getUserProfile('token-admin-cache-test');
+      const second = await secService.getUserProfile('token-admin-cache-test');
+      const third = await secService.getUserProfile('token-admin-cache-test');
+
+      assertEqual(fetchCount, 1, 'ms-security /perfil must be called only once within the 5-minute TTL');
+      assertEqual(first.rol, 'ADMINISTRADOR', 'First call resolves ADMINISTRADOR role');
+      assertEqual(second.rol, 'ADMINISTRADOR', 'Second call returns cached ADMINISTRADOR role');
+      assertEqual(third.rol, 'ADMINISTRADOR', 'Third call returns cached ADMINISTRADOR role');
+      assertEqual(secService.getCacheSize(), 1, 'Cache contains 1 entry');
+
+      // Verify cache invalidation forces a fresh fetch
+      secService.invalidateTokenCache('token-admin-cache-test');
+      assertEqual(secService.getCacheSize(), 0, 'Cache cleared after invalidation');
+      await secService.getUserProfile('token-admin-cache-test');
+      assertEqual(fetchCount, 2, 'After invalidation, ms-security is queried again');
+    },
+  },
+  {
+    id: 'CONTRACT-RBAC-MIDDLEWARE-1',
+    tier: 1,
+    feature: 'RBAC & 5-Minute Role Cache',
+    name: 'createRoleMiddleware enforces ROLE_ADMIN and ROLE_REVISOR_FISCAL from environment variables',
+    run: async () => {
+      const customFetch = async (_url: string | URL | Request, init?: RequestInit) => {
+        const auth = new Headers(init?.headers).get('Authorization') || '';
+        if (auth.includes('token-admin')) {
+          return new Response(
+            JSON.stringify({
+              id_usuario: 1,
+              correo_usuario: 'admin@asisco.org',
+              nombres: 'Admin',
+              apellidos: 'General',
+              roles: [{ id_rol: 1, nombre_rol: 'ADMINISTRADOR' }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (auth.includes('token-revisor')) {
+          return new Response(
+            JSON.stringify({
+              id_usuario: 2,
+              correo_usuario: 'revisor@asisco.org',
+              nombres: 'Contador',
+              apellidos: 'Revisor',
+              roles: [{ id_rol: 2, nombre_rol: 'REVISOR_FISCAL' }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            id_usuario: 3,
+            correo_usuario: 'donante@asisco.org',
+            nombres: 'Donante',
+            apellidos: 'Natural',
+            roles: [{ id_rol: 3, nombre_rol: 'DONANTE' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      };
+
+      const secService = new SecurityService({
+        baseUrl: 'https://ms-security.local',
+        fetchFn: customFetch,
+      });
+
+      const adminMiddleware = createRoleMiddleware(() => getAdminRoles(), secService);
+      const revisorMiddleware = createRoleMiddleware(() => getRevisorFiscalRoles(), secService);
+
+      const runMiddleware = (mw: any, token: string): Promise<unknown> =>
+        new Promise((resolve) => {
+          const req: any = { headers: { authorization: `Bearer ${token}` } };
+          const res: any = {};
+          mw(req, res, (err?: unknown) => resolve(err ?? null));
+        });
+
+      // 1. Admin accessing Admin endpoint -> OK (null error)
+      const errAdminOnAdmin = await runMiddleware(adminMiddleware, 'token-admin');
+      assertEqual(errAdminOnAdmin, null, 'ADMINISTRADOR must pass adminMiddleware');
+
+      // 2. Donor accessing Admin endpoint -> 403 ForbiddenError
+      const errDonorOnAdmin = await runMiddleware(adminMiddleware, 'token-donor');
+      assert(errDonorOnAdmin instanceof ForbiddenError, 'DONANTE must be rejected by adminMiddleware with ForbiddenError');
+      assertEqual((errDonorOnAdmin as ForbiddenError).statusCode, 403, 'Status code must be 403');
+
+      // 3. Revisor Fiscal accessing Certificate Sign endpoint -> OK (null error)
+      const errRevisorOnSign = await runMiddleware(revisorMiddleware, 'token-revisor');
+      assertEqual(errRevisorOnSign, null, 'REVISOR_FISCAL must pass revisorMiddleware');
+
+      // 4. Admin attempting exclusive Revisor Fiscal signature -> 403 ForbiddenError
+      const errAdminOnSign = await runMiddleware(revisorMiddleware, 'token-admin');
+      assert(errAdminOnSign instanceof ForbiddenError, 'ADMINISTRADOR must be rejected by exclusive revisorMiddleware');
+    },
+  },
+  {
+    id: 'CONTRACT-RBAC-SPONSORSHIP-1',
+    tier: 1,
+    feature: 'Sponsorship Tokenization & Billing Protection',
+    name: 'Protects sponsorship tokenization (Owner or Admin only) and allows Cron or Admin on recurring billing',
+    run: async () => {
+      process.env['CRON_SECRET'] = 'test_cron_secret_123';
+
+      const customFetch = async (_url: string | URL | Request, init?: RequestInit) => {
+        const auth = new Headers(init?.headers).get('Authorization') || '';
+        if (auth.includes('token-admin')) {
+          return new Response(
+            JSON.stringify({
+              id_usuario: 'usr_admin_1',
+              correo_usuario: 'admin@asisco.org',
+              nombres: 'Admin',
+              apellidos: 'General',
+              roles: [{ id_rol: 1, nombre_rol: 'ADMINISTRADOR' }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            id_usuario: 'usr_intruder_99',
+            correo_usuario: 'intruder@asisco.org',
+            nombres: 'Intruder',
+            apellidos: 'User',
+            roles: [{ id_rol: 3, nombre_rol: 'DONANTE' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      };
+
+      const secService = new SecurityService({
+        baseUrl: 'https://ms-security.local',
+        fetchFn: customFetch,
+      });
+
+      const billingMiddleware = createAdminOrCronSecretMiddleware(secService);
+
+      const runBillingMw = (headers: Record<string, string>): Promise<unknown> =>
+        new Promise((resolve) => {
+          const req: any = { headers };
+          const res: any = {};
+          billingMiddleware(req, res, (err?: unknown) => resolve(err ?? null));
+        });
+
+      // 1. Automated Supabase pg_cron with valid x-cron-secret passes without human JWT
+      const errCron = await runBillingMw({ 'x-cron-secret': 'test_cron_secret_123' });
+      assertEqual(errCron, null, 'Valid x-cron-secret must pass billingMiddleware without breaking automated billing');
+
+      // 2. Administrator Bearer token passes billingMiddleware
+      const errAdmin = await runBillingMw({ authorization: 'Bearer token-admin' });
+      assertEqual(errAdmin, null, 'ADMINISTRADOR must pass billingMiddleware');
+
+      // 3. Non-admin user without cron secret is blocked with 403 ForbiddenError
+      const errIntruder = await runBillingMw({ authorization: 'Bearer token-intruder' });
+      assert(errIntruder instanceof ForbiddenError, 'Non-admin user must be blocked from triggering recurring billing');
+
+      // 4. Verify SponsorshipService.tokenizeSponsorshipPaymentMethod blocks non-owner DONANTE
+      //    while allowing the actual sponsorship owner and ADMINISTRADOR
+      let updatedTokenValue: string | null = null;
+      const mockPrisma: any = {
+        sponsorship: {
+          findUnique: async () => ({
+            id: 'sub_owner_1',
+            donante_id: 'don_1',
+            usuario_id: 'usr_owner_1',
+            cuota_mensual: 50000,
+            dia_cobro: 15,
+            estado: 'ACTIVA',
+            token_metodo_pago: 'FRECUENCIA:MENSUAL|PS:11111',
+            fecha_inicio: new Date(),
+            fecha_fin: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            donante: {
+              id: 'don_1',
+              usuario_id: 'usr_owner_1',
+              correo: 'owner@asisco.org',
+            },
+            donations: [],
+          }),
+          update: async ({ data }: any) => {
+            updatedTokenValue = data.token_metodo_pago;
+            return {
+              id: 'sub_owner_1',
+              donante_id: 'don_1',
+              usuario_id: 'usr_owner_1',
+              cuota_mensual: 50000,
+              dia_cobro: 15,
+              estado: 'ACTIVA',
+              token_metodo_pago: data.token_metodo_pago,
+              fecha_inicio: new Date(),
+              fecha_fin: null,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              donante: {
+                id: 'don_1',
+                usuario_id: 'usr_owner_1',
+                correo: 'owner@asisco.org',
+              },
+              donations: [],
+            };
+          },
+        },
+      };
+
+      const mockDonations: any = {};
+      const mockWompi: any = {};
+      process.env['DATABASE_URL'] =
+        process.env['DATABASE_URL'] || 'postgresql://mock:mock@localhost:5432/mock';
+      const { SponsorshipService } = await import('../src/services/sponsorship.service.js');
+      const spService = new SponsorshipService(mockPrisma, mockDonations, mockWompi);
+
+      // 4a. Intruder attempting to overwrite payment_source_id -> 403 ForbiddenError
+      let intruderBlocked = false;
+      try {
+        await spService.tokenizeSponsorshipPaymentMethod(
+          'sub_owner_1',
+          { payment_source_id: '99999' },
+          {
+            id: 'usr_intruder_99',
+            nombre: 'Intruder',
+            email: 'intruder@asisco.org',
+            rol: 'DONANTE',
+          }
+        );
+      } catch (err) {
+        if (err instanceof ForbiddenError) {
+          intruderBlocked = true;
+        }
+      }
+      assert(intruderBlocked, 'Intruder must be blocked with 403 ForbiddenError when attempting to tokenize another donor sponsorship');
+
+      // 4b. Actual owner updating their payment_source_id -> Succeeds
+      const ownerRes = await spService.tokenizeSponsorshipPaymentMethod(
+        'sub_owner_1',
+        { payment_source_id: '22222' },
+        {
+          id: 'usr_owner_1',
+          nombre: 'Owner',
+          email: 'owner@asisco.org',
+          rol: 'DONANTE',
+        }
+      );
+      assertEqual(ownerRes.payment_source_id, '22222', 'Owner must be allowed to tokenize their own sponsorship');
+      assertEqual(updatedTokenValue, 'FRECUENCIA:MENSUAL|PS:22222', 'Frequency and new payment_source_id must be preserved');
+
+      // 4c. Administrator updating any sponsorship payment_source_id -> Succeeds
+      const adminRes = await spService.tokenizeSponsorshipPaymentMethod(
+        'sub_owner_1',
+        { payment_source_id: '33333' },
+        {
+          id: 'usr_admin_1',
+          nombre: 'Admin',
+          email: 'admin@asisco.org',
+          rol: 'ADMINISTRADOR',
+        }
+      );
+      assertEqual(adminRes.payment_source_id, '33333', 'ADMINISTRADOR must be allowed to tokenize/update sponsorship payment method');
     },
   },
 ];

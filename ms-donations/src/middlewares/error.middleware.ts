@@ -25,7 +25,10 @@ export const errorHandler: ErrorRequestHandler = (
   // 2. Express JSON Parser SyntaxError (Malformed JSON body)
   if (err instanceof SyntaxError && 'status' in err && (err as { status?: unknown }).status === 400) {
     res.status(400).json(
-      createErrorResponse('BAD_REQUEST', 'Malformed JSON payload in request body')
+      createErrorResponse(
+        'BAD_REQUEST',
+        'Los datos enviados no tienen un formato válido. Por favor verifica e intenta nuevamente.'
+      )
     );
     return;
   }
@@ -39,7 +42,10 @@ export const errorHandler: ErrorRequestHandler = (
       ('statusCode' in err && (err as { statusCode?: unknown }).statusCode === 413))
   ) {
     res.status(413).json(
-      createErrorResponse('PAYLOAD_TOO_LARGE', 'Request payload exceeds allowed limit')
+      createErrorResponse(
+        'PAYLOAD_TOO_LARGE',
+        'El archivo o contenido enviado supera el tamaño máximo permitido.'
+      )
     );
     return;
   }
@@ -47,25 +53,31 @@ export const errorHandler: ErrorRequestHandler = (
   // 3. Prisma Known Request Errors
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     switch (err.code) {
+      case 'P1000':
+      case 'P1001':
+      case 'P1002':
+      case 'P1008':
+      case 'P1017': {
+        res.status(503).json(
+          createErrorResponse(
+            'SERVICE_UNAVAILABLE',
+            'No se pudo conectar temporalmente con el servicio. Intenta nuevamente en unos segundos.'
+          )
+        );
+        return;
+      }
       case 'P2002': {
-        const target = Array.isArray(err.meta?.['target'])
-          ? (err.meta['target'] as string[]).join(', ')
-          : 'field';
         res.status(409).json(
           createErrorResponse(
             'CONFLICT',
-            `Unique constraint violation on field: ${target}`,
-            [{ message: `A record with this ${target} already exists` }]
+            'Ya existe un registro con estos datos.'
           )
         );
         return;
       }
       case 'P2025': {
-        const cause = typeof err.meta?.['cause'] === 'string'
-          ? (err.meta['cause'] as string)
-          : 'Requested record was not found';
         res.status(404).json(
-          createErrorResponse('NOT_FOUND', cause)
+          createErrorResponse('NOT_FOUND', 'No se encontró el registro solicitado.')
         );
         return;
       }
@@ -73,41 +85,70 @@ export const errorHandler: ErrorRequestHandler = (
         res.status(400).json(
           createErrorResponse(
             'BAD_REQUEST',
-            'Foreign key constraint failed on related entity',
-            [{ message: 'Referenced parent or dependent record does not exist' }]
+            'No se pudo completar la operación porque hace referencia a información que no existe o ya fue eliminada.'
+          )
+        );
+        return;
+      }
+      case 'P2000':
+      case 'P2005':
+      case 'P2006':
+      case 'P2007':
+      case 'P2011':
+      case 'P2012': {
+        res.status(400).json(
+          createErrorResponse(
+            'VALIDATION_ERROR',
+            'Algunos datos enviados no son válidos o están incompletos. Por favor revísalos e intenta nuevamente.'
           )
         );
         return;
       }
       default: {
         res.status(400).json(
-          createErrorResponse('BAD_REQUEST', `Database request failed with code ${err.code}`)
+          createErrorResponse(
+            'BAD_REQUEST',
+            'No fue posible procesar tu solicitud. Por favor verifica los datos e intenta nuevamente.'
+          )
         );
         return;
       }
     }
   }
 
+  // 3b. Prisma Initialization / Connection Errors
+  if (
+    err instanceof Prisma.PrismaClientInitializationError ||
+    err instanceof Prisma.PrismaClientRustPanicError
+  ) {
+    console.error('[ServiceConnectionError]', err);
+    res.status(503).json(
+      createErrorResponse(
+        'SERVICE_UNAVAILABLE',
+        'No se pudo conectar temporalmente con el servicio. Intenta nuevamente en unos segundos.'
+      )
+    );
+    return;
+  }
+
   // 4. Prisma Query Validation Error
   if (err instanceof Prisma.PrismaClientValidationError) {
     res.status(400).json(
-      createErrorResponse('VALIDATION_ERROR', 'Database query validation failed')
+      createErrorResponse(
+        'VALIDATION_ERROR',
+        'Los datos enviados no son válidos. Por favor revísalos e intenta nuevamente.'
+      )
     );
     return;
   }
 
   // 5. Unhandled / Unexpected Server Error
-  const isProduction = process.env['NODE_ENV'] === 'production';
-  const errorMessage = err instanceof Error ? err.message : 'Unknown internal error';
-
-  if (!isProduction) {
-    console.error('[UnhandledException]', err);
-  }
+  console.error('[UnhandledException]', err);
 
   res.status(500).json(
     createErrorResponse(
       'INTERNAL_SERVER_ERROR',
-      isProduction ? 'Internal server error' : errorMessage
+      'Ocurrió un problema inesperado. Por favor intenta nuevamente.'
     )
   );
 };
@@ -117,9 +158,9 @@ export const errorHandler: ErrorRequestHandler = (
  * Throws a standard NotFoundError so it passes through the RFC 7807 errorHandler.
  */
 export const notFoundHandler: RequestHandler = (
-  req: Request,
+  _req: Request,
   _res: Response,
   next: NextFunction
 ): void => {
-  next(new NotFoundError(`Route ${req.method} ${req.originalUrl || req.path} not found`));
+  next(new NotFoundError('El recurso solicitado no existe.'));
 };

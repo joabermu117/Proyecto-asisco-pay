@@ -4,6 +4,14 @@ import {
 } from '../../certificates/utils/numberToSpanishWords.js';
 import { ORGANIZATION_INFO } from '../constants/donationOptions.js';
 
+const OFFICIAL_ORG_INFO = {
+  fullName: 'Fundación ASISCO UP · Asociación de Interés Social Comunitario',
+  nit: '830.500.388-9',
+  address: 'Calle 58 #23 a 30, Manizales, Caldas',
+  phone: '300 267 50 41 (fijo 891 69 88)',
+  email: 'asisco.triunfos@gmail.com',
+};
+
 /**
  * Genera y abre la ventana de impresión/guardado en PDF del Comprobante de Pago Oficial de ASISCO.
  */
@@ -217,11 +225,11 @@ export function downloadDonationReceiptPdf({
   <div class="sheet">
     <header class="header">
       <div>
-        <div class="org-title">${ORGANIZATION_INFO.fullName}</div>
+        <div class="org-title">${OFFICIAL_ORG_INFO.fullName}</div>
         <div class="org-meta">
-          NIT: ${ORGANIZATION_INFO.nit} · Entidad Sin Ánimo de Lucro (ESAL)<br/>
-          ${ORGANIZATION_INFO.address}<br/>
-          Tel: ${ORGANIZATION_INFO.phone} · ${ORGANIZATION_INFO.email}
+          NIT: ${OFFICIAL_ORG_INFO.nit} · Entidad Sin Ánimo de Lucro (ESAL)<br/>
+          ${OFFICIAL_ORG_INFO.address}<br/>
+          Tel: ${OFFICIAL_ORG_INFO.phone} · ${OFFICIAL_ORG_INFO.email}
         </div>
       </div>
       <div class="badge-box">

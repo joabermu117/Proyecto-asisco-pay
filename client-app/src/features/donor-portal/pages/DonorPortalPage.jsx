@@ -1,20 +1,37 @@
 // client-app/src/features/donor-portal/pages/DonorPortalPage.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Navigate, useLocation, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/context/AuthContext.jsx';
 import styles from './DonorPortalPage.module.css';
 import KpiCard from '../../../components/ui/KpiCard.jsx';
 import Badge from '../../../components/ui/Badge.jsx';
 import { downloadDonationReceiptPdf } from '../../donations/utils/receiptPdfGenerator.js';
+import { downloadTaxCertificatePdf } from '../../certificates/utils/taxCertificatePdfGenerator.js';
+import { getStoredSignersConfig } from '../../certificates/data/certificatesMock.js';
 import {
   DollarIcon,
   HeartIcon,
   CertificateIcon,
   LockIcon,
-  ShieldIcon,
-  CheckCircleIcon,
-  CheckIcon,
 } from '../../../components/ui/Icons.jsx';
+
+const PRESET_QUOTAS = [30000, 50000, 100000, 200000];
+
+const resolveSponsorshipFrequency = (spon) => {
+  if (!spon) return 'MENSUAL';
+  const explicit = String(spon.frecuencia || '').toUpperCase();
+  if (explicit === 'ANUAL' || explicit === 'ANNUAL') return 'ANUAL';
+  const token = String(spon.token_metodo_pago || '').toUpperCase();
+  if (token.includes('FRECUENCIA:ANUAL') || token.includes('ANUAL')) return 'ANUAL';
+  return 'MENSUAL';
+};
+
+const resolveSponsorshipAutoPay = (spon) => {
+  if (!spon) return false;
+  if (typeof spon.pago_automatico === 'boolean') return spon.pago_automatico;
+  const token = String(spon.token_metodo_pago || '').toUpperCase();
+  return token.includes('MODE:AUTO') || token.includes('AUTO:TRUE');
+};
 
 export const DonorPortalPage = () => {
   const {
@@ -29,12 +46,19 @@ export const DonorPortalPage = () => {
     logout,
     changePassword,
     updateSponsorship,
-    refreshProfile,
   } = useAuth();
 
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // Rastrear si el usuario estuvo autenticado en esta vista para redirigir a "/" al cerrar sesión
+  const wasAuthenticatedRef = useRef(isAuthenticated);
+  useEffect(() => {
+    if (isAuthenticated) {
+      wasAuthenticatedRef.current = true;
+    }
+  }, [isAuthenticated]);
 
   // Tab activo: 'donaciones' | 'padrino' | 'certificados' | 'perfil'
   const activeTab = searchParams.get('tab') || 'donaciones';
@@ -58,16 +82,14 @@ export const DonorPortalPage = () => {
   const [editModalSponsorship, setEditModalSponsorship] = useState(null);
   const [editQuota, setEditQuota] = useState('');
   const [editDay, setEditDay] = useState('');
+  const [editFrequency, setEditFrequency] = useState('MENSUAL');
+  const [reactivateOnSave, setReactivateOnSave] = useState(false);
   const [sponsorshipActionLoading, setSponsorshipActionLoading] = useState(false);
   const [sponsorshipError, setSponsorshipError] = useState('');
   const [sponsorshipSuccess, setSponsorshipSuccess] = useState('');
+  const [downloadError, setDownloadError] = useState('');
 
-  // Si no está autenticado y no está cargando, redirigir a login
-  if (!isLoading && !isAuthenticated) {
-    return <Navigate to="/iniciar-sesion" state={{ from: location }} replace />;
-  }
-
-  // Cálculos de KPIs
+  // Cálculos de KPIs (antes de cualquier return condicional para cumplir Rules of Hooks)
   const currentYear = new Date().getFullYear();
   const currentYearTotal = useMemo(() => {
     if (!Array.isArray(donations)) return 0;
@@ -83,11 +105,62 @@ export const DonorPortalPage = () => {
       .reduce((sum, d) => sum + Number(d.monto || 0), 0);
   }, [donations, currentYear]);
 
+  // Consolidado de certificados para la pestaña
+  const allCertificates = useMemo(() => {
+    const directCerts = Array.isArray(certificates) ? [...certificates] : [];
+    // Si la lista directa está vacía, extraer de donaciones
+    if (directCerts.length === 0 && Array.isArray(donations)) {
+      donations.forEach((d) => {
+        if (Array.isArray(d.certificates)) {
+          d.certificates.forEach((c) => {
+            directCerts.push({
+              ...c,
+              referencia: d.referencia,
+              monto: d.monto,
+              createdAt: d.createdAt,
+            });
+          });
+        }
+      });
+    }
+    return directCerts;
+  }, [certificates, donations]);
+
+  // Si no está autenticado y no está cargando:
+  // - Si acaba de cerrar sesión, llevar a la página inicial ("/")
+  // - Si intentó entrar sin sesión, llevar a "/iniciar-sesion"
+  if (!isLoading && !isAuthenticated) {
+    if (wasAuthenticatedRef.current) {
+      return <Navigate to="/" replace />;
+    }
+    return <Navigate to="/iniciar-sesion" state={{ from: location }} replace />;
+  }
+
   const totalDonated = metrics?.totalDonado || 0;
   const countDonations = metrics?.cantidadDonaciones || donations?.length || 0;
 
-  // Manejo de descarga de comprobante individual
+  const handleLogout = () => {
+    wasAuthenticatedRef.current = true;
+    logout();
+    navigate('/', { replace: true });
+  };
+
+  // Abrir modal de edición o reactivación con cambio de monto
+  const openEditModal = (spon, shouldReactivate = false) => {
+    setSponsorshipError('');
+    setSponsorshipSuccess('');
+    setEditModalSponsorship(spon);
+    setEditQuota(String(spon.cuota_mensual || 50000));
+    setEditDay(String(spon.dia_cobro || 5));
+    setEditFrequency(resolveSponsorshipFrequency(spon));
+    setReactivateOnSave(
+      shouldReactivate || (spon.estado || '').toUpperCase() === 'CANCELADA'
+    );
+  };
+
+  // Manejo de descarga de comprobante de pago inmediato
   const handleDownloadReceipt = (donation) => {
+    setDownloadError('');
     try {
       const receiptCert = (donation.certificates || []).find(
         (c) => c.tipo_certificado === 'COMPROBANTE_PAGO'
@@ -96,9 +169,18 @@ export const DonorPortalPage = () => {
         (c) => c.tipo_certificado === 'CERTIFICADO_TRIBUTARIO'
       );
 
+      const upperRef = String(donation.referencia || '').toUpperCase();
+      const isAnnualPadrino =
+        donation.frecuencia === 'ANUAL' ||
+        upperRef.startsWith('ASISCO-PADA-') ||
+        upperRef.startsWith('ASISCO-PADAC-') ||
+        resolveSponsorshipFrequency(donation.suscripcion) === 'ANUAL';
+
       const typeLabel =
         donation.tipo === 'RECURRENTE_PADRINO'
-          ? 'Padrino mensual'
+          ? isAnnualPadrino
+            ? 'Padrino anual'
+            : 'Padrino mensual'
           : donation.tipo === 'EN_ESPECIE'
           ? 'En Especie'
           : 'Donación única';
@@ -108,7 +190,7 @@ export const DonorPortalPage = () => {
         reference: donation.referencia,
         issueDate: donation.createdAt,
         donationTypeLabel: typeLabel,
-        paymentMethod: donation.metodo_pago || 'Wompi Colombia',
+        paymentMethod: donation.metodo_pago || donation.medio_pago || 'Wompi Colombia',
         amount: Number(donation.monto || 0),
         donorName: donor?.nombre_razon_social || user?.nombre || 'Donante ASISCO',
         donorDocType: donor?.tipo_documento || 'CC',
@@ -119,8 +201,62 @@ export const DonorPortalPage = () => {
         wantsCertificate: Boolean(donation.requiere_certificado),
         taxCertificateNumber: taxCert?.numero_consecutivo || undefined,
       });
-    } catch (err) {
-      alert(`Error al generar comprobante: ${err.message}`);
+    } catch {
+      setDownloadError(
+        'No pudimos generar el comprobante PDF en este momento. Intenta nuevamente.'
+      );
+    }
+  };
+
+  // Manejo de descarga de Certificado Tributario Oficial firmado por el Revisor Fiscal
+  const handleDownloadTaxCertificate = (cert, matchingDonation = null) => {
+    setDownloadError('');
+    try {
+      const signersConfig = getStoredSignersConfig();
+      const donation =
+        matchingDonation ||
+        (Array.isArray(donations)
+          ? donations.find((d) => d.id === cert.donacion_id)
+          : null) ||
+        {};
+
+      downloadTaxCertificatePdf({
+        consecutivo: cert.numero_consecutivo || 'CERT-ASISCO',
+        periodo:
+          cert.anio_gravable ||
+          (donation.createdAt
+            ? new Date(donation.createdAt).getFullYear()
+            : new Date().getFullYear()),
+        fechaDonacion:
+          donation.createdAt || cert.fecha_emision || cert.createdAt,
+        fechaFirma:
+          cert.fecha_firma || cert.updatedAt || new Date().toISOString(),
+        donorName:
+          donor?.nombre_razon_social || user?.nombre || 'Donante ASISCO',
+        donorDocType: donor?.tipo_documento || 'CC',
+        donorDocNumber: donor?.numero_documento || '',
+        donationType: donation.tipo === 'EN_ESPECIE' ? 'Especie' : 'Dinero',
+        amount: Number(cert.monto_total || donation.monto || cert.monto || 0),
+        inKindDescription: donation.descripcion_especie || '',
+        accountId: 'davivienda-corriente',
+        verificationCode: `ASC-${cert.numero_consecutivo || 'CERT'}`,
+        isSigned: Boolean(cert.firmado_por_contador),
+        nombreContador:
+          cert.nombre_contador || signersConfig.revisorFiscal.nombre,
+        cedulaContador:
+          cert.cedula_contador || signersConfig.revisorFiscal.cedulaPlaceholder,
+        tarjetaProfesionalContador:
+          cert.tarjeta_profesional_contador ||
+          signersConfig.revisorFiscal.tarjetaProfesionalPlaceholder,
+        firmaContadorImagen:
+          cert.firma_contador_imagen || signersConfig.revisorFiscal.firmaImagen,
+        urlArchivo: cert.url_archivo,
+        signersConfig,
+      });
+    } catch {
+      setDownloadError(
+        'No pudimos generar el Certificado Tributario en PDF en este momento. Intenta nuevamente.'
+      );
     }
   };
 
@@ -157,6 +293,28 @@ export const DonorPortalPage = () => {
     }
   };
 
+  // Manejo de activación/desactivación opcional de pago automático
+  const handleToggleAutoPay = async (spon) => {
+    const nextAutoPay = !resolveSponsorshipAutoPay(spon);
+    setSponsorshipError('');
+    setSponsorshipSuccess('');
+    setSponsorshipActionLoading(true);
+    try {
+      await updateSponsorship(spon.id, { pago_automatico: nextAutoPay });
+      setSponsorshipSuccess(
+        nextAutoPay
+          ? 'Pago automático opcional activado para tu Plan Padrino. Puedes desactivarlo nuevamente en cualquier momento.'
+          : 'Pago automático desactivado. Ahora solo recibirás un correo recordatorio cuando se aproxime tu próximo aporte.'
+      );
+    } catch (err) {
+      setSponsorshipError(
+        err?.message || 'Error al actualizar la preferencia de pago automático.'
+      );
+    } finally {
+      setSponsorshipActionLoading(false);
+    }
+  };
+
   // Manejo de pausa y reactivación de suscripción
   const handleToggleSponsorshipStatus = async (spon, newStatus) => {
     setSponsorshipError('');
@@ -165,8 +323,11 @@ export const DonorPortalPage = () => {
     try {
       await updateSponsorship(spon.id, { estado: newStatus });
       setSponsorshipSuccess(
-        `Suscripción ${newStatus === 'ACTIVA' ? 'reactivada' : 'pausada'} exitosamente.`
+        newStatus === 'ACTIVA'
+          ? '¡Tu Plan Padrino ha sido reactivado exitosamente! Gracias por seguir apoyando a nuestros participantes.'
+          : 'Tu suscripción ha sido pausada temporalmente. Puedes reactivarla cuando quieras.'
       );
+      setCancelModalSponsorship(null);
     } catch (err) {
       setSponsorshipError(err?.message || 'Error al actualizar el estado de la suscripción.');
     } finally {
@@ -182,7 +343,9 @@ export const DonorPortalPage = () => {
     setSponsorshipActionLoading(true);
     try {
       await updateSponsorship(cancelModalSponsorship.id, { estado: 'CANCELADA' });
-      setSponsorshipSuccess('La suscripción ha sido cancelada correctamente.');
+      setSponsorshipSuccess(
+        'Tu suscripción al Plan Padrino ha sido cancelada. Recuerda que puedes reactivarla o ajustar tu monto en cualquier momento.'
+      );
       setCancelModalSponsorship(null);
     } catch (err) {
       setSponsorshipError(err?.message || 'Error al cancelar la suscripción.');
@@ -191,7 +354,7 @@ export const DonorPortalPage = () => {
     }
   };
 
-  // Manejo de guardado de cuota y día de cobro editados
+  // Manejo de guardado de cuota, frecuencia y día de cobro editados (y reactivación si estaba cancelada)
   const handleSaveEditSponsorship = async (e) => {
     e.preventDefault();
     if (!editModalSponsorship) return;
@@ -201,50 +364,40 @@ export const DonorPortalPage = () => {
     const numericQuota = Number(editQuota);
     const numericDay = Number(editDay);
 
-    if (isNaN(numericQuota) || numericQuota <= 0) {
-      setSponsorshipError('La cuota mensual debe ser un monto positivo.');
+    if (isNaN(numericQuota) || numericQuota < 10000) {
+      setSponsorshipError('La cuota debe ser de al menos $10.000 COP.');
       return;
     }
     if (isNaN(numericDay) || numericDay < 1 || numericDay > 31) {
-      setSponsorshipError('El día de cobro debe estar entre 1 y 31.');
+      setSponsorshipError('El día de recordatorio debe estar entre 1 y 31.');
       return;
     }
 
     setSponsorshipActionLoading(true);
     try {
-      await updateSponsorship(editModalSponsorship.id, {
+      const payload = {
         cuota_mensual: numericQuota,
         dia_cobro: numericDay,
-      });
-      setSponsorshipSuccess('Cuota y día de cobro actualizados exitosamente.');
+        frecuencia: editFrequency === 'ANUAL' ? 'ANUAL' : 'MENSUAL',
+      };
+      if (reactivateOnSave) {
+        payload.estado = 'ACTIVA';
+      }
+
+      await updateSponsorship(editModalSponsorship.id, payload);
+      setSponsorshipSuccess(
+        reactivateOnSave
+          ? `¡Tu Plan Padrino (${editFrequency === 'ANUAL' ? 'Anual' : 'Mensual'}) ha sido reactivado exitosamente con una cuota de $ ${numericQuota.toLocaleString('es-CO')} COP!`
+          : 'Cuota, frecuencia y día de recordatorio actualizados exitosamente.'
+      );
       setEditModalSponsorship(null);
+      setReactivateOnSave(false);
     } catch (err) {
       setSponsorshipError(err?.message || 'Error al actualizar los datos de la suscripción.');
     } finally {
       setSponsorshipActionLoading(false);
     }
   };
-
-  // Consolidado de certificados para la pestaña
-  const allCertificates = useMemo(() => {
-    const directCerts = Array.isArray(certificates) ? [...certificates] : [];
-    // Si la lista directa está vacía, extraer de donaciones
-    if (directCerts.length === 0 && Array.isArray(donations)) {
-      donations.forEach((d) => {
-        if (Array.isArray(d.certificates)) {
-          d.certificates.forEach((c) => {
-            directCerts.push({
-              ...c,
-              referencia: d.referencia,
-              monto: d.monto,
-              createdAt: d.createdAt,
-            });
-          });
-        }
-      });
-    }
-    return directCerts;
-  }, [certificates, donations]);
 
   const donorName = donor?.nombre_razon_social || user?.nombre || 'Donante';
 
@@ -273,10 +426,7 @@ export const DonorPortalPage = () => {
             <button
               type="button"
               className={styles.logoutHeaderBtn}
-              onClick={() => {
-                logout();
-                navigate('/');
-              }}
+              onClick={handleLogout}
             >
               Cerrar sesión
             </button>
@@ -354,12 +504,17 @@ export const DonorPortalPage = () => {
 
             {/* Tabla de Donaciones */}
             <div className={styles.sectionCard}>
+              {downloadError && (
+                <div className={styles.alertError} role="alert" style={{ marginBottom: '16px' }}>
+                  {downloadError}
+                </div>
+              )}
               <div className={styles.sectionHeader}>
                 <div>
                   <h2 className={styles.sectionTitle}>Historial de Donaciones</h2>
                   <p className={styles.sectionDesc}>
-                    Consulta el registro completo de tus aportes a la Fundación ASISCO y descarga tus
-                    comprobantes.
+                    Consulta el registro completo de tus aportes a la Fundación ASISCO, descarga tu
+                    comprobante de pago y consulta el estado de tu certificado tributario.
                   </p>
                 </div>
                 <Link to="/donar" className={styles.ctaBtn}>
@@ -376,7 +531,7 @@ export const DonorPortalPage = () => {
                         <th>Referencia</th>
                         <th>Tipo</th>
                         <th>Monto</th>
-                        <th>Estado</th>
+                        <th>Estado y Certificación</th>
                         <th>Acción</th>
                       </tr>
                     </thead>
@@ -390,12 +545,35 @@ export const DonorPortalPage = () => {
                           badgeVariant = 'pendiente';
                         }
 
+                        const upperRef = String(don.referencia || '').toUpperCase();
+                        const isAnnual =
+                          don.frecuencia === 'ANUAL' ||
+                          upperRef.startsWith('ASISCO-PADA-') ||
+                          upperRef.startsWith('ASISCO-PADAC-') ||
+                          resolveSponsorshipFrequency(don.suscripcion) === 'ANUAL';
+
                         const typeLabel =
                           don.tipo === 'RECURRENTE_PADRINO'
-                            ? 'Plan Padrino'
+                            ? isAnnual
+                              ? 'Plan Padrino (Anual)'
+                              : 'Plan Padrino (Mensual)'
                             : don.tipo === 'EN_ESPECIE'
                             ? 'En Especie'
                             : 'Donación Única';
+
+                        const taxCert =
+                          (don.certificates || []).find(
+                            (c) => c.tipo_certificado === 'CERTIFICADO_TRIBUTARIO'
+                          ) ||
+                          allCertificates.find(
+                            (c) =>
+                              c.donacion_id === don.id &&
+                              c.tipo_certificado === 'CERTIFICADO_TRIBUTARIO'
+                          );
+                        const isTaxSigned = Boolean(taxCert?.firmado_por_contador);
+                        const isPendingTaxSignature = Boolean(
+                          (taxCert || don.requiere_certificado) && !isTaxSigned
+                        );
 
                         return (
                           <tr key={don.id || don.referencia}>
@@ -418,16 +596,39 @@ export const DonorPortalPage = () => {
                               </strong>
                             </td>
                             <td>
-                              <Badge variant={badgeVariant}>{status}</Badge>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                                <Badge variant={badgeVariant}>{status}</Badge>
+                                {isTaxSigned ? (
+                                  <span style={{ fontSize: '0.74rem', color: '#1b6d39', fontWeight: 600 }}>
+                                    ✓ Certificado firmado por Revisor Fiscal
+                                  </span>
+                                ) : isPendingTaxSignature ? (
+                                  <span style={{ fontSize: '0.74rem', color: '#b45309', fontWeight: 600 }}>
+                                    ⏳ Certificado en firma del Revisor Fiscal
+                                  </span>
+                                ) : null}
+                              </div>
                             </td>
                             <td>
-                              <button
-                                type="button"
-                                className={styles.tableActionBtn}
-                                onClick={() => handleDownloadReceipt(don)}
-                              >
-                                Descargar comprobante PDF
-                              </button>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-start' }}>
+                                <button
+                                  type="button"
+                                  className={styles.tableActionBtn}
+                                  onClick={() => handleDownloadReceipt(don)}
+                                >
+                                  Descargar comprobante PDF
+                                </button>
+                                {isTaxSigned && taxCert && (
+                                  <button
+                                    type="button"
+                                    className={styles.tableActionBtn}
+                                    style={{ color: '#1b6d39', fontWeight: 700 }}
+                                    onClick={() => handleDownloadTaxCertificate(taxCert, don)}
+                                  >
+                                    Descargar certificado firmado (PDF)
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -471,8 +672,8 @@ export const DonorPortalPage = () => {
                 <div>
                   <h2 className={styles.sectionTitle}>Mi Suscripción — Plan Padrino</h2>
                   <p className={styles.sectionDesc}>
-                    Autogestión de tu aporte mensual recurrente para la protección integral de niños
-                    en Manizales.
+                    Autogestión de tu aporte recurrente (mensual o anual) para la protección integral de niños,
+                    jóvenes y adultos con síndrome de Down en Manizales.
                   </p>
                 </div>
               </div>
@@ -480,6 +681,9 @@ export const DonorPortalPage = () => {
               {sponsorships && sponsorships.length > 0 ? (
                 sponsorships.map((spon) => {
                   const state = (spon.estado || 'ACTIVA').toUpperCase();
+                  const freq = resolveSponsorshipFrequency(spon);
+                  const isAnnual = freq === 'ANUAL';
+                  const isAutoPay = resolveSponsorshipAutoPay(spon);
                   let badgeVariant = 'activo';
                   if (state === 'PAUSADA') badgeVariant = 'pendiente';
                   if (state === 'CANCELADA') badgeVariant = 'neutral';
@@ -488,23 +692,29 @@ export const DonorPortalPage = () => {
                     <article key={spon.id} className={styles.sponsorshipCard}>
                       <div className={styles.sponsorshipCardHeader}>
                         <div>
-                          <span className={styles.sponsorshipTitle}>Plan Padrino Mensual</span>
+                          <span className={styles.sponsorshipTitle}>
+                            {isAnnual ? 'Plan Padrino Anual' : 'Plan Padrino Mensual'}
+                          </span>
                         </div>
                         <Badge variant={badgeVariant}>Estado: {state}</Badge>
                       </div>
 
                       <div className={styles.sponsorshipGrid}>
                         <div className={styles.sponsorshipField}>
-                          <div className={styles.sponsorshipFieldLabel}>Cuota Mensual</div>
+                          <div className={styles.sponsorshipFieldLabel}>
+                            {isAnnual ? 'Cuota Anual' : 'Cuota Mensual'}
+                          </div>
                           <div className={styles.sponsorshipFieldValue}>
                             $ {Number(spon.cuota_mensual).toLocaleString('es-CO')} COP
                           </div>
                         </div>
 
                         <div className={styles.sponsorshipField}>
-                          <div className={styles.sponsorshipFieldLabel}>Día de Cobro</div>
+                          <div className={styles.sponsorshipFieldLabel}>Frecuencia y Día de Recordatorio</div>
                           <div className={styles.sponsorshipFieldValue}>
-                            Día {spon.dia_cobro} de cada mes
+                            {isAnnual
+                              ? `Anual (Día ${spon.dia_cobro})`
+                              : `Mensual (Día ${spon.dia_cobro} de cada mes)`}
                           </div>
                         </div>
 
@@ -518,7 +728,54 @@ export const DonorPortalPage = () => {
                             })}
                           </div>
                         </div>
+
+                        <div className={styles.sponsorshipField}>
+                          <div className={styles.sponsorshipFieldLabel}>Modalidad de Aporte</div>
+                          <div className={styles.sponsorshipFieldValue}>
+                            Recordatorio por correo (sin cobro automático)
+                          </div>
+                        </div>
                       </div>
+
+                      {state !== 'CANCELADA' && (
+                        <div className={styles.autoPayToggleCard}>
+                          <div className={styles.autoPayToggleInfo}>
+                            <span className={styles.autoPayToggleTitle}>
+                              Recordatorio por correo{' '}
+                              <span className={styles.autoPayOptionalBadge}>Sin cobro automático</span>
+                            </span>
+                            <p className={styles.autoPayToggleDesc}>
+                              No realizamos cobros automáticos. Cuando se acerque tu fecha de aporte
+                              te enviaremos un correo recordatorio para que realices tu donación
+                              manualmente si así lo deseas.
+                            </p>
+                          </div>
+                          {/*
+                          [PAGO AUTOMÁTICO COMENTADO POR REQUERIMIENTO — reservado para uso futuro]
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isAutoPay}
+                            aria-label="Activar o desactivar pago automático opcional"
+                            disabled={sponsorshipActionLoading}
+                            onClick={() => handleToggleAutoPay(spon)}
+                            className={`${styles.autoPaySwitch} ${
+                              isAutoPay ? styles.autoPaySwitchOn : ''
+                            }`}
+                          >
+                            <span className={styles.autoPayThumb} />
+                          </button>
+                          */}
+                        </div>
+                      )}
+
+                      {state === 'CANCELADA' && (
+                        <div className={styles.canceledNotice}>
+                          Tu suscripción al Plan Padrino se encuentra cancelada. Puedes volver a
+                          activarla en cualquier momento con tu monto actual o elegir un nuevo monto
+                          que se ajuste a tus posibilidades.
+                        </div>
+                      )}
 
                       {/* Botones de Autogestión */}
                       <div className={styles.sponsorshipActions}>
@@ -544,18 +801,36 @@ export const DonorPortalPage = () => {
                           </button>
                         )}
 
+                        {state === 'CANCELADA' && (
+                          <>
+                            <button
+                              type="button"
+                              className={styles.actionBtnReactivate}
+                              disabled={sponsorshipActionLoading}
+                              onClick={() => handleToggleSponsorshipStatus(spon, 'ACTIVA')}
+                            >
+                              Reactivar Plan Padrino
+                            </button>
+
+                            <button
+                              type="button"
+                              className={styles.actionBtnEdit}
+                              disabled={sponsorshipActionLoading}
+                              onClick={() => openEditModal(spon, true)}
+                            >
+                              Cambiar monto y reactivar
+                            </button>
+                          </>
+                        )}
+
                         {state !== 'CANCELADA' && (
                           <>
                             <button
                               type="button"
                               className={styles.actionBtnEdit}
-                              onClick={() => {
-                                setEditModalSponsorship(spon);
-                                setEditQuota(String(spon.cuota_mensual));
-                                setEditDay(String(spon.dia_cobro));
-                              }}
+                              onClick={() => openEditModal(spon, false)}
                             >
-                              Modificar cuota / fecha
+                              Modificar cuota / frecuencia / fecha
                             </button>
 
                             <button
@@ -575,12 +850,16 @@ export const DonorPortalPage = () => {
                 <div className={styles.promoBanner}>
                   <h3 className={styles.promoTitle}>Conviértete en Padrino ASISCO</h3>
                   <p className={styles.promoText}>
-                    El Plan Padrino permite acompañar mes a mes el crecimiento, educación y nutrición
-                    de niños y adolescentes en situación de vulnerabilidad en Caldas. Con tu aporte
+                    El Plan Padrino permite acompañar de forma mensual o anual el crecimiento, educación y nutrición
+                    de niños, jóvenes y adultos con síndrome de Down en Caldas. Con tu aporte
                     recurrente aseguras un impacto continuo.
                   </p>
-                  <Link to="/donar?tipo=monthly" className={styles.ctaBtn}>
-                    Unirme al Plan Padrino Mensual
+                  <Link
+                    to="/donar?tipo=padrino"
+                    state={{ donationType: 'padrino', padrinoFrequency: 'monthly' }}
+                    className={styles.ctaBtn}
+                  >
+                    Unirme al Plan Padrino
                   </Link>
                 </div>
               )}
@@ -591,12 +870,18 @@ export const DonorPortalPage = () => {
         {/* ======================= TAB 3: MIS CERTIFICADOS ======================= */}
         {activeTab === 'certificados' && (
           <div className={styles.sectionCard}>
+            {downloadError && (
+              <div className={styles.alertError} role="alert" style={{ marginBottom: '16px' }}>
+                {downloadError}
+              </div>
+            )}
             <div className={styles.sectionHeader}>
               <div>
                 <h2 className={styles.sectionTitle}>Certificados Tributarios y Comprobantes</h2>
                 <p className={styles.sectionDesc}>
-                  Descarga tus certificados de donación firmados por el Revisor Fiscal y válidos ante
-                  la DIAN para el descuento tributario del 25% (Art. 257 del Estatuto Tributario).
+                  El comprobante de pago se genera de forma inmediata. El Certificado Tributario
+                  Oficial (válido ante la DIAN para el descuento del 25%, Art. 257 E.T.) se habilita
+                  para descarga tan pronto como el Revisor Fiscal lo firma digitalmente.
                 </p>
               </div>
             </div>
@@ -608,7 +893,7 @@ export const DonorPortalPage = () => {
                     <tr>
                       <th>Consecutivo</th>
                       <th>Tipo</th>
-                      <th>Fecha de Emisión</th>
+                      <th>Fecha de Emisión / Firma</th>
                       <th>Estado</th>
                       <th>Acción</th>
                     </tr>
@@ -616,9 +901,14 @@ export const DonorPortalPage = () => {
                   <tbody>
                     {allCertificates.map((cert) => {
                       const isTax = cert.tipo_certificado === 'CERTIFICADO_TRIBUTARIO';
+                      const isSigned = Boolean(cert.firmado_por_contador);
                       const label = isTax
-                        ? 'Certificado Tributario Oficial'
+                        ? 'Certificado Tributario Oficial (Ley 1819)'
                         : 'Comprobante de Pago Inmediato';
+
+                      const displayDate = isTax && isSigned && cert.fecha_firma
+                        ? cert.fecha_firma
+                        : cert.fecha_emision || cert.createdAt;
 
                       return (
                         <tr key={cert.id || cert.numero_consecutivo}>
@@ -627,49 +917,91 @@ export const DonorPortalPage = () => {
                           </td>
                           <td>{label}</td>
                           <td>
-                            {cert.fecha_emision || cert.createdAt
-                              ? new Date(cert.fecha_emision || cert.createdAt).toLocaleDateString(
-                                  'es-CO',
-                                  {
-                                    day: '2-digit',
-                                    month: 'short',
-                                    year: 'numeric',
-                                  }
-                                )
+                            {displayDate
+                              ? new Date(displayDate).toLocaleDateString('es-CO', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
                               : 'Al momento del pago'}
                           </td>
                           <td>
-                            <Badge variant={isTax ? 'activo' : 'enviado'}>
-                              {isTax ? 'Firmado por Revisor Fiscal' : 'Generado'}
-                            </Badge>
+                            {isTax ? (
+                              isSigned ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                                  <Badge variant="activo">Firmado por Revisor Fiscal</Badge>
+                                  {cert.nombre_contador && (
+                                    <span style={{ fontSize: '0.73rem', color: '#475569' }}>
+                                      RF: {cert.nombre_contador}
+                                      {cert.tarjeta_profesional_contador
+                                        ? ` (${cert.tarjeta_profesional_contador})`
+                                        : ''}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <Badge variant="pendiente">
+                                  Pendiente de firma del Revisor Fiscal
+                                </Badge>
+                              )
+                            ) : (
+                              <Badge variant="enviado">Comprobante generado</Badge>
+                            )}
                           </td>
                           <td>
-                            {cert.url_archivo ? (
-                              <a
-                                href={cert.url_archivo}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className={styles.tableActionBtn}
-                              >
-                                Descargar PDF
-                              </a>
+                            {isTax ? (
+                              isSigned ? (
+                                <button
+                                  type="button"
+                                  className={styles.tableActionBtn}
+                                  onClick={() => handleDownloadTaxCertificate(cert)}
+                                >
+                                  Descargar Certificado Firmado (PDF)
+                                </button>
+                              ) : (
+                                <span
+                                  style={{
+                                    fontSize: '0.82rem',
+                                    color: '#92400e',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  ⏳ En proceso de firma por Revisor Fiscal
+                                </span>
+                              )
                             ) : (
                               <button
                                 type="button"
                                 className={styles.tableActionBtn}
                                 onClick={() => {
-                                  // Fallback para generar comprobante dinámico si no hay URL remota
                                   const matchingDonation = donations.find(
                                     (d) => d.id === cert.donacion_id
                                   );
                                   if (matchingDonation) {
                                     handleDownloadReceipt(matchingDonation);
                                   } else {
-                                    alert('Certificado disponible para consulta y descarga.');
+                                    downloadDonationReceiptPdf({
+                                      receiptNumber: cert.numero_consecutivo,
+                                      reference: cert.referencia || 'ASISCO-DON',
+                                      issueDate: cert.fecha_emision || cert.createdAt,
+                                      donationTypeLabel: 'Donación ASISCO',
+                                      paymentMethod: 'Wompi Colombia',
+                                      amount: Number(cert.monto_total || cert.monto || 0),
+                                      donorName:
+                                        donor?.nombre_razon_social ||
+                                        user?.nombre ||
+                                        'Donante ASISCO',
+                                      donorDocType: donor?.tipo_documento || 'CC',
+                                      donorDocNumber: donor?.numero_documento || '',
+                                      donorEmail: donor?.correo || user?.email || '',
+                                      donorCity: donor?.ciudad || 'Manizales',
+                                      donorPhone: donor?.celular || '',
+                                      wantsCertificate: true,
+                                    });
                                   }
                                 }}
                               >
-                                Descargar PDF
+                                Descargar Comprobante (PDF)
                               </button>
                             )}
                           </td>
@@ -684,8 +1016,8 @@ export const DonorPortalPage = () => {
                 <div className={styles.emptyIcon}>📜</div>
                 <h3 className={styles.emptyTitle}>No tienes certificados emitidos aún</h3>
                 <p className={styles.emptyText}>
-                  Tus certificados tributarios firmados se generan automáticamente y estarán listos
-                  para descargar aquí tras cada donación aprobada.
+                  Al realizar una donación se genera tu comprobante de pago de inmediato, y una vez
+                  el Revisor Fiscal firme tu certificado tributario podrás descargarlo desde aquí.
                 </p>
                 <Link to="/donar" className={styles.ctaBtn}>
                   Realizar una donación
@@ -748,7 +1080,7 @@ export const DonorPortalPage = () => {
                   Cambiar Contraseña
                 </h3>
                 <p className={styles.sectionDesc} style={{ marginBottom: '20px' }}>
-                  Actualiza tu contraseña de acceso administrada por ms-security.
+                  Actualiza tu contraseña de acceso a tu cuenta.
                 </p>
 
                 {passSuccess && <div className={styles.alertSuccess}>{passSuccess}</div>}
@@ -812,25 +1144,69 @@ export const DonorPortalPage = () => {
         )}
       </main>
 
-      {/* Modal de Confirmación para Cancelar Suscripción */}
+      {/* Modal de Confirmación con Mensaje Disuasorio para Cancelar Suscripción */}
       {cancelModalSponsorship && (
         <div className={styles.modalBackdrop}>
-          <div className={styles.modalCard} role="dialog" aria-modal="true">
-            <h3 className={styles.modalTitle}>¿Deseas cancelar tu suscripción?</h3>
-            <p className={styles.modalText}>
-              Estás a punto de cancelar tu Plan Padrino de{' '}
-              <strong>
-                $ {Number(cancelModalSponsorship.cuota_mensual).toLocaleString('es-CO')} COP
-              </strong>{' '}
-              mensuales. Puedes pausarla en lugar de cancelarla si necesitas una pausa temporal.
-            </p>
+          <div className={`${styles.modalCard} ${styles.modalCardWide}`} role="dialog" aria-modal="true">
+            <h3 className={styles.modalTitle}>
+              ¡Gracias por transformar vidas junto a ASISCO! 💚
+            </h3>
+
+            <div className={styles.dissuasiveBox}>
+              <p className={styles.dissuasiveLead}>
+                Antes de cancelar tu <strong>Plan Padrino</strong> de{' '}
+                <strong>
+                  $ {Number(cancelModalSponsorship.cuota_mensual).toLocaleString('es-CO')} COP
+                </strong>
+                , queremos agradecerte de corazón por cada aporte que has brindado.
+              </p>
+              <p className={styles.dissuasiveText}>
+                <strong>¿Por qué tu donación es tan importante?</strong> Gracias a tu apoyo constante,
+                niños, jóvenes y adultos con síndrome de Down en Manizales acceden mes a mes a{' '}
+                <strong>
+                  educación no formal, estimulación temprana, terapias de fonoaudiología y terapia
+                  ocupacional, así como programas culturales, recreativos y deportivos
+                </strong>
+                . Tu aporte recurrente es el pilar que permite que ningún participante interrumpa su
+                proceso de desarrollo integral.
+              </p>
+              <p className={styles.dissuasiveText}>
+                Si tu situación actual ha cambiado, <strong>no tienes que retirarte por completo</strong>:
+                puedes disminuir el valor de tu cuota o pausar tu suscripción temporalmente.
+              </p>
+
+              <div className={styles.dissuasiveAlternatives}>
+                <button
+                  type="button"
+                  className={styles.altActionBtn}
+                  onClick={() => {
+                    const target = cancelModalSponsorship;
+                    setCancelModalSponsorship(null);
+                    openEditModal(target, false);
+                  }}
+                >
+                  Cambiar o reducir mi cuota
+                </button>
+                {(cancelModalSponsorship.estado || '').toUpperCase() === 'ACTIVA' && (
+                  <button
+                    type="button"
+                    className={styles.altPauseBtn}
+                    disabled={sponsorshipActionLoading}
+                    onClick={() => handleToggleSponsorshipStatus(cancelModalSponsorship, 'PAUSADA')}
+                  >
+                    Pausar temporalmente mi plan
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className={styles.modalActions}>
               <button
                 type="button"
-                className={styles.modalCancelBtn}
+                className={styles.modalConfirmBtn}
                 onClick={() => setCancelModalSponsorship(null)}
               >
-                Volver atrás
+                Conservar mi Plan Padrino
               </button>
               <button
                 type="button"
@@ -838,23 +1214,72 @@ export const DonorPortalPage = () => {
                 disabled={sponsorshipActionLoading}
                 onClick={handleConfirmCancelSponsorship}
               >
-                {sponsorshipActionLoading ? 'Cancelando...' : 'Sí, cancelar suscripción'}
+                {sponsorshipActionLoading
+                  ? 'Cancelando...'
+                  : 'Estoy seguro de cancelar suscripción'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal para Editar Cuota y Día de Cobro */}
+      {/* Modal para Editar Cuota / Frecuencia / Día de Cobro o Reactivar Plan Padrino */}
       {editModalSponsorship && (
         <div className={styles.modalBackdrop}>
           <div className={styles.modalCard} role="dialog" aria-modal="true">
-            <h3 className={styles.modalTitle}>Modificar Plan Padrino</h3>
+            <h3 className={styles.modalTitle}>
+              {reactivateOnSave
+                ? 'Reactivar y ajustar mi Plan Padrino'
+                : 'Modificar mi Plan Padrino'}
+            </h3>
+            <p className={styles.modalText}>
+              {reactivateOnSave
+                ? 'Elige la frecuencia, el monto con el que deseas reactivar tu suscripción y el día de recordatorio para tus aportes.'
+                : 'Ajusta la frecuencia (mensual o anual), el valor de tu cuota o el día de recordatorio según tu comodidad.'}
+            </p>
             <form onSubmit={handleSaveEditSponsorship}>
               <div className={styles.formGroup}>
+                <label className={styles.label}>Frecuencia del Plan Padrino</label>
+                <div className={styles.presetQuotasRow}>
+                  <button
+                    type="button"
+                    className={`${styles.presetQuotaChip} ${
+                      editFrequency === 'MENSUAL' ? styles.presetQuotaChipActive : ''
+                    }`}
+                    onClick={() => setEditFrequency('MENSUAL')}
+                  >
+                    Mensual
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.presetQuotaChip} ${
+                      editFrequency === 'ANUAL' ? styles.presetQuotaChipActive : ''
+                    }`}
+                    onClick={() => setEditFrequency('ANUAL')}
+                  >
+                    Anual
+                  </button>
+                </div>
+              </div>
+
+              <div className={styles.formGroup}>
                 <label className={styles.label} htmlFor="modal-quota">
-                  Nueva Cuota Mensual ($ COP)
+                  {editFrequency === 'ANUAL' ? 'Cuota Anual ($ COP)' : 'Cuota Mensual ($ COP)'}
                 </label>
+                <div className={styles.presetQuotasRow}>
+                  {PRESET_QUOTAS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className={`${styles.presetQuotaChip} ${
+                        Number(editQuota) === preset ? styles.presetQuotaChipActive : ''
+                      }`}
+                      onClick={() => setEditQuota(String(preset))}
+                    >
+                      $ {preset.toLocaleString('es-CO')}
+                    </button>
+                  ))}
+                </div>
                 <input
                   id="modal-quota"
                   type="number"
@@ -869,7 +1294,7 @@ export const DonorPortalPage = () => {
 
               <div className={styles.formGroup}>
                 <label className={styles.label} htmlFor="modal-day">
-                  Día de Cobro Mensual (1 al 31)
+                  Día de recordatorio (1 al 31)
                 </label>
                 <input
                   id="modal-day"
@@ -887,7 +1312,10 @@ export const DonorPortalPage = () => {
                 <button
                   type="button"
                   className={styles.modalCancelBtn}
-                  onClick={() => setEditModalSponsorship(null)}
+                  onClick={() => {
+                    setEditModalSponsorship(null);
+                    setReactivateOnSave(false);
+                  }}
                 >
                   Cancelar
                 </button>
@@ -896,7 +1324,11 @@ export const DonorPortalPage = () => {
                   className={styles.modalConfirmBtn}
                   disabled={sponsorshipActionLoading}
                 >
-                  {sponsorshipActionLoading ? 'Guardando...' : 'Guardar cambios'}
+                  {sponsorshipActionLoading
+                    ? 'Guardando...'
+                    : reactivateOnSave
+                    ? 'Reactivar y guardar cambios'
+                    : 'Guardar cambios'}
                 </button>
               </div>
             </form>

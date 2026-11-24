@@ -1,7 +1,11 @@
 // src/services/storage.service.ts
 import { randomUUID } from 'node:crypto';
-import { getSupabaseClient, SUPABASE_EVIDENCE_BUCKET } from '../config/supabase.js';
-import { AppError, BadRequestError } from '../utils/errors.js';
+import {
+  getSupabaseClient,
+  isSupabaseStorageConfigured,
+  SUPABASE_EVIDENCE_BUCKET,
+} from '../config/supabase.js';
+import { BadRequestError } from '../utils/errors.js';
 
 export interface UploadPhotoOptions {
   evidenceId: string;
@@ -75,7 +79,8 @@ export class StorageService {
   }
 
   /**
-   * Uploads an evidence photo to Supabase Storage and returns its public URL.
+   * Uploads an evidence photo to Supabase Storage if configured, or encodes it as a
+   * normalized Data URI so it can be persisted directly in the PostgreSQL database (`EvidencePhoto.url_foto`).
    */
   public async uploadEvidencePhoto(options: UploadPhotoOptions): Promise<UploadedPhotoResult> {
     const { buffer, contentType, extension } = this.parseBase64Image(
@@ -91,48 +96,60 @@ export class StorageService {
       : 'photo';
 
     const storagePath = `evidences/${options.evidenceId}/${Date.now()}-${randomUUID().slice(0, 8)}-${safeFileName}.${extension}`;
+    const normalizedDataUri = `data:${contentType === 'image/jpg' ? 'image/jpeg' : contentType};base64,${buffer.toString('base64')}`;
 
-    const supabase = getSupabaseClient();
-    const { error: uploadError } = await supabase.storage
-      .from(this.bucketName)
-      .upload(storagePath, buffer, {
-        contentType,
-        upsert: false,
-      });
+    if (isSupabaseStorageConfigured()) {
+      try {
+        const supabase = getSupabaseClient();
+        const { error: uploadError } = await supabase.storage
+          .from(this.bucketName)
+          .upload(storagePath, buffer, {
+            contentType,
+            upsert: false,
+          });
 
-    if (uploadError) {
-      throw new AppError(
-        `Failed to upload image to Supabase Storage: ${uploadError.message}`,
-        502,
-        'STORAGE_UPLOAD_ERROR'
-      );
-    }
+        if (!uploadError) {
+          const { data: publicUrlData } = supabase.storage
+            .from(this.bucketName)
+            .getPublicUrl(storagePath);
 
-    const { data: publicUrlData } = supabase.storage
-      .from(this.bucketName)
-      .getPublicUrl(storagePath);
-
-    if (!publicUrlData?.publicUrl) {
-      throw new AppError(
-        'Failed to retrieve public URL from Supabase Storage',
-        502,
-        'STORAGE_URL_ERROR'
-      );
+          if (publicUrlData?.publicUrl) {
+            return {
+              url: publicUrlData.publicUrl,
+              path: storagePath,
+              bucket: this.bucketName,
+            };
+          }
+        } else {
+          console.warn(
+            `[ms-donations] Supabase Storage bucket upload failed (${uploadError.message}); persisting photo inline in PostgreSQL.`
+          );
+        }
+      } catch (err) {
+        console.warn(
+          '[ms-donations] Supabase Storage unavailable; persisting photo inline in PostgreSQL:',
+          err instanceof Error ? err.message : err
+        );
+      }
     }
 
     return {
-      url: publicUrlData.publicUrl,
+      url: normalizedDataUri,
       path: storagePath,
-      bucket: this.bucketName,
+      bucket: 'database-inline',
     };
   }
 
   /**
    * Attempts to remove a photo from Supabase Storage given its public URL.
-   * Silently ignores external URLs or missing files so DB deletion is not blocked.
+   * Silently ignores Data URIs, external URLs, or missing files so DB deletion is not blocked.
    */
   public async removePhotoByPublicUrl(publicUrl: string): Promise<void> {
     try {
+      if (!publicUrl || publicUrl.startsWith('data:') || !isSupabaseStorageConfigured()) {
+        return;
+      }
+
       const marker = `/storage/v1/object/public/${this.bucketName}/`;
       const idx = publicUrl.indexOf(marker);
       if (idx === -1) {

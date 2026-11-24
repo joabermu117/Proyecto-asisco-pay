@@ -9,6 +9,7 @@ import cors from 'cors';
 import { apiRouter } from './routes/index.js';
 import { errorHandler, notFoundHandler } from './middlewares/index.js';
 import { disconnectPrisma } from './config/prisma.js';
+import { sponsorshipService } from './services/sponsorship.service.js';
 
 const app = express();
 
@@ -17,6 +18,7 @@ const app = express();
 // -----------------------------------------------------------------------------
 app.use(cors());
 app.use('/api/evidences', express.json({ limit: '10mb' }));
+app.use('/api/certificates', express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // -----------------------------------------------------------------------------
@@ -53,11 +55,47 @@ app.use(notFoundHandler);
 app.use(errorHandler);
 
 // -----------------------------------------------------------------------------
-// 6. Server Initialization & Programmatic Ergonomics
+// 6. Server Initialization & Recurring Billing Scheduler
 // -----------------------------------------------------------------------------
 const PORT = Number(process.env['PORT']) || 3000;
 let server: Server | undefined;
 let shutdownHooksRegistered = false;
+let billingSchedulerInterval: ReturnType<typeof setInterval> | undefined;
+
+async function runAutomaticSponsorshipBillingCycle(triggerSource: string): Promise<void> {
+  try {
+    const summary = await sponsorshipService.processDueSponsorshipsBilling();
+    if (summary.dueCount > 0) {
+      console.log(
+        `[ms-donations][SponsorshipScheduler:${triggerSource}] Evaluated=${summary.evaluatedCount}, Due=${summary.dueCount}, Charged=${summary.chargedCount}, Notified=${summary.notifiedCount ?? 0}, Failed=${summary.failedCount}`
+      );
+    }
+  } catch (err) {
+    console.error(
+      `[ms-donations][SponsorshipScheduler:${triggerSource}] Error processing due sponsorships:`,
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+function startSponsorshipBillingScheduler(): void {
+  if (billingSchedulerInterval || process.env['DISABLE_BILLING_SCHEDULER'] === 'true') {
+    return;
+  }
+
+  // 1. Run an initial check 15 seconds after server startup / Render cold-start wake-up
+  const startupTimer = setTimeout(() => {
+    void runAutomaticSponsorshipBillingCycle('startup-wakeup');
+  }, 15_000);
+  startupTimer.unref();
+
+  // 2. Run periodic check every 6 hours while server is awake (idempotent per day/period)
+  const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+  billingSchedulerInterval = setInterval(() => {
+    void runAutomaticSponsorshipBillingCycle('periodic-interval');
+  }, SIX_HOURS_MS);
+  billingSchedulerInterval.unref();
+}
 
 function registerShutdownHandlers(): void {
   if (!shutdownHooksRegistered) {
@@ -83,6 +121,7 @@ function startServer(port: number = PORT): Server {
   server = app.listen(port, () => {
     console.log(`[ms-donations] Server listening on http://localhost:${port}`);
     console.log(`[ms-donations] Healthcheck available at http://localhost:${port}/api/health`);
+    startSponsorshipBillingScheduler();
   });
   registerShutdownHandlers();
   return server;
@@ -99,6 +138,11 @@ async function gracefulShutdown(signal: string): Promise<void> {
   }
   isShuttingDown = true;
   console.log(`\n[ms-donations] Received ${signal}. Starting graceful shutdown...`);
+
+  if (billingSchedulerInterval) {
+    clearInterval(billingSchedulerInterval);
+    billingSchedulerInterval = undefined;
+  }
 
   const onShutdownComplete = async () => {
     try {

@@ -14,7 +14,9 @@ export interface CreateCertificateDTO {
   url_archivo?: string | null | undefined;
   firmado_por_contador?: boolean | undefined;
   nombre_contador?: string | null | undefined;
+  cedula_contador?: string | null | undefined;
   tarjeta_profesional_contador?: string | null | undefined;
+  firma_contador_imagen?: string | null | undefined;
   fecha_emision?: string | Date | undefined;
   fecha_firma?: string | Date | null | undefined;
 }
@@ -24,15 +26,31 @@ export interface UpdateCertificateDTO {
   url_archivo?: string | null | undefined;
   firmado_por_contador?: boolean | undefined;
   nombre_contador?: string | null | undefined;
+  cedula_contador?: string | null | undefined;
   tarjeta_profesional_contador?: string | null | undefined;
+  firma_contador_imagen?: string | null | undefined;
   fecha_firma?: string | Date | null | undefined;
 }
 
 export interface SignCertificateDTO {
   nombre_contador: string;
+  cedula_contador?: string | null | undefined;
   tarjeta_profesional_contador: string;
+  firma_contador_imagen?: string | null | undefined;
   url_archivo?: string | null | undefined;
   fecha_firma?: string | Date | undefined;
+}
+
+export interface SignersConfigDTO {
+  nombre_revisor_fiscal: string;
+  cargo_revisor_fiscal?: string | undefined;
+  cedula_revisor_fiscal?: string | null | undefined;
+  tarjeta_profesional_revisor_fiscal: string;
+  firma_revisor_fiscal_imagen?: string | null | undefined;
+  nombre_representante_legal: string;
+  cargo_representante_legal?: string | undefined;
+  cedula_representante_legal?: string | null | undefined;
+  firma_representante_legal_imagen?: string | null | undefined;
 }
 
 export interface CertificateFilterDTO {
@@ -46,6 +64,7 @@ const VALID_CERTIFICATE_TYPES = Object.values(TipoCertificado);
 
 /**
  * Pure TypeScript validator for CreateCertificateDTO.
+ * Supports aliases (`consecutivo` -> `numero_consecutivo`, `tarjeta_profesional` -> `tarjeta_profesional_contador`).
  */
 export function validateCreateCertificateDTO(input: unknown): ValidationResult<CreateCertificateDTO> {
   const details: ValidationErrorDetail[] = [];
@@ -71,7 +90,11 @@ export function validateCreateCertificateDTO(input: unknown): ValidationResult<C
     details.push({ field: 'donante_id', message: 'donante_id is required and must be a non-empty string' });
   }
 
-  const rawTipo = typeof data['tipo_certificado'] === 'string' ? data['tipo_certificado'].trim().toUpperCase() : '';
+  const rawTipo =
+    typeof data['tipo_certificado'] === 'string' && data['tipo_certificado'].trim().length > 0
+      ? data['tipo_certificado'].trim().toUpperCase()
+      : TipoCertificado.CERTIFICADO_TRIBUTARIO;
+
   if (!VALID_CERTIFICATE_TYPES.includes(rawTipo as TipoCertificado)) {
     details.push({
       field: 'tipo_certificado',
@@ -79,10 +102,11 @@ export function validateCreateCertificateDTO(input: unknown): ValidationResult<C
     });
   }
 
+  const rawConsecutivo = data['numero_consecutivo'] ?? data['consecutivo'];
   let numeroConsecutivo: string | null = null;
-  if (data['numero_consecutivo'] !== undefined && data['numero_consecutivo'] !== null) {
-    if (typeof data['numero_consecutivo'] === 'string' && data['numero_consecutivo'].trim().length > 0) {
-      numeroConsecutivo = data['numero_consecutivo'].trim();
+  if (rawConsecutivo !== undefined && rawConsecutivo !== null) {
+    if (typeof rawConsecutivo === 'string' && rawConsecutivo.trim().length > 0) {
+      numeroConsecutivo = rawConsecutivo.trim();
     } else {
       details.push({
         field: 'numero_consecutivo',
@@ -91,10 +115,11 @@ export function validateCreateCertificateDTO(input: unknown): ValidationResult<C
     }
   }
 
+  const rawUrlArchivo = data['url_archivo'] ?? data['firma_imagen'];
   let urlArchivo: string | null = null;
-  if (data['url_archivo'] !== undefined && data['url_archivo'] !== null) {
-    if (typeof data['url_archivo'] === 'string' && data['url_archivo'].trim().length > 0) {
-      urlArchivo = data['url_archivo'].trim();
+  if (rawUrlArchivo !== undefined && rawUrlArchivo !== null) {
+    if (typeof rawUrlArchivo === 'string' && rawUrlArchivo.trim().length > 0) {
+      urlArchivo = rawUrlArchivo.trim();
     } else {
       details.push({
         field: 'url_archivo',
@@ -117,18 +142,32 @@ export function validateCreateCertificateDTO(input: unknown): ValidationResult<C
     }
   }
 
+  let cedulaContador: string | null = null;
+  if (data['cedula_contador'] !== undefined && data['cedula_contador'] !== null) {
+    if (typeof data['cedula_contador'] === 'string') {
+      cedulaContador = data['cedula_contador'].trim() || null;
+    }
+  }
+
+  const rawTarjeta =
+    data['tarjeta_profesional_contador'] ?? data['tarjeta_profesional'];
   let tarjetaContador: string | null = null;
-  if (data['tarjeta_profesional_contador'] !== undefined && data['tarjeta_profesional_contador'] !== null) {
-    if (
-      typeof data['tarjeta_profesional_contador'] === 'string' &&
-      data['tarjeta_profesional_contador'].trim().length > 0
-    ) {
-      tarjetaContador = data['tarjeta_profesional_contador'].trim();
+  if (rawTarjeta !== undefined && rawTarjeta !== null) {
+    if (typeof rawTarjeta === 'string' && rawTarjeta.trim().length > 0) {
+      tarjetaContador = rawTarjeta.trim();
     } else {
       details.push({
         field: 'tarjeta_profesional_contador',
         message: 'tarjeta_profesional_contador must be a non-empty string when provided',
       });
+    }
+  }
+
+  const rawFirmaImagen = data['firma_contador_imagen'] ?? data['firma_imagen'];
+  let firmaContadorImagen: string | null = null;
+  if (rawFirmaImagen !== undefined && rawFirmaImagen !== null) {
+    if (typeof rawFirmaImagen === 'string') {
+      firmaContadorImagen = rawFirmaImagen.trim() || null;
     }
   }
 
@@ -183,7 +222,9 @@ export function validateCreateCertificateDTO(input: unknown): ValidationResult<C
       url_archivo: urlArchivo,
       firmado_por_contador: firmado,
       nombre_contador: nombreContador,
+      cedula_contador: cedulaContador,
       tarjeta_profesional_contador: tarjetaContador,
+      firma_contador_imagen: firmaContadorImagen,
       ...(fechaEmision ? { fecha_emision: fechaEmision } : {}),
       fecha_firma: fechaFirma,
     },
@@ -207,10 +248,9 @@ export function assertValidSignCertificateDTO(input: unknown): SignCertificateDT
 
   const data = input as Record<string, unknown>;
   const nombre = typeof data['nombre_contador'] === 'string' ? data['nombre_contador'].trim() : '';
-  const tarjeta =
-    typeof data['tarjeta_profesional_contador'] === 'string'
-      ? data['tarjeta_profesional_contador'].trim()
-      : '';
+  const rawTarjeta =
+    data['tarjeta_profesional_contador'] ?? data['tarjeta_profesional'];
+  const tarjeta = typeof rawTarjeta === 'string' ? rawTarjeta.trim() : '';
 
   if (nombre.length < 3) {
     details.push({
@@ -226,12 +266,28 @@ export function assertValidSignCertificateDTO(input: unknown): SignCertificateDT
     });
   }
 
+  const cedula =
+    typeof data['cedula_contador'] === 'string' && data['cedula_contador'].trim().length > 0
+      ? data['cedula_contador'].trim()
+      : undefined;
+
+  const rawFirmaImagen = data['firma_contador_imagen'] ?? data['firma_revisor_fiscal_imagen'];
+  let firmaContadorImagen: string | null | undefined = undefined;
+  if (rawFirmaImagen !== undefined) {
+    if (rawFirmaImagen === null || rawFirmaImagen === '') {
+      firmaContadorImagen = null;
+    } else if (typeof rawFirmaImagen === 'string') {
+      firmaContadorImagen = rawFirmaImagen.trim();
+    }
+  }
+
+  const rawUrlArchivo = data['url_archivo'] ?? data['firma_imagen'];
   let urlArchivo: string | null | undefined = undefined;
-  if (data['url_archivo'] !== undefined) {
-    if (data['url_archivo'] === null) {
+  if (rawUrlArchivo !== undefined) {
+    if (rawUrlArchivo === null || rawUrlArchivo === '') {
       urlArchivo = null;
-    } else if (typeof data['url_archivo'] === 'string' && data['url_archivo'].trim().length > 0) {
-      urlArchivo = data['url_archivo'].trim();
+    } else if (typeof rawUrlArchivo === 'string' && rawUrlArchivo.trim().length > 0) {
+      urlArchivo = rawUrlArchivo.trim();
     } else {
       details.push({
         field: 'url_archivo',
@@ -255,8 +311,74 @@ export function assertValidSignCertificateDTO(input: unknown): SignCertificateDT
 
   return {
     nombre_contador: nombre,
+    ...(cedula !== undefined ? { cedula_contador: cedula } : {}),
     tarjeta_profesional_contador: tarjeta,
+    ...(firmaContadorImagen !== undefined ? { firma_contador_imagen: firmaContadorImagen } : {}),
     ...(urlArchivo !== undefined ? { url_archivo: urlArchivo } : {}),
     ...(fechaFirma ? { fecha_firma: fechaFirma } : {}),
+  };
+}
+
+export function assertValidSignersConfigDTO(input: unknown): SignersConfigDTO {
+  if (!input || typeof input !== 'object') {
+    throw new ValidationError('Request body must be a valid JSON object');
+  }
+
+  const data = input as Record<string, unknown>;
+  const rfObj = (data['revisorFiscal'] ?? data) as Record<string, unknown>;
+  const rlObj = (data['representanteLegal'] ?? data) as Record<string, unknown>;
+
+  const nombreRF = String(
+    data['nombre_revisor_fiscal'] ?? rfObj['nombre'] ?? 'Luz Elena Giraldo Ríos'
+  ).trim();
+  const cargoRF = String(
+    data['cargo_revisor_fiscal'] ?? rfObj['cargo'] ?? 'Revisor fiscal'
+  ).trim();
+  const cedulaRF = String(
+    data['cedula_revisor_fiscal'] ??
+      rfObj['cedula'] ??
+      rfObj['cedulaPlaceholder'] ??
+      ''
+  ).trim();
+  const tpRF = String(
+    data['tarjeta_profesional_revisor_fiscal'] ??
+      rfObj['tarjetaProfesional'] ??
+      rfObj['tarjetaProfesionalPlaceholder'] ??
+      'T.P. 142.890-T'
+  ).trim();
+  const firmaRF =
+    typeof (data['firma_revisor_fiscal_imagen'] ?? rfObj['firmaImagen']) === 'string'
+      ? String(data['firma_revisor_fiscal_imagen'] ?? rfObj['firmaImagen']).trim()
+      : null;
+
+  const nombreRL = String(
+    data['nombre_representante_legal'] ??
+      rlObj['nombre'] ??
+      'Patricia Eugenia Gómez Salazar'
+  ).trim();
+  const cargoRL = String(
+    data['cargo_representante_legal'] ?? rlObj['cargo'] ?? 'Representante legal'
+  ).trim();
+  const cedulaRL = String(
+    data['cedula_representante_legal'] ??
+      rlObj['cedula'] ??
+      rlObj['cedulaPlaceholder'] ??
+      ''
+  ).trim();
+  const firmaRL =
+    typeof (data['firma_representante_legal_imagen'] ?? rlObj['firmaImagen']) === 'string'
+      ? String(data['firma_representante_legal_imagen'] ?? rlObj['firmaImagen']).trim()
+      : null;
+
+  return {
+    nombre_revisor_fiscal: nombreRF || 'Luz Elena Giraldo Ríos',
+    cargo_revisor_fiscal: cargoRF || 'Revisor fiscal',
+    cedula_revisor_fiscal: cedulaRF || null,
+    tarjeta_profesional_revisor_fiscal: tpRF || 'T.P. 142.890-T',
+    firma_revisor_fiscal_imagen: firmaRF || null,
+    nombre_representante_legal: nombreRL || 'Patricia Eugenia Gómez Salazar',
+    cargo_representante_legal: cargoRL || 'Representante legal',
+    cedula_representante_legal: cedulaRL || null,
+    firma_representante_legal_imagen: firmaRL || null,
   };
 }
