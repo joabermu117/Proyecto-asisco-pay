@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Badge from "../../../components/ui/Badge.jsx";
 import Button from "../../../components/ui/Button.jsx";
 import {
@@ -13,9 +20,9 @@ import SearchInput from "../../../components/ui/SearchInput.jsx";
 import { NativeModalDialog } from "../../donations/components/DonorActionModals.jsx";
 import { usePaginatedResource } from "../hooks/usePaginatedResource.js";
 import {
+  fetchDonorsPage,
   fetchEvidencesPage,
   fetchEvidencesStats,
-  fetchDonorsPage,
 } from "../services/adminApi.js";
 import "./EvidencesPage.css";
 
@@ -175,7 +182,11 @@ const EvidencesPage = ({
     } else {
       fetchDonorsPage({ limit: 50 })
         .then((res) => {
-          const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+          const list = Array.isArray(res?.data)
+            ? res.data
+            : Array.isArray(res)
+              ? res
+              : [];
           if (list.length > 0) setAvailableDonors(list);
         })
         .catch(() => {});
@@ -200,9 +211,11 @@ const EvidencesPage = ({
   const displayedEvidences =
     Array.isArray(paginatedData) && paginatedData.length > 0
       ? paginatedData
-      : (paginatedData?.length === 0 && total === 0 && fallbackEvidences.length > 0
-          ? fallbackEvidences
-          : paginatedData || []);
+      : paginatedData?.length === 0 &&
+          total === 0 &&
+          fallbackEvidences.length > 0
+        ? fallbackEvidences
+        : paginatedData || [];
 
   const isLoading = isResourceLoading || externalLoading;
 
@@ -467,8 +480,9 @@ const EvidencesPage = ({
         <div>
           <h1 className="asisco-certs-page__title">Banco de Evidencias</h1>
           <p className="asisco-certs-page__subtitle">
-            Sube y gestiona fotografías con descripciones del impacto comunitario
-            (Evidence / EvidencePhoto) para alimentar los correos de agradecimiento.
+            Sube y gestiona fotografías con descripciones del impacto
+            comunitario (Evidence / EvidencePhoto) para alimentar los correos de
+            agradecimiento.
           </p>
         </div>
 
@@ -713,30 +727,6 @@ const EvidencesPage = ({
             </div>
           </form>
         </div>
-
-        {/* Panel lateral con instrucciones */}
-        <aside className="asisco-evidences-upload-card__sidebar">
-          <div className="asisco-evidences-guide">
-            <h3 className="asisco-evidences-guide__title">
-              ¿Cómo funciona el Banco de Evidencias?
-            </h3>
-            <ul className="asisco-evidences-guide__list">
-              <li>
-                <strong>Fotografías genuinas:</strong> Capturan jornadas,
-                talleres y entregas comunitarias en Manizales.
-              </li>
-              <li>
-                <strong>Almacenamiento seguro:</strong> Persisten en la tabla
-                <code>Evidence</code> y <code>EvidencePhoto</code> de PostgreSQL.
-              </li>
-              <li>
-                <strong>Agradecimiento con un clic:</strong> Cada evidencia en
-                la galería permite redactar y enviar un correo con su fotografía
-                a cualquier donante registrado.
-              </li>
-            </ul>
-          </div>
-        </aside>
       </section>
 
       {/* Galería del Banco de Evidencias con paginación en el servidor */}
@@ -915,8 +905,8 @@ const EvidencesPage = ({
 
             <div className="asisco-evidence-email-preview">
               <div className="asisco-evidence-email-preview__header">
-                <strong>Asunto:</strong> ¡Gracias por tu apoyo solidario! Mira el
-                impacto de tu contribución — ASISCO
+                <strong>Asunto:</strong> ¡Gracias por tu apoyo solidario! Mira
+                el impacto de tu contribución — ASISCO
               </div>
               <div className="asisco-evidence-email-preview__body">
                 <p>
@@ -1101,11 +1091,7 @@ const EvidencesPage = ({
               >
                 Cancelar
               </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={isUpdating}
-              >
+              <Button type="submit" variant="primary" disabled={isUpdating}>
                 {isUpdating ? "Guardando..." : "Guardar cambios"}
               </Button>
             </footer>
