@@ -11,6 +11,10 @@ import {
   CertificateIcon,
   TargetIcon,
   SettingsIcon,
+  SidebarCollapseIcon,
+  SidebarExpandIcon,
+  GlobeIcon,
+  LogOutIcon,
 } from '../ui/Icons.jsx';
 import { useAuth } from '../../features/auth/context/AuthContext.jsx';
 import {
@@ -30,7 +34,13 @@ export const SIDEBAR_ITEMS = [
   { id: 'iniciativas', path: '/admin/iniciativas', label: 'Iniciativas', icon: TargetIcon },
 ];
 
-const Sidebar = ({ activeItem, onSelectItem, badges = {} }) => {
+const Sidebar = ({
+  activeItem,
+  onSelectItem,
+  badges = {},
+  isCollapsed = false,
+  onToggleCollapse,
+}) => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
 
@@ -44,9 +54,14 @@ const Sidebar = ({ activeItem, onSelectItem, badges = {} }) => {
 
   const brandTarget = isOnlyRevisor ? 'certificados' : 'inicio';
   const isConfigActive = activeItem === 'configuracion';
+  const configLabel = isOnlyRevisor ? 'Mi Firma' : 'Configuración';
   const displayName =
     user?.nombre || user?.name || user?.correo || user?.email || 'Usuario';
+  const userInitial = (displayName.trim()[0] || 'U').toUpperCase();
   const roleLabel = isOnlyRevisor ? 'Revisoría Fiscal' : 'Administración';
+  const toggleLabel = isCollapsed
+    ? 'Expandir menú lateral'
+    : 'Contraer menú lateral';
 
   const handleLogout = () => {
     logout();
@@ -54,25 +69,58 @@ const Sidebar = ({ activeItem, onSelectItem, badges = {} }) => {
   };
 
   return (
-    <aside className="asisco-sidebar" aria-label="Menú administrativo principal">
-      <div
-        className="asisco-sidebar__brand"
-        onClick={() => onSelectItem(brandTarget)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onSelectItem(brandTarget);
+    <aside
+      className={`asisco-sidebar ${isCollapsed ? 'asisco-sidebar--collapsed' : ''}`}
+      aria-label="Menú administrativo principal"
+    >
+      <div className="asisco-sidebar__header">
+        <div
+          className="asisco-sidebar__brand"
+          onClick={() => onSelectItem(brandTarget)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onSelectItem(brandTarget);
+            }
+          }}
+          title={
+            isOnlyRevisor
+              ? 'Ir a certificados de donación'
+              : 'Ir al inicio del panel administrativo'
           }
-        }}
-        aria-label={
-          isOnlyRevisor
-            ? 'Ir a certificados de donación'
-            : 'Ir al inicio del panel administrativo'
-        }
-      >
-        <AsiscoLogo size="md" />
+          aria-label={
+            isOnlyRevisor
+              ? 'Ir a certificados de donación'
+              : 'Ir al inicio del panel administrativo'
+          }
+        >
+          <span className="asisco-sidebar__brand-full">
+            <AsiscoLogo size="sm" />
+          </span>
+          <span className="asisco-sidebar__brand-monogram" aria-hidden="true">
+            AU
+            <span className="asisco-sidebar__brand-dot" />
+          </span>
+        </div>
+
+        {onToggleCollapse && (
+          <button
+            type="button"
+            className="asisco-sidebar__toggle"
+            onClick={onToggleCollapse}
+            title={toggleLabel}
+            aria-label={toggleLabel}
+            aria-expanded={!isCollapsed}
+          >
+            {isCollapsed ? (
+              <SidebarExpandIcon size={18} />
+            ) : (
+              <SidebarCollapseIcon size={18} />
+            )}
+          </button>
+        )}
       </div>
 
       <nav className="asisco-sidebar__nav">
@@ -89,6 +137,8 @@ const Sidebar = ({ activeItem, onSelectItem, badges = {} }) => {
                     isActive ? 'asisco-sidebar__link--active' : ''
                   }`}
                   onClick={() => onSelectItem(item.id)}
+                  title={isCollapsed ? item.label : undefined}
+                  aria-label={item.label}
                   aria-current={isActive ? 'page' : undefined}
                 >
                   <span className="asisco-sidebar__icon">
@@ -112,14 +162,14 @@ const Sidebar = ({ activeItem, onSelectItem, badges = {} }) => {
             isConfigActive ? 'asisco-sidebar__config-btn--active' : ''
           }`}
           onClick={() => onSelectItem('configuracion')}
+          title={isCollapsed ? configLabel : undefined}
+          aria-label={configLabel}
           aria-current={isConfigActive ? 'page' : undefined}
         >
           <span className="asisco-sidebar__icon">
             <SettingsIcon size={18} />
           </span>
-          <span className="asisco-sidebar__label">
-            {isOnlyRevisor ? 'Mi Firma' : 'Configuración'}
-          </span>
+          <span className="asisco-sidebar__label">{configLabel}</span>
         </button>
 
         <div className="asisco-sidebar__user-card">
@@ -139,6 +189,33 @@ const Sidebar = ({ activeItem, onSelectItem, badges = {} }) => {
               Cerrar sesión
             </button>
           </div>
+        </div>
+
+        <div className="asisco-sidebar__collapsed-actions">
+          <span
+            className="asisco-sidebar__user-avatar"
+            title={`${displayName} · ${roleLabel}`}
+            aria-label={`${displayName} (${roleLabel})`}
+          >
+            {userInitial}
+          </span>
+          <Link
+            to="/"
+            className="asisco-sidebar__icon-btn"
+            title="Ir al sitio público"
+            aria-label="Ir al sitio público"
+          >
+            <GlobeIcon size={18} />
+          </Link>
+          <button
+            type="button"
+            className="asisco-sidebar__icon-btn asisco-sidebar__icon-btn--danger"
+            onClick={handleLogout}
+            title="Cerrar sesión"
+            aria-label="Cerrar sesión"
+          >
+            <LogOutIcon size={18} />
+          </button>
         </div>
 
         <div className="asisco-sidebar__org-card">

@@ -2,6 +2,7 @@
 .section {
   background-color: var(--color-white);
   padding: var(--space-16) 0;
+  overflow-x: hidden;
 }
 
 .container {
@@ -11,11 +12,13 @@
   display: flex;
   align-items: center;
   gap: var(--space-16);
+  box-sizing: border-box;
 }
 
 /* ---- Contenido izquierdo ---- */
 .content {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -113,6 +116,8 @@
 /* ---- Card de imagen (derecha) ---- */
 .imageCard {
   flex: 0 0 400px;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: var(--radius-xl);
   overflow: hidden;
 }
@@ -122,4 +127,62 @@
   width: 100%;
   height: 280px;
   object-fit: cover;
+}
+
+@media (max-width: 900px) {
+  .section {
+    padding: var(--space-10, 40px) 0;
+  }
+
+  .container {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 var(--space-4);
+    gap: var(--space-8);
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .content {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .badge {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .heading {
+    font-size: 2rem;
+  }
+
+  .description {
+    max-width: 100%;
+  }
+
+  .ctaBtn {
+    justify-content: center;
+    max-width: 100%;
+  }
+
+  .imageCard {
+    flex: none;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .imageCard img {
+    height: 220px;
+  }
+}
+
+@media (max-width: 480px) {
+  .heading {
+    font-size: 1.75rem;
+  }
+
+  .ctaBtn {
+    width: 100%;
+  }
 }

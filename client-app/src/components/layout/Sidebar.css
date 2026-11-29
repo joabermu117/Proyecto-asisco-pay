@@ -5,17 +5,105 @@
   border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  padding: 28px 18px 24px;
+  padding: 24px 16px 22px;
   flex-shrink: 0;
   position: sticky;
   top: 0;
   height: 100vh;
   overflow-y: auto;
+  overflow-x: hidden;
+  transition: width 0.22s ease, padding 0.22s ease;
+}
+
+.asisco-sidebar--collapsed {
+  width: 76px;
+  padding: 20px 10px 18px;
+}
+
+.asisco-sidebar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 24px 6px;
+}
+
+.asisco-sidebar--collapsed .asisco-sidebar__header {
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 0 20px;
 }
 
 .asisco-sidebar__brand {
-  padding: 0 12px 28px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.asisco-sidebar__brand-full {
+  display: inline-flex;
+  align-items: center;
+}
+
+.asisco-sidebar__brand-monogram {
+  display: none;
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background-color: var(--color-primary);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-xs);
+}
+
+.asisco-sidebar__brand-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--color-amber-logo, #f39200);
+}
+
+.asisco-sidebar--collapsed .asisco-sidebar__brand-full {
+  display: none;
+}
+
+.asisco-sidebar--collapsed .asisco-sidebar__brand-monogram {
+  display: inline-flex;
+}
+
+.asisco-sidebar__toggle {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.asisco-sidebar__toggle:hover {
+  background-color: var(--color-primary-light);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.asisco-sidebar__toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .asisco-sidebar__nav {
@@ -30,6 +118,7 @@
 }
 
 .asisco-sidebar__link {
+  position: relative;
   width: 100%;
   display: flex;
   align-items: center;
@@ -41,6 +130,12 @@
   color: var(--text-primary);
   transition: background-color 0.16s ease, color 0.16s ease;
   text-align: left;
+}
+
+.asisco-sidebar--collapsed .asisco-sidebar__link {
+  justify-content: center;
+  padding: 12px 0;
+  gap: 0;
 }
 
 .asisco-sidebar__link:hover:not(.asisco-sidebar__link--active) {
@@ -63,6 +158,13 @@
 
 .asisco-sidebar__label {
   flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.asisco-sidebar--collapsed .asisco-sidebar__label {
+  display: none;
 }
 
 .asisco-sidebar__badge {
@@ -72,6 +174,15 @@
   border-radius: var(--radius-pill);
   background-color: var(--color-amber-light);
   color: var(--color-amber-dark);
+}
+
+.asisco-sidebar--collapsed .asisco-sidebar__badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 0.65rem;
+  padding: 1px 5px;
+  line-height: 1.2;
 }
 
 .asisco-sidebar__footer {
@@ -94,6 +205,12 @@
   color: var(--text-secondary);
   transition: background-color 0.16s ease, color 0.16s ease;
   text-align: left;
+}
+
+.asisco-sidebar--collapsed .asisco-sidebar__config-btn {
+  justify-content: center;
+  padding: 11px 0;
+  gap: 0;
 }
 
 .asisco-sidebar__config-btn:hover:not(.asisco-sidebar__config-btn--active) {
@@ -173,6 +290,70 @@
   border-color: #f04438;
 }
 
+.asisco-sidebar__collapsed-actions {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.asisco-sidebar--collapsed .asisco-sidebar__user-card,
+.asisco-sidebar--collapsed .asisco-sidebar__org-card {
+  display: none;
+}
+
+.asisco-sidebar--collapsed .asisco-sidebar__collapsed-actions {
+  display: flex;
+}
+
+.asisco-sidebar__user-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.asisco-sidebar__icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-app);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.asisco-sidebar__icon-btn:hover {
+  background-color: var(--color-primary-light);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.asisco-sidebar__icon-btn--danger {
+  border-color: #f2c9c9;
+  background-color: #fff5f5;
+  color: #b42318;
+}
+
+.asisco-sidebar__icon-btn--danger:hover {
+  background-color: #fee4e2;
+  border-color: #f04438;
+  color: #b42318;
+}
+
 .asisco-sidebar__org-card {
   background-color: var(--bg-app);
   border-radius: var(--radius-md);
@@ -205,18 +386,38 @@
 }
 
 @media (max-width: 960px) {
-  .asisco-sidebar {
+  .asisco-sidebar,
+  .asisco-sidebar--collapsed {
     width: 100%;
     min-height: auto;
     height: auto;
     position: relative;
-    padding: 16px;
+    padding: 14px 16px;
     border-right: none;
     border-bottom: 1px solid var(--border-subtle);
   }
 
-  .asisco-sidebar__brand {
-    padding-bottom: 14px;
+  .asisco-sidebar__header,
+  .asisco-sidebar--collapsed .asisco-sidebar__header {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 0 0 12px;
+  }
+
+  .asisco-sidebar--collapsed .asisco-sidebar__header {
+    padding-bottom: 0;
+  }
+
+  .asisco-sidebar--collapsed .asisco-sidebar__brand-full {
+    display: inline-flex;
+  }
+
+  .asisco-sidebar--collapsed .asisco-sidebar__brand-monogram {
+    display: none;
+  }
+
+  .asisco-sidebar--collapsed .asisco-sidebar__nav {
+    display: none;
   }
 
   .asisco-sidebar__list {
@@ -225,10 +426,16 @@
     gap: 6px;
   }
 
-  .asisco-sidebar__link {
+  .asisco-sidebar__link,
+  .asisco-sidebar--collapsed .asisco-sidebar__link {
     width: auto;
     padding: 8px 12px;
     font-size: 0.86rem;
+    gap: 8px;
+  }
+
+  .asisco-sidebar--collapsed .asisco-sidebar__label {
+    display: inline;
   }
 
   .asisco-sidebar__footer {
