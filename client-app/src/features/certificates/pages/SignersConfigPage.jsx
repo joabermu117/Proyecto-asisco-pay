@@ -141,8 +141,8 @@ const SignersConfigPage = ({
             <h2 className="asisco-config-page__section-title">
               Canal de Atención WhatsApp
             </h2>
-            <div className="asisco-config-page__grid">
-              <div className="asisco-config-page__field">
+            <div className="asisco-config-page__grid asisco-config-page__grid--single">
+              <div className="asisco-config-page__field asisco-config-page__field--with-hint">
                 <label className="asisco-config-page__label" htmlFor="config-whatsapp-number">
                   Número de WhatsApp de la Fundación
                 </label>
@@ -167,8 +167,8 @@ const SignersConfigPage = ({
           <h2 className="asisco-config-page__section-title">
             Revisor Fiscal (Firmante de Certificados Tributarios)
           </h2>
-          <div className="asisco-config-page__grid">
-            <div className="asisco-config-page__field">
+          <div className="asisco-config-page__grid asisco-config-page__grid--three">
+            <div className="asisco-config-page__field asisco-config-page__field--primary">
               <label className="asisco-config-page__label" htmlFor="revisor-nombre">
                 Nombre completo del Revisor Fiscal
               </label>
@@ -266,7 +266,7 @@ const SignersConfigPage = ({
             <h2 className="asisco-config-page__section-title">
               Representante Legal
             </h2>
-            <div className="asisco-config-page__grid">
+            <div className="asisco-config-page__grid asisco-config-page__grid--two">
               <div className="asisco-config-page__field">
                 <label className="asisco-config-page__label" htmlFor="rep-nombre">
                   Nombre completo

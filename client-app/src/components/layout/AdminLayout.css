@@ -17,6 +17,12 @@
   max-width: 1360px;
   width: 100%;
   margin: 0 auto;
+  transition: max-width 0.22s ease, padding 0.22s ease;
+}
+
+.asisco-admin-layout--sidebar-collapsed .asisco-admin-layout__main {
+  max-width: 100%;
+  padding: 32px 32px 56px;
 }
 
 .asisco-toast {
@@ -90,7 +96,8 @@
     flex-direction: column;
   }
 
-  .asisco-admin-layout__main {
+  .asisco-admin-layout__main,
+  .asisco-admin-layout--sidebar-collapsed .asisco-admin-layout__main {
     padding: 24px 18px 40px;
   }
 }
