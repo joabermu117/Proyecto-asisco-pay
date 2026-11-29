@@ -2,7 +2,8 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
-  max-width: 860px;
+  max-width: 940px;
+  width: 100%;
 }
 
 .asisco-config-page__header {
@@ -51,28 +52,51 @@
 .asisco-config-page__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
+  gap: 18px;
+  align-items: stretch;
+}
+
+.asisco-config-page__grid--single {
+  grid-template-columns: 1fr;
+}
+
+.asisco-config-page__grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.asisco-config-page__grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .asisco-config-page__field {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .asisco-config-page__label {
   font-size: 0.88rem;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--text-primary);
+}
+
+.asisco-config-page__field:not(.asisco-config-page__field--with-hint) .asisco-config-page__label {
+  margin-bottom: auto;
 }
 
 .asisco-config-page__input {
   width: 100%;
-  padding: 11px 14px;
+  height: 44px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-control);
   background-color: var(--bg-surface);
   font-size: 0.94rem;
+  line-height: 1.4;
   outline: none;
 }
 
@@ -198,4 +222,43 @@
 .asisco-config-page__actions {
   display: flex;
   justify-content: flex-end;
+}
+
+@media (max-width: 840px) {
+  .asisco-config-page__grid--three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .asisco-config-page__grid--three .asisco-config-page__field--primary {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 580px) {
+  .asisco-config-page__card {
+    padding: 20px 18px;
+  }
+
+  .asisco-config-page__grid,
+  .asisco-config-page__grid--two,
+  .asisco-config-page__grid--three {
+    grid-template-columns: 1fr;
+  }
+
+  .asisco-config-page__grid--three .asisco-config-page__field--primary {
+    grid-column: auto;
+  }
+
+  .asisco-config-page__signature-preview-card {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .asisco-config-page__actions {
+    justify-content: stretch;
+  }
+
+  .asisco-config-page__actions > * {
+    width: 100%;
+  }
 }

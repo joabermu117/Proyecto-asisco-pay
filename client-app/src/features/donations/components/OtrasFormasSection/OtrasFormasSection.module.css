@@ -2,12 +2,14 @@
 .section {
   background-color: var(--color-bg-section);
   padding: var(--space-16) 0;
+  overflow-x: hidden;
 }
 
 .container {
   max-width: 1200px;
   margin: 0 auto;
   padding: 0 var(--space-8);
+  box-sizing: border-box;
 }
 
 /* ---- Encabezado ---- */
@@ -83,4 +85,28 @@
 
 .cardLink:hover {
   color: var(--color-accent-hover);
+}
+
+@media (max-width: 768px) {
+  .section {
+    padding: var(--space-10, 40px) 0;
+  }
+
+  .container {
+    padding: 0 var(--space-4);
+  }
+
+  .heading {
+    font-size: 1.65rem;
+    margin-bottom: var(--space-6);
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+
+  .card {
+    padding: var(--space-6);
+  }
 }

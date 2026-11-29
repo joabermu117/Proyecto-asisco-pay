@@ -1,6 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Sidebar from './Sidebar.jsx';
 import './AdminLayout.css';
+
+const SIDEBAR_STORAGE_KEY = 'asisco_admin_sidebar_collapsed';
 
 const AdminLayout = ({
   activeNav,
@@ -10,6 +12,26 @@ const AdminLayout = ({
   onDismissNotification,
   children,
 }) => {
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleSidebar = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+      } catch {
+        // Ignorar errores de almacenamiento en modo privado
+      }
+      return next;
+    });
+  };
+
   const toastMessage =
     typeof notification === 'string' ? notification : notification?.message || '';
   const toastType =
@@ -26,8 +48,18 @@ const AdminLayout = ({
   }, [toastMessage, notification, onDismissNotification]);
 
   return (
-    <div className="asisco-admin-layout">
-      <Sidebar activeItem={activeNav} onSelectItem={onSelectNav} badges={badges} />
+    <div
+      className={`asisco-admin-layout ${
+        isSidebarCollapsed ? 'asisco-admin-layout--sidebar-collapsed' : ''
+      }`}
+    >
+      <Sidebar
+        activeItem={activeNav}
+        onSelectItem={onSelectNav}
+        badges={badges}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={handleToggleSidebar}
+      />
       <div className="asisco-admin-layout__content-wrapper">
         {toastMessage && (
           <div
