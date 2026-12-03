@@ -1,19 +1,36 @@
 // src/services/email.service.ts
-import { Resend } from 'resend';
+import nodemailer, { type Transporter } from 'nodemailer';
+import type { Attachment } from 'nodemailer/lib/mailer/index.js';
 import { ENV } from '../config/env.config.js';
 import type { SendEmailNotificationDTO } from '../dtos/email-notification.dto.js';
 import { renderEmailTemplate } from '../templates/index.js';
 
 export class EmailService {
-  private resend: Resend | null = null;
+  private transporter: Transporter | null = null;
 
   constructor() {
-    if (ENV.RESEND_API_KEY && ENV.RESEND_API_KEY !== 're_test_mock_key') {
-      this.resend = new Resend(ENV.RESEND_API_KEY);
-      console.log('[EmailService] Resend SDK initialized.');
+    const hasValidCredentials = Boolean(
+      ENV.SMTP_USER &&
+        ENV.SMTP_PASS &&
+        ENV.SMTP_PASS !== 'mock_smtp_password'
+    );
+
+    if (hasValidCredentials) {
+      this.transporter = nodemailer.createTransport({
+        host: ENV.SMTP_HOST,
+        port: ENV.SMTP_PORT,
+        secure: ENV.SMTP_SECURE,
+        auth: {
+          user: ENV.SMTP_USER,
+          pass: ENV.SMTP_PASS,
+        },
+      });
+      console.log(
+        `[EmailService] Nodemailer SMTP initialized (${ENV.SMTP_HOST}:${ENV.SMTP_PORT}, user: ${ENV.SMTP_USER}).`
+      );
     } else {
       console.log(
-        '[EmailService] No live RESEND_API_KEY provided. Email delivery will run in DEVELOPMENT MOCK mode (console output).'
+        '[EmailService] No live SMTP_USER/SMTP_PASS provided. Email delivery will run in DEVELOPMENT MOCK mode (console output).'
       );
     }
   }
@@ -29,29 +46,35 @@ export class EmailService {
         ...dto.context,
       });
 
-      const recipients = Array.isArray(dto.to) ? dto.to : [dto.to];
+      const recipients = (Array.isArray(dto.to) ? dto.to : [dto.to])
+        .map((email) => email.trim())
+        .filter(Boolean);
 
       let providerId = `mock_mail_${Date.now()}`;
 
-      if (this.resend) {
-        const response = await this.resend.emails.send({
+      if (this.transporter) {
+        const attachments: Attachment[] | undefined = dto.attachments
+          ?.filter((att) => Boolean(att.url || att.content))
+          .map((att) => ({
+            filename: att.filename,
+            ...(att.url ? { path: att.url } : {}),
+            ...(att.content ? { content: att.content, encoding: 'base64' } : {}),
+            ...(att.contentType ? { contentType: att.contentType } : {}),
+          }));
+
+        const info = await this.transporter.sendMail({
           from: ENV.EMAIL_FROM,
           to: recipients,
           subject: dto.subject,
           html,
           ...(dto.replyTo ? { replyTo: dto.replyTo } : {}),
-          attachments: dto.attachments?.map((att) => ({
-            filename: att.filename,
-            path: att.url,
-            content: att.content,
-          })),
+          ...(attachments && attachments.length > 0 ? { attachments } : {}),
         });
 
-        if (response.error) {
-          throw new Error(`Resend API Error: ${response.error.message}`);
-        }
-        providerId = response.data?.id || providerId;
-        console.log(`[EmailService] Email sent via Resend to ${recipients.join(', ')} (ID: ${providerId})`);
+        providerId = info.messageId || providerId;
+        console.log(
+          `[EmailService] Email sent via Nodemailer SMTP to ${recipients.join(', ')} (ID: ${providerId})`
+        );
       } else {
         console.log(
           `[EmailService MOCK] 📧 Email to: ${recipients.join(', ')} | Asunto: "${dto.subject}" | Template: ${dto.template} (ID: ${providerId})`
@@ -98,7 +121,10 @@ export class EmailService {
       });
     } catch (callbackErr) {
       // Ignorar fallo de callback para no interrumpir el flujo del correo
-      console.warn(`[EmailService] Could not update message status in ms-donations:`, callbackErr);
+      console.warn(
+        `[EmailService] Could not update message status in ms-donations:`,
+        callbackErr
+      );
     }
   }
 }
