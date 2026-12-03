@@ -29,13 +29,14 @@ const options: swaggerJSDoc.Options = {
       { name: "Auth & Portal Donante", description: "Autenticación de donantes, consulta rápida, perfil y autogestión de apadrinamientos" },
       { name: "Donations", description: "Registro y gestión de donaciones monetarias, en especie y recurrentes (Wompi)" },
       { name: "Donors", description: "Directorio e historial de donantes (personas naturales y jurídicas)" },
-      { name: "Sponsorships", description: "Suscripciones recurrentes mensuales del programa Plan Padrino" },
+      { name: "Sponsorships", description: "Suscripciones recurrentes (mensuales o anuales) del programa Plan Padrino" },
       { name: "Initiatives", description: "Campañas e iniciativas de recaudación de fondos" },
       { name: "Impact Reports", description: "Informes periódicos de rendición de cuentas e impacto" },
       { name: "Evidences", description: "Hitos cualitativos y registro fotográfico en Supabase Storage" },
-      { name: "Certificates", description: "Comprobantes de pago y certificados tributarios (Art. 125-1 E.T.)" },
+      { name: "Certificates", description: "Comprobantes de pago, firmantes institucionales y certificados tributarios (Art. 125-1 E.T.)" },
       { name: "Messages", description: "Bitácora de notificaciones y comunicaciones a donantes (Email, SMS, WhatsApp)" },
       { name: "Webhooks", description: "Recepción de eventos transaccionales firmados desde la pasarela Wompi" },
+      { name: "Config", description: "Configuración general del sistema (WhatsApp y datos de contacto institucional)" },
     ],
     components: {
       securitySchemes: {
@@ -43,7 +44,38 @@ const options: swaggerJSDoc.Options = {
           type: "http",
           scheme: "bearer",
           bearerFormat: "JWT",
-          description: "Token JWT emitido al iniciar sesión o registrarse en `/api/auth/login` o `/api/auth/register-donor`.",
+          description:
+            "Token JWT emitido por el servicio de seguridad (ej. `/api/auth/login`, `/api/auth/register-donor` o `/api/auth/quick-register`). Los endpoints administrativos validan RBAC (`ADMINISTRADOR`, `REVISOR_FISCAL`).",
+        },
+        cronSecret: {
+          type: "apiKey",
+          in: "header",
+          name: "x-cron-secret",
+          description:
+            "Secreto compartido (`CRON_SECRET`) para ejecución automatizada de cobros recurrentes del Plan Padrino (ej. Supabase `pg_cron`). Alternativa a `bearerAuth` con rol `ADMINISTRADOR`.",
+        },
+      },
+      parameters: {
+        PageParam: {
+          name: "page",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1, default: 1 },
+          description: "Número de página (paginación opt-in; si se envía `page` o `limit`/`pageSize`, retorna `meta.pagination`).",
+        },
+        LimitParam: {
+          name: "limit",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+          description: "Cantidad de registros por página (máx. 100).",
+        },
+        PageSizeParam: {
+          name: "pageSize",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+          description: "Alias opcional de `limit` para definir el tamaño de página.",
         },
       },
       schemas: {
@@ -87,6 +119,11 @@ const options: swaggerJSDoc.Options = {
           enum: ["ACTIVA", "PAUSADA", "CANCELADA"],
           example: "ACTIVA",
         },
+        FrecuenciaSuscripcion: {
+          type: "string",
+          enum: ["MENSUAL", "ANUAL"],
+          example: "MENSUAL",
+        },
         EstadoIniciativa: {
           type: "string",
           enum: ["BORRADOR", "ACTIVA", "FINALIZADA", "CANCELADA"],
@@ -94,7 +131,7 @@ const options: swaggerJSDoc.Options = {
         },
         TipoCertificado: {
           type: "string",
-          enum: ["COMPROBANTE_PAGO", "CERTIFICADO_TRIBUTARIO"],
+          enum: ["COMPROBANTE_PAGO", "COMPROBANTE_INMEDIATO", "CERTIFICADO_TRIBUTARIO"],
           example: "CERTIFICADO_TRIBUTARIO",
         },
         CanalComunicacion: {
@@ -106,6 +143,17 @@ const options: swaggerJSDoc.Options = {
           type: "string",
           enum: ["PENDIENTE", "ENVIADO", "FALLIDO"],
           example: "ENVIADO",
+        },
+        PaginationMeta: {
+          type: "object",
+          properties: {
+            page: { type: "integer", example: 1 },
+            limit: { type: "integer", example: 20 },
+            total: { type: "integer", example: 45 },
+            totalPages: { type: "integer", example: 3 },
+            hasNext: { type: "boolean", example: true },
+            hasPrev: { type: "boolean", example: false },
+          },
         },
         ValidationErrorDetail: {
           type: "object",
@@ -180,6 +228,27 @@ const options: swaggerJSDoc.Options = {
             ciudad: { type: "string", nullable: true, example: "Manizales" },
           },
         },
+        QuickRegisterDonorInput: {
+          type: "object",
+          required: ["nombre", "email", "password", "numero_documento"],
+          description:
+            "Registro rápido de cuenta usando los datos ya ingresados en una donación más una contraseña nueva. Si se omite `tipo_documento`, asume `CC`.",
+          properties: {
+            nombre: { type: "string", minLength: 2, maxLength: 150, example: "María Fernanda Gómez" },
+            email: { type: "string", format: "email", example: "maria@correo.com" },
+            password: {
+              type: "string",
+              format: "password",
+              description: "Mínimo 8 caracteres, incluyendo mayúscula, minúscula, número y carácter especial.",
+              example: "Donante2026!",
+            },
+            tipo_documento: { $ref: "#/components/schemas/TipoDocumento" },
+            numero_documento: { type: "string", example: "1053849201" },
+            tipo_persona: { $ref: "#/components/schemas/TipoPersona" },
+            celular: { type: "string", nullable: true, example: "3001234567" },
+            ciudad: { type: "string", nullable: true, example: "Manizales" },
+          },
+        },
         LoginInput: {
           type: "object",
           required: ["email", "password"],
@@ -203,6 +272,9 @@ const options: swaggerJSDoc.Options = {
             monto: { type: "number", example: 60000 },
             cuota_mensual: { type: "number", example: 60000 },
             dia_cobro: { type: "integer", minimum: 1, maximum: 31, example: 15 },
+            frecuencia: { $ref: "#/components/schemas/FrecuenciaSuscripcion" },
+            pago_automatico: { type: "boolean", example: true },
+            token_metodo_pago: { type: "string", nullable: true, example: "123456" },
           },
         },
         AuthUserPayload: {
@@ -212,6 +284,11 @@ const options: swaggerJSDoc.Options = {
             nombre: { type: "string", example: "María Fernanda Gómez" },
             email: { type: "string", format: "email", example: "maria@correo.com" },
             rol: { type: "string", example: "DONANTE" },
+            roles: {
+              type: "array",
+              items: { type: "string" },
+              example: ["DONANTE"],
+            },
           },
         },
         AuthSuccessPayload: {
@@ -335,6 +412,11 @@ const options: swaggerJSDoc.Options = {
               description: "Día del mes de cobro (1-31) para RECURRENTE_PADRINO.",
               example: 5,
             },
+            frecuencia: {
+              $ref: "#/components/schemas/FrecuenciaSuscripcion",
+              nullable: true,
+              description: "Frecuencia de recurrencia para RECURRENTE_PADRINO (MENSUAL o ANUAL).",
+            },
             token_metodo_pago: {
               type: "string",
               nullable: true,
@@ -378,6 +460,15 @@ const options: swaggerJSDoc.Options = {
               type: "string",
               enum: ["MONETARIA", "RECURRENTE_PADRINO"],
               default: "MONETARIA",
+            },
+            frecuencia: {
+              $ref: "#/components/schemas/FrecuenciaSuscripcion",
+              description: "Aplicable cuando `tipo` es `RECURRENTE_PADRINO`.",
+            },
+            pago_automatico: {
+              type: "boolean",
+              default: false,
+              description: "Indica si el padrino autoriza cobro automático recurrente.",
             },
             requiere_certificado: { type: "boolean", default: true },
             redirectUrl: {
@@ -435,6 +526,8 @@ const options: swaggerJSDoc.Options = {
             donor: { $ref: "#/components/schemas/DonorInput" },
             cuota_mensual: { type: "number", example: 50000 },
             dia_cobro: { type: "integer", minimum: 1, maximum: 31, example: 5 },
+            frecuencia: { $ref: "#/components/schemas/FrecuenciaSuscripcion" },
+            pago_automatico: { type: "boolean", default: false, example: false },
             token_metodo_pago: { type: "string", nullable: true, example: "tok_test_12345" },
             habeas_data: { type: "boolean", example: true },
           },
@@ -445,6 +538,65 @@ const options: swaggerJSDoc.Options = {
             cuota_mensual: { type: "number", example: 75000 },
             dia_cobro: { type: "integer", minimum: 1, maximum: 31, example: 10 },
             estado: { $ref: "#/components/schemas/EstadoSuscripcion" },
+            frecuencia: { $ref: "#/components/schemas/FrecuenciaSuscripcion" },
+            pago_automatico: { type: "boolean", example: true },
+            token_metodo_pago: { type: "string", nullable: true, example: "123456" },
+          },
+        },
+        TokenizeSponsorshipInput: {
+          type: "object",
+          description:
+            "Asocia un `payment_source_id` existente de Wompi o tokeniza una tarjeta (`CARD`) / cuenta `NEQUI` para habilitar cobros automáticos recurrentes.",
+          properties: {
+            type: { type: "string", enum: ["CARD", "NEQUI"], default: "CARD" },
+            token: { type: "string", description: "Token previo generado desde el cliente con Wompi." },
+            payment_source_id: {
+              oneOf: [{ type: "integer" }, { type: "string" }],
+              description: "ID de fuente de pago ya creada en Wompi.",
+            },
+            customer_email: { type: "string", format: "email", example: "maria@correo.com" },
+            phone_number: { type: "string", description: "Número de celular (para `NEQUI`).", example: "3001234567" },
+            acceptance_token: { type: "string", description: "Token de aceptación de términos de Wompi." },
+            accept_personal_data: { type: "string", description: "Token de autorización de datos personales de Wompi." },
+            card: {
+              type: "object",
+              description: "Datos de tarjeta si se tokeniza directamente desde el backend (solo `type: CARD`).",
+              properties: {
+                number: { type: "string", example: "4242424242424242" },
+                cvc: { type: "string", example: "123" },
+                exp_month: { type: "string", example: "12" },
+                exp_year: { type: "string", example: "28" },
+                card_holder: { type: "string", example: "MARIA FERNANDA GOMEZ" },
+              },
+            },
+          },
+        },
+        ChargeSponsorshipInput: {
+          type: "object",
+          properties: {
+            force: {
+              type: "boolean",
+              default: false,
+              description: "Si es `true`, omite la validación de ciclo ya cobrado para pruebas o reintentos manuales.",
+            },
+            installments: { type: "integer", minimum: 1, default: 1, example: 1 },
+          },
+        },
+        ProcessDueSponsorshipsInput: {
+          type: "object",
+          properties: {
+            force: {
+              type: "boolean",
+              default: false,
+              description: "Procesa suscripciones activas incluso si no corresponde el día de cobro.",
+            },
+            forceAll: { type: "boolean", default: false, description: "Alias de `force`." },
+            referenceDate: {
+              type: "string",
+              format: "date-time",
+              description: "Fecha de referencia ISO opcional para evaluar suscripciones vencidas.",
+              example: "2026-12-05T08:00:00.000Z",
+            },
           },
         },
         Sponsorship: {
@@ -455,6 +607,8 @@ const options: swaggerJSDoc.Options = {
             usuario_id: { type: "string", format: "uuid", nullable: true },
             cuota_mensual: { type: "number", example: 50000 },
             dia_cobro: { type: "integer", example: 5 },
+            frecuencia: { $ref: "#/components/schemas/FrecuenciaSuscripcion" },
+            pago_automatico: { type: "boolean", example: false },
             estado: { $ref: "#/components/schemas/EstadoSuscripcion" },
             token_metodo_pago: { type: "string", nullable: true },
             fecha_inicio: { type: "string", format: "date-time" },
@@ -480,6 +634,7 @@ const options: swaggerJSDoc.Options = {
             meta_monto: { type: "number", example: 15000000 },
             fecha_inicio: { type: "string", format: "date-time", example: "2026-01-15T00:00:00.000Z" },
             fecha_fin: { type: "string", format: "date-time", nullable: true, example: "2026-12-31T23:59:59.000Z" },
+            estado: { $ref: "#/components/schemas/EstadoIniciativa" },
           },
         },
         UpdateInitiativeInput: {
@@ -507,6 +662,21 @@ const options: swaggerJSDoc.Options = {
             estado: { $ref: "#/components/schemas/EstadoIniciativa" },
             donaciones_count: { type: "integer", example: 42 },
             reportes_count: { type: "integer", example: 3 },
+          },
+        },
+        InitiativeProgressSummary: {
+          type: "object",
+          description: "Resumen agregado de las iniciativas activas (meta anual y avance global).",
+          properties: {
+            meta_total: { type: "number", example: 50000000 },
+            total_recaudado: { type: "number", example: 28500000 },
+            porcentaje_avance: { type: "number", example: 57 },
+            porcentaje_clamped: { type: "number", example: 57 },
+            iniciativas_activas: { type: "integer", example: 3 },
+            iniciativas: {
+              type: "array",
+              items: { $ref: "#/components/schemas/InitiativeSummary" },
+            },
           },
         },
 
@@ -560,22 +730,37 @@ const options: swaggerJSDoc.Options = {
         },
         CreateEvidenceInput: {
           type: "object",
-          required: ["reporte_impacto_id", "descripcion"],
+          required: ["descripcion"],
           properties: {
-            reporte_impacto_id: { type: "string", format: "uuid" },
+            reporte_impacto_id: {
+              type: "string",
+              format: "uuid",
+              nullable: true,
+              description: "UUID opcional del informe de impacto al que pertenece la evidencia.",
+            },
             descripcion: { type: "string", minLength: 3, example: "Taller lúdico y entrega de refrigerios a 80 niños." },
             fecha_registro: { type: "string", format: "date-time" },
             photos: {
               type: "array",
               items: { $ref: "#/components/schemas/EvidencePhotoInput" },
             },
+            url_foto: { type: "string", format: "uri", description: "Atajo opcional para adjuntar una foto única por URL." },
+            file_base64: { type: "string", description: "Atajo opcional para subir una foto única en Base64/Data URI." },
+            file_name: { type: "string", nullable: true },
+            content_type: { type: "string", nullable: true },
+            caption: { type: "string", nullable: true },
           },
         },
         UpdateEvidenceInput: {
           type: "object",
           properties: {
+            reporte_impacto_id: { type: "string", format: "uuid", nullable: true },
             descripcion: { type: "string", minLength: 3 },
             fecha_registro: { type: "string", format: "date-time" },
+            photos: {
+              type: "array",
+              items: { $ref: "#/components/schemas/EvidencePhotoInput" },
+            },
           },
         },
         Evidence: {
@@ -615,8 +800,27 @@ const options: swaggerJSDoc.Options = {
             url_archivo: { type: "string", nullable: true },
             firmado_por_contador: { type: "boolean", default: false },
             nombre_contador: { type: "string", nullable: true, example: "Carlos Andrés Restrepo" },
+            cedula_contador: { type: "string", nullable: true, example: "1053800123" },
             tarjeta_profesional_contador: { type: "string", nullable: true, example: "TP-194820-T" },
+            firma_contador_imagen: {
+              type: "string",
+              nullable: true,
+              description: "URL o Data URI (Base64) de la imagen de firma del contador/revisor fiscal.",
+            },
             fecha_emision: { type: "string", format: "date-time" },
+            fecha_firma: { type: "string", format: "date-time", nullable: true },
+          },
+        },
+        UpdateCertificateInput: {
+          type: "object",
+          properties: {
+            tipo_certificado: { $ref: "#/components/schemas/TipoCertificado" },
+            url_archivo: { type: "string", nullable: true },
+            firmado_por_contador: { type: "boolean" },
+            nombre_contador: { type: "string", nullable: true },
+            cedula_contador: { type: "string", nullable: true },
+            tarjeta_profesional_contador: { type: "string", nullable: true },
+            firma_contador_imagen: { type: "string", nullable: true },
             fecha_firma: { type: "string", format: "date-time", nullable: true },
           },
         },
@@ -625,9 +829,31 @@ const options: swaggerJSDoc.Options = {
           required: ["nombre_contador", "tarjeta_profesional_contador"],
           properties: {
             nombre_contador: { type: "string", minLength: 3, example: "Carlos Andrés Restrepo" },
+            cedula_contador: { type: "string", nullable: true, example: "1053800123" },
             tarjeta_profesional_contador: { type: "string", minLength: 2, example: "TP-194820-T" },
+            firma_contador_imagen: {
+              type: "string",
+              nullable: true,
+              description: "URL o Data URI de la firma digital del Revisor Fiscal.",
+            },
             url_archivo: { type: "string", nullable: true },
             fecha_firma: { type: "string", format: "date-time" },
+          },
+        },
+        SignersConfigInput: {
+          type: "object",
+          description:
+            "Configuración persistente de los firmantes institucionales (Revisor Fiscal y Representante Legal) y sus imágenes de firma digital.",
+          properties: {
+            nombre_revisor_fiscal: { type: "string", example: "Luz Elena Giraldo Ríos" },
+            cargo_revisor_fiscal: { type: "string", example: "Revisor fiscal" },
+            cedula_revisor_fiscal: { type: "string", nullable: true, example: "30284910" },
+            tarjeta_profesional_revisor_fiscal: { type: "string", example: "T.P. 142.890-T" },
+            firma_revisor_fiscal_imagen: { type: "string", nullable: true, description: "URL o Data URI Base64 de la firma." },
+            nombre_representante_legal: { type: "string", example: "Patricia Eugenia Gómez Salazar" },
+            cargo_representante_legal: { type: "string", example: "Representante legal" },
+            cedula_representante_legal: { type: "string", nullable: true, example: "30312456" },
+            firma_representante_legal_imagen: { type: "string", nullable: true, description: "URL o Data URI Base64 de la firma." },
           },
         },
         Certificate: {
@@ -641,7 +867,9 @@ const options: swaggerJSDoc.Options = {
             url_archivo: { type: "string", nullable: true },
             firmado_por_contador: { type: "boolean", example: true },
             nombre_contador: { type: "string", nullable: true },
+            cedula_contador: { type: "string", nullable: true },
             tarjeta_profesional_contador: { type: "string", nullable: true },
+            firma_contador_imagen: { type: "string", nullable: true },
             fecha_emision: { type: "string", format: "date-time" },
             fecha_firma: { type: "string", format: "date-time", nullable: true },
           },
@@ -735,6 +963,28 @@ const options: swaggerJSDoc.Options = {
             },
           },
         },
+
+        // ==========================================
+        // SYSTEM CONFIG SCHEMAS
+        // ==========================================
+        SystemConfig: {
+          type: "object",
+          properties: {
+            whatsapp_number: { type: "string", example: "573001234567" },
+            telefono_contacto: { type: "string", nullable: true, example: "+57 300 123 4567" },
+            correo_contacto: { type: "string", format: "email", nullable: true, example: "contacto@asisco.org" },
+            direccion_contacto: { type: "string", nullable: true, example: "Manizales, Caldas, Colombia" },
+          },
+        },
+        UpdateSystemConfigInput: {
+          type: "object",
+          properties: {
+            whatsapp_number: { type: "string", description: "Número de WhatsApp institucional (también acepta alias `whatsapp`).", example: "573001234567" },
+            telefono_contacto: { type: "string", example: "+57 300 123 4567" },
+            correo_contacto: { type: "string", format: "email", example: "contacto@asisco.org" },
+            direccion_contacto: { type: "string", example: "Manizales, Caldas, Colombia" },
+          },
+        },
       },
       responses: {
         BadRequest: {
@@ -747,6 +997,14 @@ const options: swaggerJSDoc.Options = {
         },
         Unauthorized: {
           description: "No autorizado - Token JWT faltante, inválido o firma criptográfica inválida",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ApiErrorResponse" },
+            },
+          },
+        },
+        Forbidden: {
+          description: "Acceso denegado - El usuario autenticado no tiene el rol requerido (ej. ADMINISTRADOR o REVISOR_FISCAL)",
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/ApiErrorResponse" },
@@ -922,6 +1180,72 @@ const options: swaggerJSDoc.Options = {
           },
         },
       },
+      "/api/auth/quick-register": {
+        post: {
+          tags: ["Auth & Portal Donante"],
+          summary: "Registro rápido de cuenta de donante post-donación",
+          description:
+            "Crea rápidamente la cuenta del donante usando los datos de su donación y una contraseña nueva, vinculando automáticamente su historial.",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/QuickRegisterDonorInput" },
+              },
+            },
+          },
+          responses: {
+            "201": {
+              description: "Cuenta de donante creada y autenticada exitosamente",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      success: { type: "boolean", example: true },
+                      data: { $ref: "#/components/schemas/AuthSuccessPayload" },
+                    },
+                  },
+                },
+              },
+            },
+            "400": { $ref: "#/components/responses/BadRequest" },
+            "409": { $ref: "#/components/responses/Conflict" },
+          },
+        },
+      },
+      "/api/auth/ingreso-rapido": {
+        post: {
+          tags: ["Auth & Portal Donante"],
+          summary: "Alias en español para registro rápido (`/api/auth/quick-register`)",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/QuickRegisterDonorInput" },
+              },
+            },
+          },
+          responses: {
+            "201": {
+              description: "Cuenta de donante creada y autenticada exitosamente",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      success: { type: "boolean", example: true },
+                      data: { $ref: "#/components/schemas/AuthSuccessPayload" },
+                    },
+                  },
+                },
+              },
+            },
+            "400": { $ref: "#/components/responses/BadRequest" },
+            "409": { $ref: "#/components/responses/Conflict" },
+          },
+        },
+      },
       "/api/auth/login": {
         post: {
           tags: ["Auth & Portal Donante"],
@@ -1073,6 +1397,52 @@ const options: swaggerJSDoc.Options = {
           },
         },
       },
+      "/api/auth/me/sponsorships/{id}/tokenize": {
+        post: {
+          tags: ["Auth & Portal Donante"],
+          summary: "Tokeniza o vincula un medio de pago Wompi a la suscripción del donante autenticado",
+          description:
+            "Permite al padrino autenticado dueño de la suscripción asociar una tarjeta o cuenta Nequi en Wompi para habilitar cobros automáticos.",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            {
+              name: "id",
+              in: "path",
+              required: true,
+              description: "UUID de la suscripción (Sponsorship)",
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/TokenizeSponsorshipInput" },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description: "Medio de pago tokenizado y vinculado exitosamente",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      success: { type: "boolean", example: true },
+                      data: { $ref: "#/components/schemas/Sponsorship" },
+                    },
+                  },
+                },
+              },
+            },
+            "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+            "404": { $ref: "#/components/responses/NotFound" },
+          },
+        },
+      },
 
       // ==========================================
       // 3. DONATIONS (/api/donations)
@@ -1080,18 +1450,28 @@ const options: swaggerJSDoc.Options = {
       "/api/donations": {
         get: {
           tags: ["Donations"],
-          summary: "Lista todas las donaciones con filtros opcionales",
+          summary: "Lista todas las donaciones con filtros opcionales y paginación (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "donante_id", in: "query", schema: { type: "string", format: "uuid" }, description: "Filtrar por UUID del donante" },
             { name: "iniciativa_id", in: "query", schema: { type: "string", format: "uuid" }, description: "Filtrar por UUID de la iniciativa" },
             { name: "suscripcion_id", in: "query", schema: { type: "string", format: "uuid" }, description: "Filtrar por UUID de suscripción Plan Padrino" },
-            { name: "tipo", in: "query", schema: { $ref: "#/components/schemas/TipoDonacion" }, description: "Filtrar por tipo de donación" },
+            {
+              name: "tipo",
+              in: "query",
+              schema: { type: "string" },
+              description: "Filtrar por tipo de donación (`MONETARIA`, `EN_ESPECIE`, `RECURRENTE_PADRINO`; admite lista separada por comas).",
+            },
             { name: "estado_transaccion", in: "query", schema: { $ref: "#/components/schemas/EstadoTransaccion" }, description: "Filtrar por estado de la transacción" },
             { name: "estado_entrega", in: "query", schema: { $ref: "#/components/schemas/EstadoEntrega" }, description: "Filtrar por estado logístico de entrega (en especie)" },
+            { name: "search", in: "query", schema: { type: "string" }, description: "Búsqueda libre por referencia, donante o descripción" },
+            { $ref: "#/components/parameters/PageParam" },
+            { $ref: "#/components/parameters/LimitParam" },
+            { $ref: "#/components/parameters/PageSizeParam" },
           ],
           responses: {
             "200": {
-              description: "Lista de donaciones",
+              description: "Lista de donaciones (con `meta.pagination` si se envían parámetros de paginación)",
               content: {
                 "application/json": {
                   schema: {
@@ -1102,11 +1482,20 @@ const options: swaggerJSDoc.Options = {
                         type: "array",
                         items: { $ref: "#/components/schemas/Donation" },
                       },
+                      meta: {
+                        type: "object",
+                        properties: {
+                          timestamp: { type: "string", format: "date-time" },
+                          pagination: { $ref: "#/components/schemas/PaginationMeta" },
+                        },
+                      },
                     },
                   },
                 },
               },
             },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
         post: {
@@ -1299,9 +1688,10 @@ const options: swaggerJSDoc.Options = {
       "/api/donations/ref/{reference}/simulate-wompi": {
         post: {
           tags: ["Donations"],
-          summary: "Simula el cambio de estado en Wompi (Sandbox / Pruebas)",
+          summary: "Simula el cambio de estado en Wompi (Sandbox / Pruebas - Solo ADMINISTRADOR)",
           description:
             "Permite cambiar el estado de una donación entre `PENDING`, `APPROVED` y `DECLINED` en entorno de pruebas para verificar la emisión automática de certificados y actualización de metas.",
+          security: [{ bearerAuth: [] }],
           parameters: [
             {
               name: "reference",
@@ -1335,14 +1725,49 @@ const options: swaggerJSDoc.Options = {
             "200": {
               description: "Transición simulada aplicada exitosamente",
             },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
+          },
+        },
+      },
+      "/api/donations/public-impact": {
+        get: {
+          tags: ["Donations"],
+          summary: "Obtiene cifras públicas agregadas de impacto para el portal web",
+          description:
+            "Endpoint público que retorna métricas no sensibles (total recaudado, donantes, entregas, iniciativas) para mostrar en la landing page.",
+          responses: {
+            "200": { description: "Métricas públicas de impacto obtenidas exitosamente" },
+          },
+        },
+      },
+      "/api/donations/stats": {
+        get: {
+          tags: ["Donations"],
+          summary: "Obtiene estadísticas financieras y de distribución de donaciones (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: "donante_id", in: "query", schema: { type: "string", format: "uuid" } },
+            { name: "iniciativa_id", in: "query", schema: { type: "string", format: "uuid" } },
+            { name: "suscripcion_id", in: "query", schema: { type: "string", format: "uuid" } },
+            { name: "tipo", in: "query", schema: { type: "string" } },
+            { name: "estado_transaccion", in: "query", schema: { $ref: "#/components/schemas/EstadoTransaccion" } },
+            { name: "estado_entrega", in: "query", schema: { $ref: "#/components/schemas/EstadoEntrega" } },
+            { name: "search", in: "query", schema: { type: "string" } },
+          ],
+          responses: {
+            "200": { description: "Estadísticas agregadas de donaciones" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
       },
       "/api/donations/{id}": {
         get: {
           tags: ["Donations"],
-          summary: "Obtiene el detalle de una donación por su UUID",
+          summary: "Obtiene el detalle de una donación por su UUID (Usuario autenticado)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1361,12 +1786,14 @@ const options: swaggerJSDoc.Options = {
                 },
               },
             },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         put: {
           tags: ["Donations"],
-          summary: "Actualiza una donación por su UUID",
+          summary: "Actualiza una donación por su UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1381,12 +1808,15 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Donación actualizada exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         patch: {
           tags: ["Donations"],
-          summary: "Actualiza parcialmente una donación por su UUID",
+          summary: "Actualiza parcialmente una donación por su UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1401,17 +1831,22 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Donación actualizada exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         delete: {
           tags: ["Donations"],
-          summary: "Elimina un registro de donación por su UUID",
+          summary: "Elimina un registro de donación por su UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Donación eliminada exitosamente" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -1419,7 +1854,8 @@ const options: swaggerJSDoc.Options = {
       "/api/donations/{id}/delivery-status": {
         patch: {
           tags: ["Donations"],
-          summary: "Actualiza el estado logístico de entrega de una donación en especie",
+          summary: "Actualiza el estado logístico de entrega de una donación en especie (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1440,6 +1876,8 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Estado de entrega actualizado exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -1451,16 +1889,22 @@ const options: swaggerJSDoc.Options = {
       "/api/donors": {
         get: {
           tags: ["Donors"],
-          summary: "Lista todos los donantes con su historial y métricas de aportes",
+          summary: "Lista todos los donantes con su historial y métricas de aportes (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "search", in: "query", schema: { type: "string" }, description: "Búsqueda por nombre, documento o correo" },
             { name: "tipo_persona", in: "query", schema: { $ref: "#/components/schemas/TipoPersona" } },
             { name: "tipo_documento", in: "query", schema: { $ref: "#/components/schemas/TipoDocumento" } },
+            { $ref: "#/components/parameters/PageParam" },
+            { $ref: "#/components/parameters/LimitParam" },
+            { $ref: "#/components/parameters/PageSizeParam" },
           ],
           responses: {
             "200": {
               description: "Lista de donantes registrada en el sistema",
             },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
         post: {
@@ -1480,21 +1924,41 @@ const options: swaggerJSDoc.Options = {
           },
         },
       },
+      "/api/donors/stats": {
+        get: {
+          tags: ["Donors"],
+          summary: "Obtiene estadísticas demográficas y de apadrinamiento de donantes (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: "search", in: "query", schema: { type: "string" } },
+            { name: "tipo_persona", in: "query", schema: { $ref: "#/components/schemas/TipoPersona" } },
+            { name: "tipo_documento", in: "query", schema: { $ref: "#/components/schemas/TipoDocumento" } },
+          ],
+          responses: {
+            "200": { description: "Estadísticas agregadas de donantes" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+          },
+        },
+      },
       "/api/donors/{id}": {
         get: {
           tags: ["Donors"],
-          summary: "Obtiene un donante por UUID con su trazabilidad histórica completa",
+          summary: "Obtiene un donante por UUID con su trazabilidad histórica completa (Usuario autenticado)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Detalle del donante" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         put: {
           tags: ["Donors"],
-          summary: "Actualiza el perfil de un donante por UUID",
+          summary: "Actualiza el perfil de un donante por UUID (Usuario autenticado)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1509,12 +1973,14 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Donante actualizado exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         patch: {
           tags: ["Donors"],
-          summary: "Actualiza parcialmente el perfil de un donante por UUID",
+          summary: "Actualiza parcialmente el perfil de un donante por UUID (Usuario autenticado)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1529,17 +1995,21 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Donante actualizado exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         delete: {
           tags: ["Donors"],
-          summary: "Elimina el perfil de un donante por UUID",
+          summary: "Elimina el perfil de un donante por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Donante eliminado exitosamente" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -1551,18 +2021,24 @@ const options: swaggerJSDoc.Options = {
       "/api/sponsorships": {
         get: {
           tags: ["Sponsorships"],
-          summary: "Lista las suscripciones del Plan Padrino",
+          summary: "Lista las suscripciones del Plan Padrino (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "estado", in: "query", schema: { $ref: "#/components/schemas/EstadoSuscripcion" } },
             { name: "donante_id", in: "query", schema: { type: "string", format: "uuid" } },
+            { $ref: "#/components/parameters/PageParam" },
+            { $ref: "#/components/parameters/LimitParam" },
+            { $ref: "#/components/parameters/PageSizeParam" },
           ],
           responses: {
             "200": { description: "Lista de suscripciones Plan Padrino" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
         post: {
           tags: ["Sponsorships"],
-          summary: "Registra una nueva suscripción mensual del Plan Padrino",
+          summary: "Registra una nueva suscripción recurrente del Plan Padrino (Mensual o Anual)",
           requestBody: {
             required: true,
             content: {
@@ -1577,21 +2053,66 @@ const options: swaggerJSDoc.Options = {
           },
         },
       },
+      "/api/sponsorships/process-due": {
+        post: {
+          tags: ["Sponsorships"],
+          summary: "Procesa en lote las suscripciones del Plan Padrino con cobro vencido hoy (ADMIN o Cron)",
+          description:
+            "Evalúa todas las suscripciones activas (`MENSUAL` o `ANUAL`) cuyo `dia_cobro` corresponde a la fecha de referencia y ejecuta cobros automáticos o envía recordatorios de pago. Acepta `bearerAuth` (ADMINISTRADOR) o header `x-cron-secret`.",
+          security: [{ bearerAuth: [] }, { cronSecret: [] }],
+          parameters: [
+            { name: "force", in: "query", schema: { type: "boolean" }, description: "Forzar ejecución incluso si no corresponde el día de cobro" },
+            { name: "forceAll", in: "query", schema: { type: "boolean" }, description: "Alias de `force`" },
+          ],
+          requestBody: {
+            required: false,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ProcessDueSponsorshipsInput" },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Resumen del lote de cobros/recordatorios procesados" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+          },
+        },
+      },
+      "/api/sponsorships/stats": {
+        get: {
+          tags: ["Sponsorships"],
+          summary: "Obtiene estadísticas agregadas del Plan Padrino (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: "estado", in: "query", schema: { $ref: "#/components/schemas/EstadoSuscripcion" } },
+            { name: "donante_id", in: "query", schema: { type: "string", format: "uuid" } },
+          ],
+          responses: {
+            "200": { description: "Estadísticas de suscripciones activas y recaudación recurrente" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+          },
+        },
+      },
       "/api/sponsorships/{id}": {
         get: {
           tags: ["Sponsorships"],
-          summary: "Obtiene el detalle de una suscripción del Plan Padrino por UUID",
+          summary: "Obtiene el detalle de una suscripción del Plan Padrino por UUID (Usuario autenticado)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Detalle de la suscripción" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         put: {
           tags: ["Sponsorships"],
-          summary: "Actualiza una suscripción del Plan Padrino por UUID",
+          summary: "Actualiza una suscripción del Plan Padrino por UUID (Usuario autenticado)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1606,12 +2127,14 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Suscripción actualizada exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         patch: {
           tags: ["Sponsorships"],
-          summary: "Actualiza parcialmente una suscripción del Plan Padrino por UUID",
+          summary: "Actualiza parcialmente una suscripción del Plan Padrino por UUID (Usuario autenticado)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1626,17 +2149,73 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Suscripción actualizada exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         delete: {
           tags: ["Sponsorships"],
-          summary: "Cancela una suscripción activa del Plan Padrino y registra fecha de fin",
+          summary: "Cancela una suscripción activa del Plan Padrino y registra fecha de fin (Usuario autenticado)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Suscripción cancelada exitosamente" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "404": { $ref: "#/components/responses/NotFound" },
+          },
+        },
+      },
+      "/api/sponsorships/{id}/tokenize": {
+        post: {
+          tags: ["Sponsorships"],
+          summary: "Tokeniza o vincula un medio de pago Wompi (Tarjeta o Nequi) a una suscripción",
+          description:
+            "Requiere usuario autenticado titular de la suscripción o rol `ADMINISTRADOR`.",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/TokenizeSponsorshipInput" },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Medio de pago tokenizado y vinculado a la suscripción" },
+            "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+            "404": { $ref: "#/components/responses/NotFound" },
+          },
+        },
+      },
+      "/api/sponsorships/{id}/charge": {
+        post: {
+          tags: ["Sponsorships"],
+          summary: "Ejecuta un cobro recurrente individual sobre una suscripción tokenizada (ADMIN o Cron)",
+          security: [{ bearerAuth: [] }, { cronSecret: [] }],
+          parameters: [
+            { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+            { name: "force", in: "query", schema: { type: "boolean" }, description: "Omitir validación de ciclo ya cobrado" },
+          ],
+          requestBody: {
+            required: false,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ChargeSponsorshipInput" },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Cobro recurrente ejecutado" },
+            "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -1645,6 +2224,7 @@ const options: swaggerJSDoc.Options = {
         patch: {
           tags: ["Sponsorships"],
           summary: "Cambia el estado de una suscripción (ACTIVA, PAUSADA, CANCELADA)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1665,6 +2245,7 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Estado de suscripción actualizado" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -1673,11 +2254,13 @@ const options: swaggerJSDoc.Options = {
         post: {
           tags: ["Sponsorships"],
           summary: "Endpoint alternativo para cancelar una suscripción activa",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Suscripción cancelada exitosamente" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -1692,6 +2275,9 @@ const options: swaggerJSDoc.Options = {
           summary: "Lista todas las campañas e iniciativas con porcentaje de avance",
           parameters: [
             { name: "estado", in: "query", schema: { $ref: "#/components/schemas/EstadoIniciativa" } },
+            { $ref: "#/components/parameters/PageParam" },
+            { $ref: "#/components/parameters/LimitParam" },
+            { $ref: "#/components/parameters/PageSizeParam" },
           ],
           responses: {
             "200": {
@@ -1715,7 +2301,8 @@ const options: swaggerJSDoc.Options = {
         },
         post: {
           tags: ["Initiatives"],
-          summary: "Crea una nueva campaña o iniciativa de recaudación",
+          summary: "Crea una nueva campaña o iniciativa de recaudación (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
             content: {
@@ -1727,6 +2314,39 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "201": { description: "Iniciativa creada exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+          },
+        },
+      },
+      "/api/initiatives/summary": {
+        get: {
+          tags: ["Initiatives"],
+          summary: "Obtiene el resumen agregado (meta total, recaudado y avance) de las iniciativas activas",
+          responses: {
+            "200": {
+              description: "Resumen agregado de iniciativas activas",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      success: { type: "boolean", example: true },
+                      data: { $ref: "#/components/schemas/InitiativeProgressSummary" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      "/api/initiatives/stats": {
+        get: {
+          tags: ["Initiatives"],
+          summary: "Obtiene estadísticas agregadas de todas las iniciativas de recaudación",
+          responses: {
+            "200": { description: "Estadísticas agregadas de iniciativas" },
           },
         },
       },
@@ -1744,7 +2364,8 @@ const options: swaggerJSDoc.Options = {
         },
         put: {
           tags: ["Initiatives"],
-          summary: "Actualiza una iniciativa por UUID",
+          summary: "Actualiza una iniciativa por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1759,12 +2380,15 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Iniciativa actualizada exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         patch: {
           tags: ["Initiatives"],
-          summary: "Actualiza parcialmente una iniciativa por UUID",
+          summary: "Actualiza parcialmente una iniciativa por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1779,17 +2403,22 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Iniciativa actualizada exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         delete: {
           tags: ["Initiatives"],
-          summary: "Elimina una iniciativa por UUID",
+          summary: "Elimina una iniciativa por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Iniciativa eliminada exitosamente" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -1811,7 +2440,8 @@ const options: swaggerJSDoc.Options = {
         },
         post: {
           tags: ["Impact Reports"],
-          summary: "Crea un nuevo informe de impacto para una iniciativa",
+          summary: "Crea un nuevo informe de impacto para una iniciativa (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
             content: {
@@ -1823,6 +2453,8 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "201": { description: "Informe de impacto creado exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
       },
@@ -1840,7 +2472,8 @@ const options: swaggerJSDoc.Options = {
         },
         put: {
           tags: ["Impact Reports"],
-          summary: "Actualiza un informe de impacto por UUID",
+          summary: "Actualiza un informe de impacto por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1855,12 +2488,15 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Informe de impacto actualizado" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         patch: {
           tags: ["Impact Reports"],
-          summary: "Actualiza parcialmente un informe de impacto por UUID",
+          summary: "Actualiza parcialmente un informe de impacto por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1875,17 +2511,22 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Informe de impacto actualizado" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         delete: {
           tags: ["Impact Reports"],
-          summary: "Elimina un informe de impacto por UUID",
+          summary: "Elimina un informe de impacto por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Informe de impacto eliminado" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -1897,17 +2538,25 @@ const options: swaggerJSDoc.Options = {
       "/api/evidences": {
         get: {
           tags: ["Evidences"],
-          summary: "Lista las evidencias cualitativas (filtrables por informe de impacto)",
+          summary: "Lista las evidencias cualitativas (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "reporte_impacto_id", in: "query", schema: { type: "string", format: "uuid" } },
+            { name: "search", in: "query", schema: { type: "string" }, description: "Búsqueda en la descripción de la evidencia" },
+            { $ref: "#/components/parameters/PageParam" },
+            { $ref: "#/components/parameters/LimitParam" },
+            { $ref: "#/components/parameters/PageSizeParam" },
           ],
           responses: {
             "200": { description: "Lista de evidencias" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
         post: {
           tags: ["Evidences"],
-          summary: "Crea una evidencia con carga opcional de fotografías (URL o Base64 hasta 10MB)",
+          summary: "Crea una evidencia con carga opcional de fotografías hasta 10MB (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
             content: {
@@ -1919,6 +2568,24 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "201": { description: "Evidencia creada exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+          },
+        },
+      },
+      "/api/evidences/stats": {
+        get: {
+          tags: ["Evidences"],
+          summary: "Obtiene estadísticas agregadas de evidencias y fotografías asociadas (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: "reporte_impacto_id", in: "query", schema: { type: "string", format: "uuid" } },
+            { name: "search", in: "query", schema: { type: "string" } },
+          ],
+          responses: {
+            "200": { description: "Estadísticas agregadas de evidencias" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
       },
@@ -1936,7 +2603,8 @@ const options: swaggerJSDoc.Options = {
         },
         put: {
           tags: ["Evidences"],
-          summary: "Actualiza una evidencia por UUID",
+          summary: "Actualiza una evidencia por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1951,12 +2619,15 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Evidencia actualizada" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         patch: {
           tags: ["Evidences"],
-          summary: "Actualiza parcialmente una evidencia por UUID",
+          summary: "Actualiza parcialmente una evidencia por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -1971,17 +2642,22 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Evidencia actualizada" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         delete: {
           tags: ["Evidences"],
-          summary: "Elimina una evidencia y sus archivos en Supabase Storage",
+          summary: "Elimina una evidencia y sus archivos en Supabase Storage (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Evidencia eliminada" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -2000,7 +2676,8 @@ const options: swaggerJSDoc.Options = {
         },
         post: {
           tags: ["Evidences"],
-          summary: "Agrega o sube una fotografía a una evidencia (Base64 a Supabase Storage o URL)",
+          summary: "Agrega o sube una fotografía a una evidencia (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -2015,6 +2692,8 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "201": { description: "Fotografía vinculada exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -2022,7 +2701,8 @@ const options: swaggerJSDoc.Options = {
       "/api/evidences/{id}/photos/upload": {
         post: {
           tags: ["Evidences"],
-          summary: "Alias explícito para subir una fotografía a Supabase Storage y asociarla a la evidencia",
+          summary: "Alias explícito para subir una fotografía a Supabase Storage (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -2037,6 +2717,8 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "201": { description: "Fotografía subida y vinculada exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -2044,12 +2726,15 @@ const options: swaggerJSDoc.Options = {
       "/api/evidences/photos/{photoId}": {
         delete: {
           tags: ["Evidences"],
-          summary: "Elimina una fotografía de evidencia por su UUID",
+          summary: "Elimina una fotografía de evidencia por su UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "photoId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Fotografía eliminada exitosamente" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -2057,13 +2742,16 @@ const options: swaggerJSDoc.Options = {
       "/api/evidences/{id}/photos/{photoId}": {
         delete: {
           tags: ["Evidences"],
-          summary: "Elimina una fotografía específica perteneciente a una evidencia",
+          summary: "Elimina una fotografía específica perteneciente a una evidencia (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
             { name: "photoId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Fotografía eliminada exitosamente" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -2072,23 +2760,96 @@ const options: swaggerJSDoc.Options = {
       // ==========================================
       // 9. CERTIFICATES (/api/certificates)
       // ==========================================
+      "/api/certificates/signers-config": {
+        get: {
+          tags: ["Certificates"],
+          summary: "Obtiene la configuración institucional de firmantes (Revisor Fiscal y Representante Legal)",
+          responses: {
+            "200": {
+              description: "Configuración de firmantes obtenida exitosamente",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      success: { type: "boolean", example: true },
+                      data: { $ref: "#/components/schemas/SignersConfigInput" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        put: {
+          tags: ["Certificates"],
+          summary: "Guarda o actualiza la configuración de firmantes e imágenes de firma (ADMIN o REVISOR_FISCAL)",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/SignersConfigInput" },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Configuración de firmantes guardada exitosamente" },
+            "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+          },
+        },
+        post: {
+          tags: ["Certificates"],
+          summary: "Endpoint alternativo (POST) para guardar la configuración de firmantes (ADMIN o REVISOR_FISCAL)",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/SignersConfigInput" },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Configuración de firmantes guardada exitosamente" },
+            "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+          },
+        },
+      },
       "/api/certificates": {
         get: {
           tags: ["Certificates"],
-          summary: "Lista los certificados de donación emitidos",
+          summary: "Lista los certificados de donación emitidos (ADMIN o REVISOR_FISCAL)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "donante_id", in: "query", schema: { type: "string", format: "uuid" } },
             { name: "donacion_id", in: "query", schema: { type: "string", format: "uuid" } },
             { name: "tipo_certificado", in: "query", schema: { $ref: "#/components/schemas/TipoCertificado" } },
             { name: "firmado_por_contador", in: "query", schema: { type: "boolean" } },
+            {
+              name: "deduplicar",
+              in: "query",
+              schema: { type: "boolean" },
+              description: "Si es `true`, deduplica certificados priorizando el más reciente/firmado por donación.",
+            },
+            { $ref: "#/components/parameters/PageParam" },
+            { $ref: "#/components/parameters/LimitParam" },
+            { $ref: "#/components/parameters/PageSizeParam" },
           ],
           responses: {
             "200": { description: "Lista de certificados" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
         post: {
           tags: ["Certificates"],
-          summary: "Emite un nuevo certificado de donación (autonumera consecutivo si se omite)",
+          summary: "Emite un nuevo certificado de donación (ADMIN o REVISOR_FISCAL)",
+          security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
             content: {
@@ -2100,18 +2861,41 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "201": { description: "Certificado emitido exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+          },
+        },
+      },
+      "/api/certificates/stats": {
+        get: {
+          tags: ["Certificates"],
+          summary: "Obtiene métricas agregadas de certificados por tipo y estado de firma (ADMIN o REVISOR_FISCAL)",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: "donante_id", in: "query", schema: { type: "string", format: "uuid" } },
+            { name: "donacion_id", in: "query", schema: { type: "string", format: "uuid" } },
+            { name: "tipo_certificado", in: "query", schema: { $ref: "#/components/schemas/TipoCertificado" } },
+            { name: "firmado_por_contador", in: "query", schema: { type: "boolean" } },
+            { name: "deduplicar", in: "query", schema: { type: "boolean" } },
+          ],
+          responses: {
+            "200": { description: "Estadísticas agregadas de certificados" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
       },
       "/api/certificates/consecutivo/{numero_consecutivo}": {
         get: {
           tags: ["Certificates"],
-          summary: "Consulta un certificado por su número consecutivo único",
+          summary: "Consulta un certificado por su número consecutivo único (Usuario autenticado)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "numero_consecutivo", in: "path", required: true, schema: { type: "string" } },
           ],
           responses: {
             "200": { description: "Detalle del certificado" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -2119,18 +2903,21 @@ const options: swaggerJSDoc.Options = {
       "/api/certificates/{id}": {
         get: {
           tags: ["Certificates"],
-          summary: "Obtiene el detalle de un certificado por UUID",
+          summary: "Obtiene el detalle de un certificado por UUID (Usuario autenticado)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Detalle del certificado" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         put: {
           tags: ["Certificates"],
-          summary: "Actualiza un certificado por UUID",
+          summary: "Actualiza un certificado por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -2138,19 +2925,22 @@ const options: swaggerJSDoc.Options = {
             required: true,
             content: {
               "application/json": {
-                schema: { $ref: "#/components/schemas/CreateCertificateInput" },
+                schema: { $ref: "#/components/schemas/UpdateCertificateInput" },
               },
             },
           },
           responses: {
             "200": { description: "Certificado actualizado" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         patch: {
           tags: ["Certificates"],
-          summary: "Actualiza parcialmente un certificado por UUID",
+          summary: "Actualiza parcialmente un certificado por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -2158,24 +2948,29 @@ const options: swaggerJSDoc.Options = {
             required: true,
             content: {
               "application/json": {
-                schema: { $ref: "#/components/schemas/CreateCertificateInput" },
+                schema: { $ref: "#/components/schemas/UpdateCertificateInput" },
               },
             },
           },
           responses: {
             "200": { description: "Certificado actualizado" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         delete: {
           tags: ["Certificates"],
-          summary: "Elimina un certificado por UUID",
+          summary: "Elimina un certificado por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Certificado eliminado" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -2183,7 +2978,8 @@ const options: swaggerJSDoc.Options = {
       "/api/certificates/{id}/sign": {
         patch: {
           tags: ["Certificates"],
-          summary: "Firma un certificado tributario con los datos del contador público",
+          summary: "Firma un certificado tributario con los datos del Revisor Fiscal (Solo REVISOR_FISCAL)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -2198,12 +2994,15 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Certificado firmado exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         post: {
           tags: ["Certificates"],
-          summary: "Endpoint alternativo (POST) para firmar un certificado con datos de contador",
+          summary: "Endpoint alternativo (POST) para firmar un certificado (Solo REVISOR_FISCAL)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -2218,6 +3017,8 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Certificado firmado exitosamente" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -2229,15 +3030,23 @@ const options: swaggerJSDoc.Options = {
       "/api/messages": {
         get: {
           tags: ["Messages"],
-          summary: "Lista la bitácora de mensajes y comunicaciones a donantes",
+          summary: "Lista la bitácora de mensajes y comunicaciones a donantes (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "donante_id", in: "query", schema: { type: "string", format: "uuid" } },
             { name: "donacion_id", in: "query", schema: { type: "string", format: "uuid" } },
             { name: "tipo_canal", in: "query", schema: { $ref: "#/components/schemas/CanalComunicacion" } },
             { name: "estado_envio", in: "query", schema: { $ref: "#/components/schemas/EstadoEnvio" } },
+            { name: "asunto_contains", in: "query", schema: { type: "string" }, description: "Filtra por texto contenido en el asunto" },
+            { name: "search", in: "query", schema: { type: "string" }, description: "Búsqueda libre en asunto, cuerpo o donante" },
+            { $ref: "#/components/parameters/PageParam" },
+            { $ref: "#/components/parameters/LimitParam" },
+            { $ref: "#/components/parameters/PageSizeParam" },
           ],
           responses: {
             "200": { description: "Lista de mensajes" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
         post: {
@@ -2257,21 +3066,45 @@ const options: swaggerJSDoc.Options = {
           },
         },
       },
+      "/api/messages/stats": {
+        get: {
+          tags: ["Messages"],
+          summary: "Obtiene estadísticas de comunicaciones por canal y estado de envío (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: "donante_id", in: "query", schema: { type: "string", format: "uuid" } },
+            { name: "donacion_id", in: "query", schema: { type: "string", format: "uuid" } },
+            { name: "tipo_canal", in: "query", schema: { $ref: "#/components/schemas/CanalComunicacion" } },
+            { name: "estado_envio", in: "query", schema: { $ref: "#/components/schemas/EstadoEnvio" } },
+            { name: "asunto_contains", in: "query", schema: { type: "string" } },
+            { name: "search", in: "query", schema: { type: "string" } },
+          ],
+          responses: {
+            "200": { description: "Estadísticas agregadas de mensajes" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
+          },
+        },
+      },
       "/api/messages/{id}": {
         get: {
           tags: ["Messages"],
-          summary: "Obtiene un mensaje por su UUID",
+          summary: "Obtiene un mensaje por su UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Detalle del mensaje" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         put: {
           tags: ["Messages"],
-          summary: "Actualiza un mensaje por UUID",
+          summary: "Actualiza un mensaje por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -2286,12 +3119,15 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Mensaje actualizado" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         patch: {
           tags: ["Messages"],
-          summary: "Actualiza parcialmente un mensaje por UUID",
+          summary: "Actualiza parcialmente un mensaje por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -2306,17 +3142,22 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Mensaje actualizado" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
         delete: {
           tags: ["Messages"],
-          summary: "Elimina un mensaje por UUID",
+          summary: "Elimina un mensaje por UUID (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
           responses: {
             "200": { description: "Mensaje eliminado" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -2324,7 +3165,8 @@ const options: swaggerJSDoc.Options = {
       "/api/messages/{id}/status": {
         patch: {
           tags: ["Messages"],
-          summary: "Actualiza el estado de envío (PENDIENTE, ENVIADO, FALLIDO) de un mensaje",
+          summary: "Actualiza el estado de envío (PENDIENTE, ENVIADO, FALLIDO) de un mensaje (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           ],
@@ -2339,6 +3181,8 @@ const options: swaggerJSDoc.Options = {
           responses: {
             "200": { description: "Estado de envío actualizado" },
             "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
             "404": { $ref: "#/components/responses/NotFound" },
           },
         },
@@ -2346,15 +3190,23 @@ const options: swaggerJSDoc.Options = {
       "/api/contributor-messages": {
         get: {
           tags: ["Messages"],
-          summary: "Alias de `/api/messages` para listar comunicaciones a donantes",
+          summary: "Alias de `/api/messages` para listar comunicaciones a donantes (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
           parameters: [
             { name: "donante_id", in: "query", schema: { type: "string", format: "uuid" } },
             { name: "donacion_id", in: "query", schema: { type: "string", format: "uuid" } },
             { name: "tipo_canal", in: "query", schema: { $ref: "#/components/schemas/CanalComunicacion" } },
             { name: "estado_envio", in: "query", schema: { $ref: "#/components/schemas/EstadoEnvio" } },
+            { name: "asunto_contains", in: "query", schema: { type: "string" } },
+            { name: "search", in: "query", schema: { type: "string" } },
+            { $ref: "#/components/parameters/PageParam" },
+            { $ref: "#/components/parameters/LimitParam" },
+            { $ref: "#/components/parameters/PageSizeParam" },
           ],
           responses: {
             "200": { description: "Lista de mensajes" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
         post: {
@@ -2398,6 +3250,64 @@ const options: swaggerJSDoc.Options = {
             },
             "400": { $ref: "#/components/responses/BadRequest" },
             "401": { $ref: "#/components/responses/Unauthorized" },
+          },
+        },
+      },
+
+      // ==========================================
+      // 12. SYSTEM CONFIG (/api/config)
+      // ==========================================
+      "/api/config/system": {
+        get: {
+          tags: ["Config"],
+          summary: "Obtiene la configuración general de contacto institucional (WhatsApp, teléfono, correo y dirección)",
+          responses: {
+            "200": {
+              description: "Configuración general obtenida exitosamente",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      success: { type: "boolean", example: true },
+                      data: { $ref: "#/components/schemas/SystemConfig" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        put: {
+          tags: ["Config"],
+          summary: "Actualiza el número de WhatsApp y datos de contacto institucional (Solo ADMINISTRADOR)",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/UpdateSystemConfigInput" },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description: "Configuración actualizada exitosamente",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      success: { type: "boolean", example: true },
+                      data: { $ref: "#/components/schemas/SystemConfig" },
+                    },
+                  },
+                },
+              },
+            },
+            "400": { $ref: "#/components/responses/BadRequest" },
+            "401": { $ref: "#/components/responses/Unauthorized" },
+            "403": { $ref: "#/components/responses/Forbidden" },
           },
         },
       },
